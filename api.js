@@ -56,10 +56,12 @@ const apiAdapter = {
     return data;
   },
 
-  async loadAll() {
+  async loadAll(options = {}) {
     if (!this.token) {
       throw new Error('请先连接后端（游客登录）');
     }
+    const lbType = options.leaderboardType || 'level';
+    const lbScope = options.leaderboardScope || 'global';
 
     const [
       walletRes,
@@ -68,6 +70,7 @@ const apiAdapter = {
       achievements,
       progression,
       social,
+      leaderboard,
       shop,
       breeding,
       orders,
@@ -81,6 +84,10 @@ const apiAdapter = {
       this.request('GET', '/achievements'),
       this.request('GET', '/progression'),
       this.request('GET', '/social/friends'),
+      this.request(
+        'GET',
+        `/leaderboard?type=${encodeURIComponent(lbType)}&scope=${encodeURIComponent(lbScope)}`,
+      ),
       this.request('GET', '/economy/shop'),
       this.request('GET', '/breeding'),
       this.request('GET', '/orders'),
@@ -106,6 +113,7 @@ const apiAdapter = {
       achievements,
       progression,
       social,
+      leaderboard,
       shop,
       breeding,
       orders: {

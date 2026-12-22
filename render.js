@@ -277,6 +277,41 @@ function renderSocial(view) {
     <div class="grid grid-2">${friendCards}</div>`;
 }
 
+function renderLeaderboard(view) {
+  const data = view.leaderboard || {};
+  const type = data.type || 'level';
+  const scope = data.scope || 'global';
+  const meta = LEADERBOARD_TYPES[type] || LEADERBOARD_TYPES.level;
+  const typeButtons = Object.entries(LEADERBOARD_TYPES)
+    .map(
+      ([key, info]) =>
+        `<button class="mode-btn${key === type ? ' active' : ''}" data-action="lb-type" data-type="${key}">${esc(info.label)}</button>`,
+    )
+    .join('');
+  const rows = (data.entries || [])
+    .map(
+      (entry) => `<div class="lb-row${entry.isMe ? ' me' : ''}">
+        <span class="lb-rank${entry.rank <= 3 ? ' top' : ''}">${esc(entry.rank)}</span>
+        <div class="lb-player"><strong>${esc(entry.nickname)}</strong> <span class="badge blue">Lv.${esc(entry.level)}</span>${entry.isMe ? ' <span class="badge green">我</span>' : ''}</div>
+        <span class="lb-value">${esc(entry.value)} <span class="muted tiny">${esc(meta.unit)}</span></span>
+      </div>`,
+    )
+    .join('');
+  const me = data.me;
+  return `<div class="section-head"><div><h2>排行榜</h2><p>等级、图鉴、订单与收获榜单 · 全服或好友范围</p></div></div>
+    <div class="card subtle" style="margin-bottom:14px">
+      <div class="row between" style="flex-wrap:wrap;gap:8px">
+        <div class="mode-switch">${typeButtons}</div>
+        <div class="mode-switch">
+          <button class="mode-btn${scope === 'global' ? ' active' : ''}" data-action="lb-scope" data-scope="global">全服</button>
+          <button class="mode-btn${scope === 'friends' ? ' active' : ''}" data-action="lb-scope" data-scope="friends">好友</button>
+        </div>
+      </div>
+      ${me ? `<div class="muted tiny" style="margin-top:10px">我的排名：第 ${esc(me.rank)} 名 / 共 ${esc(data.total ?? 0)} 人 · ${esc(meta.label)} ${esc(me.value)} ${esc(meta.unit)}</div>` : ''}
+    </div>
+    <div class="card stack" style="gap:8px">${rows || '<div class="empty-state">暂无榜单数据</div>'}</div>`;
+}
+
 function renderShop(view) {
   const cards = (view.shop.items || [])
     .map((item) => {

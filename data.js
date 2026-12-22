@@ -62,6 +62,13 @@ const STATUS_LABELS = {
   EXPIRED: '已过期',
 };
 
+const LEADERBOARD_TYPES = {
+  level: { label: '等级榜', unit: 'XP' },
+  codex: { label: '图鉴榜', unit: '种' },
+  orders: { label: '订单榜', unit: '单' },
+  harvest: { label: '收获榜', unit: '次' },
+};
+
 const FLOWERS = [
   {
     key: 'stardust_pea',

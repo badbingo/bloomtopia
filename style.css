@@ -714,3 +714,44 @@ tr:last-child td {
   color: #2f6b42;
   font-weight: 600;
 }
+
+/* 排行榜 */
+.lb-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.55);
+}
+.lb-row.me {
+  background: rgba(86, 160, 106, 0.14);
+  outline: 1px solid rgba(86, 160, 106, 0.35);
+}
+.lb-rank {
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-weight: 700;
+  background: rgba(120, 140, 120, 0.14);
+  color: var(--muted, #6f7d6f);
+  flex: none;
+}
+.lb-rank.top {
+  background: rgba(217, 165, 74, 0.22);
+  color: #8a6420;
+}
+.lb-player {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.lb-value {
+  font-weight: 700;
+  white-space: nowrap;
+}

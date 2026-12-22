@@ -3,6 +3,8 @@ let mode = localStorage.getItem('bloomtopia-mode') === 'api' ? 'api' : 'demo';
 let demoState = mode === 'demo' ? loadDemoState() : null;
 let view = null;
 let activeTab = 'garden';
+let leaderboardType = 'level';
+let leaderboardScope = 'global';
 let busy = false;
 let apiError = null;
 let toastTimer = null;
@@ -26,7 +28,7 @@ async function reload() {
     if (!demoState) demoState = loadDemoState();
     ensureDemoOrders(demoState);
     saveDemoState(demoState);
-    view = buildDemoView(demoState);
+    view = buildDemoView(demoState, { leaderboardType, leaderboardScope });
     apiError = null;
     return;
   }
@@ -38,7 +40,7 @@ async function reload() {
   }
 
   try {
-    view = await apiAdapter.loadAll();
+    view = await apiAdapter.loadAll({ leaderboardType, leaderboardScope });
     apiError = null;
   } catch (err) {
     view = null;
@@ -71,6 +73,7 @@ function renderContent() {
     breeding: () => renderBreeding(view),
     orders: () => renderOrders(view),
     social: () => renderSocial(view),
+    leaderboard: () => renderLeaderboard(view),
     ledger: () => renderLedger(view),
   };
   content.innerHTML = (renderers[activeTab] || renderers.garden)();
@@ -237,6 +240,15 @@ document.getElementById('content').addEventListener('click', async (event) => {
   try {
     if (action === 'open-api') {
       openApiModal();
+      return;
+    }
+
+    if (action === 'lb-type' || action === 'lb-scope') {
+      if (action === 'lb-type') leaderboardType = btn.dataset.type;
+      else leaderboardScope = btn.dataset.scope;
+      await reload();
+      render();
+      if (mode === 'api' && !view) toast(apiError || '加载失败', true);
       return;
     }
 

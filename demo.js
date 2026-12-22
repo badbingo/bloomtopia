@@ -219,9 +219,59 @@ function demoProgress(state, conditionType) {
   return map[conditionType] || 0;
 }
 
-function buildDemoView(state) {
+function buildDemoLeaderboard(state, type, scope) {
+  const me = {
+    playerId: 'demo-player',
+    nickname: 'Mira',
+    xp: state.xp || 0,
+    codex: Object.keys(state.discoveries || {}).length,
+    orders: state.stats?.completedOrders || 0,
+    harvest: state.stats?.harvestCount || 0,
+  };
+  const others = [
+    { playerId: 'demo-luna', nickname: 'Luna', xp: 720, codex: 6, orders: 5, harvest: 24 },
+    { playerId: 'demo-xiaoman', nickname: '小满', xp: 420, codex: 4, orders: 2, harvest: 12 },
+    { playerId: 'demo-aran', nickname: '阿岚', xp: 180, codex: 3, orders: 1, harvest: 6 },
+  ];
+  const players = [me, ...others];
+  const metric = (player) => (type === 'level' ? player.xp : player[type] || 0);
+  const allowed =
+    scope === 'friends'
+      ? new Set(['demo-player', ...((state.social && state.social.friends) || []).map((friend) => friend.playerId)])
+      : null;
+  const ranked = players
+    .filter((player) => !allowed || allowed.has(player.playerId))
+    .sort(
+      (a, b) =>
+        metric(b) - metric(a) ||
+        b.xp - a.xp ||
+        a.playerId.localeCompare(b.playerId),
+    )
+    .map((player, index) => ({
+      rank: index + 1,
+      playerId: player.playerId,
+      nickname: player.nickname,
+      level: levelInfo(player.xp).level,
+      xpTotal: player.xp,
+      value: metric(player),
+      isMe: player.playerId === 'demo-player',
+    }));
+  return {
+    serverTime: new Date().toISOString(),
+    type,
+    scope,
+    limit: 20,
+    total: ranked.length,
+    entries: ranked,
+    me: ranked.find((entry) => entry.isMe) || null,
+  };
+}
+
+function buildDemoView(state, options) {
   const now = Date.now();
   const iso = new Date(now).toISOString();
+  const lbType = options?.leaderboardType || 'level';
+  const lbScope = options?.leaderboardScope || 'global';
 
   const garden = {
     plots: state.plots.map((plot, index) => {
@@ -478,6 +528,7 @@ function buildDemoView(state) {
     achievements,
     progression,
     social,
+    leaderboard: buildDemoLeaderboard(state, lbType, lbScope),
     shop,
     breeding,
     orders,
