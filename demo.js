@@ -129,6 +129,27 @@ function createDemoState() {
       endsAt: new Date(Date.now() + template.durationDays * 86400000).toISOString(),
     })),
     eventClaims: {},
+    notifications: [
+      {
+        id: 'demo-welcome',
+        type: 'SYSTEM',
+        title: '欢迎来到 Bloomtopia',
+        body: '你的花园已经准备好了，快去播种第一朵花吧！',
+        data: { source: 'welcome' },
+        readAt: null,
+        createdAt: new Date().toISOString(),
+      },
+      {
+        id: 'demo-watered',
+        type: 'GARDEN_WATERED',
+        title: '好友来浇水啦',
+        body: 'Luna 给你的花园浇了水，生长中的花朵加速了 60 秒',
+        data: { fromPlayerId: 'demo-luna', jobsAffected: 1 },
+        readAt: null,
+        createdAt: new Date(Date.now() - 60000).toISOString(),
+      },
+    ],
+    pushTokens: [],
   };
   ensureDemoOrders(state);
   return state;
@@ -151,6 +172,8 @@ function loadDemoState() {
           }));
         }
         parsed.eventClaims = parsed.eventClaims && typeof parsed.eventClaims === 'object' ? parsed.eventClaims : {};
+        parsed.notifications = Array.isArray(parsed.notifications) ? parsed.notifications : [];
+        parsed.pushTokens = Array.isArray(parsed.pushTokens) ? parsed.pushTokens : [];
         ensureDemoOrders(parsed);
         return parsed;
       }
@@ -619,6 +642,25 @@ function buildDemoView(state, options) {
     events: eventList,
   };
 
+  const notificationList = (state.notifications || [])
+    .slice()
+    .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime())
+    .map((item) => ({
+      ...item,
+      read: !!item.readAt,
+      readAt: item.readAt || null,
+    }));
+  const notificationsData = {
+    serverTime: iso,
+    unreadCount: notificationList.filter((item) => !item.read).length,
+    total: notificationList.length,
+    notifications: notificationList,
+  };
+  const pushTokensData = {
+    serverTime: iso,
+    devices: (state.pushTokens || []).slice(),
+  };
+
   return {
     serverTime: iso,
     wallet: { ...state.wallet },
@@ -629,6 +671,8 @@ function buildDemoView(state, options) {
     social,
     leaderboard: buildDemoLeaderboard(state, lbType, lbScope),
     events: eventsData,
+    notifications: notificationsData,
+    pushTokens: pushTokensData,
     shop,
     breeding,
     orders,
@@ -845,6 +889,16 @@ const demoActions = {
         candidate.entries,
       ),
     );
+    demoState.notifications = demoState.notifications || [];
+    demoState.notifications.push({
+      id: uid(),
+      type: 'FRIEND_ACCEPTED',
+      title: '好友请求已通过',
+      body: `${candidate.nickname} 已同意你的好友请求`,
+      data: { friendPlayerId: candidate.id },
+      readAt: null,
+      createdAt: new Date().toISOString(),
+    });
     saveDemoState(demoState);
   },
 
@@ -944,6 +998,54 @@ const demoActions = {
     if (milestone.rewardStardust > 0) {
       demoState.ledger.push(makeLedger('stardust', milestone.rewardStardust, 'EVENT_REWARD', 'event_milestone', milestoneKey));
     }
+    saveDemoState(demoState);
+  },
+
+  markNotificationRead(id) {
+    const item = (demoState.notifications || []).find((notification) => notification.id === id);
+    if (!item) throw new Error('通知不存在');
+    if (!item.readAt) item.readAt = new Date().toISOString();
+    saveDemoState(demoState);
+  },
+
+  markAllNotificationsRead() {
+    const nowIso = new Date().toISOString();
+    for (const item of demoState.notifications || []) {
+      if (!item.readAt) item.readAt = nowIso;
+    }
+    saveDemoState(demoState);
+  },
+
+  deleteNotification(id) {
+    demoState.notifications = (demoState.notifications || []).filter(
+      (notification) => notification.id !== id,
+    );
+    saveDemoState(demoState);
+  },
+
+  registerPushToken(platform) {
+    const token = `demo-${String(platform || 'WEB').toLowerCase()}-${Date.now()}`;
+    const preview =
+      token.length <= 12
+        ? `${token.slice(0, 2)}***${token.slice(-2)}`
+        : `${token.slice(0, 6)}...${token.slice(-4)}`;
+    const nowIso = new Date().toISOString();
+    demoState.pushTokens = demoState.pushTokens || [];
+    demoState.pushTokens.unshift({
+      id: uid(),
+      platform: platform || 'WEB',
+      tokenPreview: preview,
+      enabled: true,
+      createdAt: nowIso,
+      updatedAt: nowIso,
+    });
+    saveDemoState(demoState);
+  },
+
+  removePushToken(deviceId) {
+    demoState.pushTokens = (demoState.pushTokens || []).filter(
+      (device) => device.id !== deviceId,
+    );
     saveDemoState(demoState);
   },
 };

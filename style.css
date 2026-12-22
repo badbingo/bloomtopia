@@ -774,3 +774,20 @@ tr:last-child td {
 .event-milestone.claimed {
   background: rgba(86, 160, 106, 0.1);
 }
+
+/* 通知中心 */
+.notif-card {
+  border-radius: 12px;
+  padding: 12px;
+  background: rgba(255, 255, 255, 0.55);
+  border: 1px solid rgba(120, 140, 120, 0.14);
+}
+.notif-card.unread {
+  background: rgba(217, 165, 74, 0.1);
+  border-color: rgba(217, 165, 74, 0.35);
+}
+.notif-device {
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.55);
+}

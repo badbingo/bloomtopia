@@ -72,6 +72,8 @@ const apiAdapter = {
       social,
       leaderboard,
       eventsData,
+      notifications,
+      pushTokens,
       shop,
       breeding,
       orders,
@@ -90,6 +92,8 @@ const apiAdapter = {
         `/leaderboard?type=${encodeURIComponent(lbType)}&scope=${encodeURIComponent(lbScope)}`,
       ),
       this.request('GET', '/events'),
+      this.request('GET', '/notifications?limit=50'),
+      this.request('GET', '/notifications/push-tokens'),
       this.request('GET', '/economy/shop'),
       this.request('GET', '/breeding'),
       this.request('GET', '/orders'),
@@ -117,6 +121,8 @@ const apiAdapter = {
       social,
       leaderboard,
       events: eventsData,
+      notifications,
+      pushTokens,
       shop,
       breeding,
       orders: {
@@ -226,5 +232,55 @@ const apiAdapter = {
       `/events/${encodeURIComponent(eventKey)}/milestones/${encodeURIComponent(milestoneKey)}/claim`,
       {},
     );
+  },
+
+  async markNotificationRead(id) {
+    await this.request(
+      'POST',
+      `/notifications/${encodeURIComponent(id)}/read`,
+      {},
+    );
+  },
+
+  async markAllNotificationsRead() {
+    await this.request('POST', '/notifications/read-all', {});
+  },
+
+  async deleteNotification(id) {
+    await this.request(
+      'DELETE',
+      `/notifications/${encodeURIComponent(id)}`,
+    );
+  },
+
+  async registerPushToken(platform) {
+    const token = `bloomtopia-${String(platform || 'WEB').toLowerCase()}-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
+    const result = await this.request('POST', '/notifications/push-tokens', {
+      token,
+      platform,
+    });
+    try {
+      const map = JSON.parse(localStorage.getItem('bloomtopia-push-token-map') || '{}');
+      map[result.device.id] = token;
+      localStorage.setItem('bloomtopia-push-token-map', JSON.stringify(map));
+    } catch {}
+    return result;
+  },
+
+  async unregisterPushToken(deviceId) {
+    let map = {};
+    try {
+      map = JSON.parse(localStorage.getItem('bloomtopia-push-token-map') || '{}');
+    } catch {}
+    const token = map[deviceId];
+    if (!token) {
+      throw new Error('该设备令牌不在当前浏览器记录中，无法注销');
+    }
+    await this.request(
+      'DELETE',
+      `/notifications/push-tokens/${encodeURIComponent(token)}`,
+    );
+    delete map[deviceId];
+    localStorage.setItem('bloomtopia-push-token-map', JSON.stringify(map));
   },
 };

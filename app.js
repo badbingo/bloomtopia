@@ -75,6 +75,7 @@ function renderContent() {
     social: () => renderSocial(view),
     leaderboard: () => renderLeaderboard(view),
     events: () => renderEvents(view),
+    notifications: () => renderNotifications(view),
     ledger: () => renderLedger(view),
   };
   content.innerHTML = (renderers[activeTab] || renderers.garden)();
@@ -86,8 +87,12 @@ function render() {
   document.getElementById('btn-mode-demo').classList.toggle('active', mode === 'demo');
   document.getElementById('btn-mode-api').classList.toggle('active', mode === 'api');
   document.getElementById('btn-reset-demo').style.display = mode === 'demo' ? '' : 'none';
+  const unreadCount = Number(view?.notifications?.unreadCount || 0);
   document.querySelectorAll('#tabs .tab-btn').forEach((btn) => {
     btn.classList.toggle('active', btn.dataset.tab === activeTab);
+    if (btn.dataset.tab === 'notifications') {
+      btn.textContent = unreadCount > 0 ? `通知 (${unreadCount})` : '通知';
+    }
   });
   renderContent();
 }
@@ -397,6 +402,51 @@ document.getElementById('content').addEventListener('click', async (event) => {
         if (mode === 'demo') demoActions.claimEventMilestone(eventKey, milestoneKey);
         else await apiAdapter.claimEventMilestone(eventKey, milestoneKey);
       }, '活动奖励已领取');
+      return;
+    }
+
+    if (action === 'mark-notification-read') {
+      const id = btn.dataset.notification;
+      await runAction(async () => {
+        if (mode === 'demo') demoActions.markNotificationRead(id);
+        else await apiAdapter.markNotificationRead(id);
+      }, '已标记已读');
+      return;
+    }
+
+    if (action === 'mark-all-read') {
+      await runAction(async () => {
+        if (mode === 'demo') demoActions.markAllNotificationsRead();
+        else await apiAdapter.markAllNotificationsRead();
+      }, '全部通知已标记已读');
+      return;
+    }
+
+    if (action === 'delete-notification') {
+      const id = btn.dataset.notification;
+      await runAction(async () => {
+        if (mode === 'demo') demoActions.deleteNotification(id);
+        else await apiAdapter.deleteNotification(id);
+      }, '通知已删除');
+      return;
+    }
+
+    if (action === 'register-push') {
+      const select = document.getElementById('push-platform');
+      const platform = select ? select.value : 'WEB';
+      await runAction(async () => {
+        if (mode === 'demo') demoActions.registerPushToken(platform);
+        else await apiAdapter.registerPushToken(platform);
+      }, '推送设备已注册');
+      return;
+    }
+
+    if (action === 'remove-push') {
+      const deviceId = btn.dataset.device;
+      await runAction(async () => {
+        if (mode === 'demo') demoActions.removePushToken(deviceId);
+        else await apiAdapter.unregisterPushToken(deviceId);
+      }, '推送设备已移除');
     }
   } catch (err) {
     toast(err.message || '操作失败', true);

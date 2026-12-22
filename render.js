@@ -371,6 +371,67 @@ function renderEvents(view) {
     ${cards || '<div class="empty-state">当前没有进行中的活动</div>'}`;
 }
 
+function renderNotifications(view) {
+  const data = view.notifications || {};
+  const devices = view.pushTokens?.devices || [];
+  const notifications = data.notifications || [];
+  const unreadCount = Number(data.unreadCount || 0);
+
+  const cards = notifications.length
+    ? notifications
+        .map((item) => {
+          const typeLabel = NOTIFICATION_TYPE_LABELS[item.type] || item.type;
+          const unread = !item.read;
+          return `<div class="notif-card${unread ? ' unread' : ''}">
+            <div class="row between" style="flex-wrap:wrap;gap:6px">
+              <div><span class="badge ${unread ? 'gold' : 'gray'}">${esc(typeLabel)}</span> <strong>${esc(item.title)}</strong>${unread ? ' <span class="badge green">未读</span>' : ''}</div>
+              <span class="muted tiny">${esc(formatTime(item.createdAt))}</span>
+            </div>
+            <div class="muted" style="margin:6px 0">${esc(item.body)}</div>
+            <div class="row">
+              ${unread ? `<button class="primary-btn small-btn" data-action="mark-notification-read" data-notification="${esc(item.id)}">标为已读</button>` : ''}
+              <button class="ghost-btn small-btn" data-action="delete-notification" data-notification="${esc(item.id)}">删除</button>
+            </div>
+          </div>`;
+        })
+        .join('')
+    : '<div class="empty-state">暂无通知</div>';
+
+  const deviceRows = devices.length
+    ? devices
+        .map(
+          (device) => `<div class="row between notif-device">
+            <div><span class="badge blue">${esc(device.platform)}</span> <span class="muted tiny">${esc(device.tokenPreview)}</span><div class="muted tiny">更新于 ${esc(formatTime(device.updatedAt || device.createdAt))}</div></div>
+            <button class="ghost-btn small-btn" data-action="remove-push" data-device="${esc(device.id)}">移除</button>
+          </div>`,
+        )
+        .join('')
+    : '<div class="empty-state">尚未注册推送设备</div>';
+
+  return `<div class="section-head"><div><h2>通知中心</h2><p>站内通知与推送设备管理 · 好友请求、花园互动与新玩家欢迎通知</p></div></div>
+    <div class="card subtle" style="margin-bottom:14px">
+      <div class="row between" style="flex-wrap:wrap;gap:8px">
+        <div><strong>未读通知 ${unreadCount} 条</strong><div class="muted tiny">共 ${esc(data.total ?? notifications.length)} 条通知</div></div>
+        <button class="ghost-btn small-btn" data-action="mark-all-read" ${unreadCount > 0 ? '' : 'disabled'}>全部标为已读</button>
+      </div>
+    </div>
+    <div class="stack" style="gap:10px;margin-bottom:16px">${cards}</div>
+    <div class="card">
+      <div class="row between" style="flex-wrap:wrap;gap:8px">
+        <div><h4 style="margin:0">推送设备</h4><div class="muted tiny">注册设备令牌用于 APNs / FCM / Web Push 推送</div></div>
+        <div class="row">
+          <select id="push-platform">
+            <option value="WEB">WEB</option>
+            <option value="IOS">IOS</option>
+            <option value="ANDROID">ANDROID</option>
+          </select>
+          <button class="primary-btn small-btn" data-action="register-push">注册推送设备</button>
+        </div>
+      </div>
+      <div class="stack" style="gap:8px;margin-top:12px">${deviceRows}</div>
+    </div>`;
+}
+
 function renderShop(view) {
   const cards = (view.shop.items || [])
     .map((item) => {

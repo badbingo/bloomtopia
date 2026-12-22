@@ -63,6 +63,14 @@ const STATUS_LABELS = {
   EXPIRED: '已过期',
 };
 
+const NOTIFICATION_TYPE_LABELS = {
+  SYSTEM: '系统',
+  FRIEND_REQUEST: '好友请求',
+  FRIEND_ACCEPTED: '好友通过',
+  GARDEN_WATERED: '花园浇水',
+  GARDEN_LIKED: '花园点赞',
+};
+
 const LEADERBOARD_TYPES = {
   level: { label: '等级榜', unit: 'XP' },
   codex: { label: '图鉴榜', unit: '种' },
