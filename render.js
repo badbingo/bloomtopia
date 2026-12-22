@@ -323,7 +323,7 @@ function renderCodex(view) {
         ${geneTags(flower.genes, phenotype)}
         <div class="muted tiny" style="margin-top:8px">${
           discovered
-            ? `解锁来源：${esc(source)} · ${esc(formatTime(flower.discoveredAt))}`
+            ? `解锁来源：${esc(source)} · ${esc(formatTime(flower.discoveredAt))}${flower.firstDiscoverer ? ` · 全球首发：${esc(flower.firstDiscoverer.isYou ? '你' : flower.firstDiscoverer.nickname)}` : ''}`
             : '解锁方式：播种、收获、杂交或商店购买'
         }</div>
       </div>`;
