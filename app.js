@@ -205,34 +205,34 @@ function tickTimers() {
     const countdown = el.querySelector('.countdown');
     const bar = el.querySelector('.progress-fill');
     const btn = el.querySelector('[data-action="harvest"]');
-    const badge = el.querySelector('.plot-top .badge');
+    const badge = el.querySelector('.plot-badge, .plot-top .badge');
     if (countdown) {
       countdown.textContent = remaining > 0 ? formatRemaining(remaining) : '已成熟，可收获';
     }
     if (bar) bar.style.width = `${percent}%`;
     if (btn) btn.disabled = remaining > 0;
+    if (remaining > 0 && badge && badge.classList.contains('plot-badge')) {
+      badge.textContent = `生长中 ${formatRemaining(remaining)}`;
+    }
     if (remaining <= 0) {
       const wasReady = el.classList.contains('ready');
       el.classList.add('ready');
       if (badge) {
         badge.textContent = '可收获';
-        badge.className = 'badge green';
+        badge.classList.remove('gold');
+        badge.classList.add('ready');
+        if (badge.classList.contains('badge')) {
+          badge.className = 'badge green';
+        }
       }
       if (!wasReady) {
         el.classList.add('just-bloomed');
-        const scene = el.querySelector('.plot-scene');
-        if (scene) scene.classList.add('ready');
-        const holder = el.querySelector('.plot-flower');
+        const holder = el.querySelector('.plot-flower-holder, .plot-flower');
         if (holder && el.dataset.flowerKey) {
           holder.innerHTML = flowerSvg(el.dataset.flowerKey, {
             stage: 'bloom',
             rarity: el.dataset.flowerRarity || undefined,
           });
-        }
-        if (!el.querySelector('.plot-sparkle-ring')) {
-          const ring = document.createElement('span');
-          ring.className = 'plot-sparkle-ring';
-          scene?.appendChild(ring);
         }
         setTimeout(() => el.classList.remove('just-bloomed'), 1700);
       }
@@ -373,11 +373,35 @@ document.getElementById('content').addEventListener('click', async (event) => {
       return;
     }
 
+    if (action === 'select-plot') {
+      const index = Number(btn.dataset.plot);
+      window.selectedPlotIndex = index >= 0 ? index : null;
+      renderContent();
+      return;
+    }
+
+    if (action === 'choose-flower') {
+      window.selectedFlowerKey = btn.dataset.key || '';
+      renderContent();
+      return;
+    }
+
+    if (action === 'goto-tab') {
+      const tab = btn.dataset.tab;
+      if (tab) {
+        activeTab = tab;
+        render();
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+      }
+      return;
+    }
+
     if (action === 'plant') {
       const index = Number(btn.dataset.plot);
       const select = document.querySelector(`select[data-plot-flower="${index}"]`);
-      const flowerKey = select ? select.value : '';
+      const flowerKey = window.selectedFlowerKey || (select ? select.value : '');
       if (!flowerKey) throw new Error('请选择花种');
+      window.selectedPlotIndex = null;
       playChime('bloom');
       await runAction(async () => {
         if (mode === 'demo') demoActions.plant(index, { flowerKey });
@@ -388,8 +412,9 @@ document.getElementById('content').addEventListener('click', async (event) => {
 
     if (action === 'harvest') {
       const index = Number(btn.dataset.plot);
-      const card = btn.closest('.plot-card');
-      const rarity = card?.dataset.flowerRarity;
+      const holder = btn.closest('[data-flower-rarity]');
+      const rarity = holder?.dataset.flowerRarity;
+      window.selectedPlotIndex = null;
       playChime(rarity === 'LEGENDARY' ? 'legendary' : rarity === 'RARE' ? 'rare' : 'harvest');
       await runAction(async () => {
         if (mode === 'demo') demoActions.harvest(index);

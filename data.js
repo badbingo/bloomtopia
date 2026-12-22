@@ -570,6 +570,11 @@ function flowerSvg(flowerKey, opts = {}) {
   const id = `fg${++_flowerSvgSeq}`;
   const seedDelay = (() => { let h = 0; for (const ch of String(flowerKey || 'x')) h = (h * 31 + ch.charCodeAt(0)) % 97; return (h % 31) / 10; })();
 
+  // 盛开阶段使用与 App 相同的手绘厚涂花朵素材
+  if (stage === 'bloom' && discovered && FLOWER_VISUALS[flowerKey]) {
+    return `<img class="flower-svg flower-img rarity-${rarity.toLowerCase()}${animated ? ' animated' : ''}" src="./assets/flowers/${flowerKey}.png" alt="${esc(flowerByKey(flowerKey).name)}" style="--sway-delay:-${seedDelay}s" draggable="false">`;
+  }
+
   const v = discovered ? visual : {
     ...visual, primary: '#9ea69e', secondary: '#ccd1ca', edge: '#70786f', center: '#b8b2a0', core: '#73715f', leaf: '#8ca88f', leafDark: '#5c7760', glow: '#b2b8b2',
   };

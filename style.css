@@ -1224,3 +1224,504 @@ tr:last-child td {
     animation: none !important;
   }
 }
+
+/* ===== App 同款厚涂治愈风主题 ===== */
+:root {
+  --bg: #f4efe1;
+  --card: #fffdf7;
+  --ink: #25362b;
+  --muted: #6f7d70;
+  --green: #327453;
+  --green-dark: #1f4b36;
+  --green-soft: #e7f2e4;
+  --gold: #c48d36;
+  --gold-soft: #f9eed7;
+  --line: rgba(213, 196, 160, 0.58);
+  --shadow: 0 14px 34px rgba(35, 65, 42, 0.13);
+  --radius: 22px;
+}
+
+html { scroll-behavior: smooth; }
+
+body {
+  background:
+    linear-gradient(180deg, rgba(255, 248, 229, 0.74), rgba(240, 247, 226, 0.84) 42%, rgba(232, 243, 222, 0.92)),
+    url('./assets/garden-scene.jpg') center / cover fixed no-repeat;
+  font-family: "Avenir Next", "Noto Sans SC", "PingFang SC", "Hiragino Sans GB", system-ui, sans-serif;
+  color: var(--ink);
+}
+
+.bg-blob { display: none; }
+
+.topbar {
+  margin-top: 14px;
+  padding: 14px 18px;
+  background: linear-gradient(150deg, rgba(255, 253, 247, 0.93), rgba(251, 244, 226, 0.9));
+  border: 1.5px solid rgba(255, 255, 255, 0.85);
+  border-radius: 24px;
+  box-shadow: 0 12px 30px rgba(35, 65, 42, 0.14);
+  backdrop-filter: blur(14px);
+}
+
+.brand-mark {
+  width: 46px;
+  height: 46px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 30% 25%, #fff9e6, #f7dca4);
+  border: 2px solid rgba(201, 147, 60, 0.55);
+  box-shadow: 0 6px 14px rgba(150, 110, 40, 0.22);
+  overflow: hidden;
+  padding: 2px;
+}
+
+.brand-mark img { width: 100%; height: 100%; object-fit: contain; display: block; }
+
+.brand h1 {
+  font-family: Georgia, "Noto Serif SC", "Songti SC", serif;
+  font-size: 23px;
+  color: var(--green-dark);
+}
+
+.brand p { color: #7d8779; letter-spacing: 0.8px; }
+
+.wallet-chip {
+  background: rgba(255, 255, 255, 0.8);
+  border: 1px solid rgba(214, 196, 160, 0.6);
+  box-shadow: 0 3px 8px rgba(35, 65, 42, 0.06);
+  color: var(--ink);
+}
+
+.mode-switch {
+  background: rgba(225, 216, 196, 0.55);
+  border: 1px solid rgba(205, 190, 160, 0.45);
+}
+
+.mode-btn.active { background: #fffdf7; color: var(--green-dark); }
+
+.ghost-btn, .primary-btn, .small-btn {
+  border-radius: 999px;
+  font-weight: 600;
+}
+
+.ghost-btn, .small-btn {
+  background: rgba(255, 253, 247, 0.9);
+  border: 1px solid rgba(210, 193, 158, 0.65);
+  color: #355040;
+}
+
+.ghost-btn:hover, .small-btn:hover { background: #f5eedc; }
+
+.primary-btn {
+  background: linear-gradient(135deg, #3f8562, #23553c);
+  border: 1px solid rgba(255, 255, 255, 0.25);
+  color: #fffdf4;
+  box-shadow: 0 6px 14px rgba(35, 85, 60, 0.28), inset 0 1px 0 rgba(255, 255, 255, 0.28);
+}
+
+.primary-btn:hover { background: linear-gradient(135deg, #347654, #1c4731); }
+
+.tabs {
+  margin-top: 12px;
+  padding: 8px 12px;
+  background: rgba(255, 252, 244, 0.78);
+  border: 1px solid rgba(255, 255, 255, 0.75);
+  border-radius: 999px;
+  box-shadow: 0 8px 22px rgba(35, 65, 42, 0.1);
+  backdrop-filter: blur(12px);
+}
+
+.tab-btn { font-weight: 600; color: #5c6f61; }
+.tab-btn:hover { background: rgba(47, 107, 79, 0.08); color: var(--green-dark); }
+.tab-btn.active {
+  background: linear-gradient(135deg, #3b8060, #24573d);
+  color: #fffdf4;
+  box-shadow: 0 5px 12px rgba(35, 85, 60, 0.26);
+}
+
+.content { padding-top: 16px; }
+
+.section-head h2, .section-head h3 {
+  font-family: Georgia, "Noto Serif SC", "Songti SC", serif;
+  color: var(--green-dark);
+}
+
+.card {
+  background: linear-gradient(155deg, rgba(255, 253, 247, 0.94), rgba(252, 246, 232, 0.92));
+  border: 1px solid rgba(220, 204, 170, 0.58);
+  border-radius: 22px;
+  box-shadow: 0 12px 28px rgba(35, 65, 42, 0.11);
+  backdrop-filter: blur(8px);
+}
+
+.card.subtle {
+  background: rgba(255, 252, 244, 0.72);
+  border-color: rgba(224, 210, 180, 0.5);
+  box-shadow: 0 6px 16px rgba(35, 65, 42, 0.06);
+}
+
+.note {
+  background: linear-gradient(135deg, rgba(255, 248, 226, 0.95), rgba(244, 249, 232, 0.92));
+  border: 1px solid rgba(210, 175, 105, 0.45);
+  color: #5f532f;
+  border-radius: 16px;
+}
+
+.progress {
+  background: rgba(60, 90, 65, 0.12);
+  border-radius: 999px;
+  overflow: hidden;
+  height: 8px;
+}
+
+.progress-fill {
+  background: linear-gradient(90deg, #63b07b, #d8b45c);
+  border-radius: 999px;
+}
+
+select, input[type="text"], input[type="number"] {
+  border-radius: 12px;
+  border: 1px solid rgba(206, 190, 158, 0.7);
+  background: rgba(255, 253, 247, 0.92);
+  color: var(--ink);
+  padding: 7px 10px;
+  font-family: inherit;
+}
+
+/* 花朵手绘素材 */
+.flower-svg.flower-img {
+  object-fit: contain;
+  overflow: visible;
+}
+
+.flower-img.animated {
+  animation: bloom-sway 3.8s ease-in-out infinite alternate;
+  animation-delay: var(--sway-delay, 0s);
+  transform-origin: 50% 92%;
+}
+
+.flower-avatar {
+  background: radial-gradient(circle at 30% 25%, #fffdf4, #e9f3e2);
+  border-radius: 50%;
+  box-shadow: inset 0 0 0 1px rgba(47, 107, 79, 0.12);
+}
+
+/* 2.5D 花园场景 */
+.garden-stage { max-width: 560px; margin: 0 auto 6px; }
+
+.garden-scene {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 390 / 700;
+  border-radius: 28px;
+  overflow: hidden;
+  background-size: cover;
+  background-position: center;
+  box-shadow: 0 22px 48px rgba(25, 55, 36, 0.28), inset 0 0 0 2px rgba(255, 255, 255, 0.45);
+  isolation: isolate;
+}
+
+.garden-scene::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: linear-gradient(180deg, rgba(255, 246, 214, 0.08), transparent 32%, transparent 74%, rgba(21, 52, 35, 0.16));
+  z-index: 1;
+}
+
+.garden-plot {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  width: 27%;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+  z-index: 2;
+  transition: transform 0.18s ease, filter 0.18s ease;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.garden-plot:hover { transform: translate(-50%, -50%) scale(1.045); }
+.garden-plot:focus-visible { outline: none; }
+
+.garden-bed {
+  width: 100%;
+  display: block;
+  filter: drop-shadow(0 5px 6px rgba(20, 45, 28, 0.26));
+  transition: filter 0.25s ease, transform 0.25s ease;
+  pointer-events: none;
+}
+
+.garden-plot.selected .garden-bed {
+  filter: drop-shadow(0 0 11px rgba(255, 216, 105, 0.98)) drop-shadow(0 5px 8px rgba(20, 45, 28, 0.3));
+  transform: scale(1.03);
+}
+
+.garden-plot.ready .garden-bed {
+  filter: drop-shadow(0 0 9px rgba(255, 208, 96, 0.9)) drop-shadow(0 5px 8px rgba(20, 45, 28, 0.25));
+  animation: bed-ready-glow 1.9s ease-in-out infinite;
+}
+
+@keyframes bed-ready-glow {
+  0%, 100% { filter: drop-shadow(0 0 6px rgba(255, 208, 96, 0.65)) drop-shadow(0 5px 8px rgba(20, 45, 28, 0.25)); }
+  50% { filter: drop-shadow(0 0 14px rgba(255, 220, 110, 1)) drop-shadow(0 5px 8px rgba(20, 45, 28, 0.25)); }
+}
+
+.plot-flower-holder {
+  position: absolute;
+  left: 50%;
+  bottom: 32%;
+  width: 112%;
+  transform: translateX(-50%);
+  pointer-events: none;
+  display: block;
+  filter: drop-shadow(0 4px 5px rgba(20, 45, 28, 0.2));
+}
+
+.plot-flower-holder .flower-svg {
+  width: 100%;
+  height: auto;
+  aspect-ratio: 1;
+  display: block;
+}
+
+.plot-plus {
+  position: absolute;
+  left: 50%;
+  top: 47%;
+  transform: translate(-50%, -50%);
+  color: rgba(255, 244, 210, 0.9);
+  font-size: 26px;
+  font-weight: 700;
+  text-shadow: 0 2px 4px rgba(40, 25, 10, 0.35);
+  pointer-events: none;
+}
+
+.plot-badge {
+  position: absolute;
+  left: 50%;
+  bottom: 8%;
+  transform: translateX(-50%);
+  background: rgba(255, 251, 238, 0.95);
+  border: 1px solid rgba(215, 170, 85, 0.6);
+  border-radius: 999px;
+  padding: 2px 8px;
+  font-size: 10px;
+  font-weight: 700;
+  color: #2f5b40;
+  white-space: nowrap;
+  box-shadow: 0 3px 8px rgba(30, 50, 30, 0.16);
+  pointer-events: none;
+}
+
+.plot-badge.ready {
+  background: linear-gradient(135deg, #fff4cc, #ffe09a);
+  color: #6b4a10;
+  border-color: #e2b455;
+}
+
+.garden-quickbar {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  margin-top: 10px;
+}
+
+.garden-hint {
+  background: rgba(255, 252, 242, 0.92);
+  border: 1px solid rgba(214, 180, 110, 0.45);
+  border-radius: 999px;
+  padding: 5px 14px;
+  font-size: 12px;
+  font-weight: 700;
+  color: #2f5b40;
+  box-shadow: 0 4px 10px rgba(35, 60, 40, 0.1);
+}
+
+.garden-quick-actions {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  justify-content: center;
+}
+
+.scene-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 9px 15px;
+  border-radius: 999px;
+  border: 1px solid rgba(214, 180, 110, 0.5);
+  background: linear-gradient(180deg, #fffdf6, #f5edda);
+  color: #2f5b40;
+  font-size: 13px;
+  font-weight: 700;
+  text-decoration: none;
+  cursor: pointer;
+  box-shadow: 0 5px 12px rgba(40, 70, 45, 0.15);
+  transition: transform 0.15s ease, box-shadow 0.15s ease;
+}
+
+.scene-btn:hover { transform: translateY(-1px); box-shadow: 0 7px 16px rgba(40, 70, 45, 0.2); }
+
+.garden-panel {
+  margin-top: 12px;
+  background: linear-gradient(150deg, rgba(255, 253, 246, 0.97), rgba(250, 243, 225, 0.96));
+  border: 1.5px solid rgba(220, 185, 115, 0.68);
+  border-radius: 22px;
+  padding: 14px;
+  box-shadow: 0 14px 32px rgba(35, 60, 40, 0.2);
+  backdrop-filter: blur(10px);
+  animation: panel-in 0.24s ease;
+}
+
+@keyframes panel-in {
+  from { opacity: 0; transform: translateY(10px); }
+  to { opacity: 1; transform: none; }
+}
+
+.garden-panel-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 10px;
+  color: #214d39;
+}
+
+.panel-close {
+  border: 0;
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  background: rgba(40, 60, 40, 0.08);
+  color: #5c6b5f;
+  cursor: pointer;
+  font-size: 12px;
+}
+
+.flower-picker {
+  display: flex;
+  gap: 8px;
+  overflow-x: auto;
+  padding: 2px 1px 8px;
+  scrollbar-width: thin;
+}
+
+.flower-option {
+  flex: 0 0 68px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  padding: 6px;
+  border-radius: 16px;
+  border: 1px solid rgba(205, 195, 170, 0.6);
+  background: rgba(255, 255, 255, 0.78);
+  cursor: pointer;
+  font-family: inherit;
+}
+
+.flower-option.active {
+  border: 2px solid #d8a84a;
+  background: linear-gradient(180deg, #fff7dd, #f9eccb);
+  box-shadow: 0 4px 10px rgba(200, 150, 50, 0.18);
+}
+
+.flower-option-art {
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  overflow: hidden;
+  background: radial-gradient(circle at 30% 20%, #fff, #e6f1df);
+  display: grid;
+  place-items: center;
+}
+
+.flower-option-art .flower-avatar {
+  width: 42px;
+  height: 42px;
+  border-radius: 50%;
+  background: transparent;
+  box-shadow: none;
+  padding: 0;
+}
+
+.flower-option-name {
+  font-size: 10px;
+  font-weight: 700;
+  color: #2b3d31;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 62px;
+}
+
+.flower-option-time { font-size: 9px; color: #7a867b; }
+
+.garden-panel-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-top: 4px;
+}
+
+.panel-flower-row { display: flex; gap: 12px; align-items: center; }
+
+.panel-flower-holder {
+  position: relative;
+  flex: 0 0 76px;
+  width: 76px;
+  height: 76px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 25%, #fff, #e7f2df);
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+}
+
+.panel-flower-holder .flower-svg { width: 66px; height: 66px; }
+
+.panel-flower-info { flex: 1; min-width: 0; }
+
+.panel-badge { position: static; transform: none; }
+
+.garden-decor-section { max-width: 900px; margin: 0 auto; }
+
+/* 页面横幅 */
+.page-banner {
+  position: relative;
+  min-height: 136px;
+  border-radius: 24px;
+  overflow: hidden;
+  margin-bottom: 16px;
+  padding: 18px;
+  display: flex;
+  align-items: flex-end;
+  background-size: cover;
+  background-position: center;
+  box-shadow: 0 14px 32px rgba(35, 65, 42, 0.2);
+}
+
+.page-banner::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(180deg, rgba(20, 45, 30, 0.05), rgba(20, 45, 30, 0.62));
+}
+
+.page-banner > div { position: relative; z-index: 1; color: #fffdf5; }
+.page-banner h2 { margin: 0; font-family: Georgia, "Noto Serif SC", serif; font-size: 24px; text-shadow: 0 2px 8px rgba(0, 0, 0, 0.35); }
+.page-banner p { margin: 4px 0 0; font-size: 13px; opacity: 0.94; text-shadow: 0 1px 6px rgba(0, 0, 0, 0.35); }
+
+@media (max-width: 640px) {
+  .topbar { margin: 8px 10px 0; padding: 12px; border-radius: 20px; }
+  .tabs { margin: 10px 10px 0; padding: 6px 8px; border-radius: 18px; }
+  .content { padding: 12px 10px 56px; }
+  .garden-stage { max-width: 100%; }
+  .garden-scene { border-radius: 22px; }
+  .page-banner { min-height: 112px; border-radius: 20px; }
+}
