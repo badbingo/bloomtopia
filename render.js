@@ -81,6 +81,39 @@ function renderGarden(view, mode) {
     })
     .join('');
 
+  const decorations = view.garden.decorations || [];
+  const slotCount = Number(view.garden.decorationSlots ?? 3) || 3;
+  const decoItems = (view.inventory?.items || []).filter(
+    (item) => item.itemType === 'DECORATION' && Number(item.quantity) > 0,
+  );
+  const decoSlotsHtml = Array.from({ length: slotCount }, (_, slot) => {
+    const placed = decorations.find((item) => Number(item.slot) === slot);
+    return `<div class="card subtle deco-slot">
+      <div class="row between">
+        <div><span class="muted tiny">${esc(DECORATION_SLOT_LABELS[slot] || `展示位 ${slot + 1}`)}</span><div><strong>${esc(placed ? placed.name : '空展示位')}</strong></div></div>
+        ${placed ? `<button class="ghost-btn small-btn" data-action="remove-decoration" data-slot="${slot}">移除</button>` : '<span class="badge gray">未摆放</span>'}
+      </div>
+      ${placed?.description ? `<div class="muted tiny" style="margin-top:4px">${esc(placed.description)}</div>` : ''}
+    </div>`;
+  }).join('');
+  const decoOptions = decoItems
+    .map(
+      (item) =>
+        `<option value="${esc(item.itemKey)}">${esc(item.name)}（剩 ${esc(item.quantity)}）</option>`,
+    )
+    .join('');
+  const decoForm = decoItems.length
+    ? `<div class="row" style="flex-wrap:wrap;gap:8px;margin-top:10px;align-items:flex-end">
+        <label>摆放位置
+          <select id="deco-slot-select">${Array.from({ length: slotCount }, (_, slot) => `<option value="${slot}">${esc(DECORATION_SLOT_LABELS[slot] || `展示位 ${slot + 1}`)}</option>`).join('')}</select>
+        </label>
+        <label style="flex:1;min-width:180px">选择装饰
+          <select id="deco-item-select">${decoOptions}</select>
+        </label>
+        <button class="primary-btn small-btn" data-action="place-decoration">摆放装饰</button>
+      </div>`
+    : '<div class="muted tiny" style="margin-top:8px">还没有装饰库存，可在商店「花园装饰」分类购买。</div>';
+
   const note =
     mode === 'demo'
       ? '<div class="note">演示模式：所有数据保存在当前浏览器；为方便体验，生长时间已缩短为 3–10 秒。</div>'
@@ -89,7 +122,10 @@ function renderGarden(view, mode) {
   return `<div class="section-head"><div><h2>我的花园</h2><p>播种 → 等待成熟 → 收获花朵，用于杂交和完成订单</p></div></div>
     ${note}
     <div class="flower-strip">${strip}</div>
-    <div class="grid grid-3">${plots}</div>`;
+    <div class="grid grid-3">${plots}</div>
+    <div class="section-head" style="margin-top:20px"><div><h3 style="margin:0">花园装饰</h3><p>已拥有 ${esc(decoItems.length)} 种装饰，可在 3 个展示位自由摆放</p></div></div>
+    <div class="grid grid-3">${decoSlotsHtml}</div>
+    <div class="card subtle" style="margin-top:10px">${decoForm}</div>`;
 }
 
 function renderTutorial(view) {
@@ -342,27 +378,79 @@ function renderSocial(view) {
           .join('');
         const waterLabel = friend.canWater ? '浇水' : '已浇水';
         const likeLabel = friend.canLike ? `点赞 (${esc(friend.likeCount || 0)})` : `已点赞 (${esc(friend.likeCount || 0)})`;
+        const friendDecorations = (friend.garden?.decorations || [])
+          .map((deco) => `<span class="badge green">${esc(deco.name)}</span>`)
+          .join(' ');
+        const loadedMessages = socialMessages[friend.playerId];
+        const messageRows = (loadedMessages?.messages || [])
+          .map(
+            (msg) => `<div class="notif-card" style="margin-top:6px">
+              <div class="row between"><strong>${esc(msg.authorNickname)}</strong><span class="muted tiny">${esc(formatTime(msg.createdAt))}</span></div>
+              <div style="margin-top:4px">${esc(msg.content)}</div>
+              ${msg.canDelete ? `<button class="ghost-btn small-btn" style="margin-top:6px" data-action="delete-message" data-message="${esc(msg.id)}" data-friend="${esc(friend.playerId)}">删除</button>` : ''}
+            </div>`,
+          )
+          .join('');
+        const messagesHtml = loadedMessages
+          ? `<div class="card subtle" style="margin-top:10px;padding:10px">
+              <div class="muted tiny">留言板（${esc((loadedMessages.messages || []).length)} 条）</div>
+              ${messageRows || '<div class="muted tiny" style="margin-top:6px">还没有留言，来写第一条吧。</div>'}
+            </div>`
+          : '';
         return `<div class="card">
           <div class="row between">
             <div><strong>${esc(friend.nickname)}</strong> <span class="badge blue">Lv.${esc(friend.level)}</span></div>
             <span class="badge gray">${esc(friend.friendCode)}</span>
           </div>
           <div class="muted tiny" style="margin-top:4px">花园：生长中 ${esc(friend.garden?.growingCount ?? 0)} · 可收获 ${esc(friend.garden?.readyCount ?? 0)} · 获赞 ${esc(friend.likeCount ?? 0)}</div>
+          ${friendDecorations ? `<div class="muted tiny" style="margin-top:6px">装饰：${friendDecorations}</div>` : ''}
           <div class="friend-plots">${plots}</div>
           <div class="row between" style="margin-top:10px">
             <div class="row">
               <button class="primary-btn small-btn" data-action="water-friend" data-friend="${esc(friend.playerId)}" ${friend.canWater ? '' : 'disabled'}>${waterLabel}</button>
               <button class="ghost-btn small-btn" data-action="like-friend" data-friend="${esc(friend.playerId)}" ${friend.canLike ? '' : 'disabled'}>${likeLabel}</button>
+              <button class="ghost-btn small-btn" data-action="view-messages" data-friend="${esc(friend.playerId)}">查看留言</button>
             </div>
             <button class="ghost-btn small-btn" data-action="remove-friend" data-friend="${esc(friend.playerId)}" data-name="${esc(friend.nickname)}">删除</button>
           </div>
+          <div class="row" style="margin-top:8px;flex-wrap:wrap;gap:8px">
+            <input type="text" maxlength="200" placeholder="给 ${esc(friend.nickname)} 的花园留言..." style="flex:1;min-width:160px" data-message-input="${esc(friend.playerId)}" />
+            <button class="primary-btn small-btn" data-action="send-message" data-friend="${esc(friend.playerId)}">发送留言</button>
+          </div>
+          ${messagesHtml}
           ${friend.canWater ? '' : `<div class="muted tiny" style="margin-top:6px">下次浇水：${esc(formatTime(friend.nextWaterAt))}</div>`}
           ${friend.canLike ? '' : `<div class="muted tiny" style="margin-top:2px">下次点赞：${esc(formatTime(friend.nextLikeAt))}</div>`}
         </div>`;
       }).join('')
     : '<div class="empty-state">还没有好友，输入好友码添加第一位花匠吧。</div>';
 
-  return `<div class="section-head"><div><h2>好友</h2><p>添加好友、访问对方花园、每天浇水加速花朵成长与点赞</p></div></div>
+  const myMessages = (data.myMessages?.messages || [])
+    .map(
+      (msg) => `<div class="notif-card" style="margin-top:6px">
+        <div class="row between"><strong>${esc(msg.authorNickname)}</strong><span class="muted tiny">${esc(formatTime(msg.createdAt))}</span></div>
+        <div style="margin-top:4px">${esc(msg.content)}</div>
+        <button class="ghost-btn small-btn" style="margin-top:6px" data-action="delete-message" data-message="${esc(msg.id)}">删除</button>
+      </div>`,
+    )
+    .join('');
+  const visitorRows = (data.visitors?.visitors || [])
+    .map(
+      (visitor) => `<div class="row between" style="padding:4px 0">
+        <div><strong>${esc(visitor.nickname)}</strong> <span class="muted tiny">${esc(visitor.friendCode)}</span></div>
+        <div class="muted tiny">访问 ${esc(visitor.visits)} 次 · 最近 ${esc(formatTime(visitor.lastVisitedAt))}</div>
+      </div>`,
+    )
+    .join('');
+  const interactionRows = (data.visitors?.recentInteractions || [])
+    .map(
+      (item) => `<div class="row between" style="padding:4px 0">
+        <div><strong>${esc(item.nickname)}</strong> <span class="badge ${item.type === 'WATER' ? 'blue' : 'gold'}">${item.type === 'WATER' ? '浇水' : '点赞'}</span></div>
+        <span class="muted tiny">${esc(formatTime(item.createdAt))}</span>
+      </div>`,
+    )
+    .join('');
+
+  return `<div class="section-head"><div><h2>好友</h2><p>添加好友、访问对方花园、每天浇水加速花朵成长与点赞，还能留言和查看访客记录</p></div></div>
     <div class="card subtle" style="margin-bottom:14px">
       <div class="row between">
         <div><strong>${esc(profile.nickname || '我')}</strong> <span class="badge blue">Lv.${esc(profile.level || 1)}</span><div class="muted tiny">我的好友码：<strong>${esc(profile.friendCode)}</strong></div></div>
@@ -376,6 +464,18 @@ function renderSocial(view) {
     </div>
     ${incoming.length ? `<div class="card" style="margin-bottom:14px"><h4 style="margin-bottom:10px">收到的好友请求</h4>${incomingHtml}</div>` : ''}
     ${outgoing.length ? `<div class="card" style="margin-bottom:14px"><h4 style="margin-bottom:10px">发出的好友请求</h4>${outgoingHtml}</div>` : ''}
+    <div class="grid grid-2" style="margin-bottom:14px">
+      <div class="card">
+        <div class="row between"><strong>我的花园留言板</strong><span class="badge gray">${esc((data.myMessages?.messages || []).length)} 条</span></div>
+        <div style="margin-top:6px">${myMessages || '<div class="muted tiny">还没有收到留言，邀请好友来你的花园看看吧。</div>'}</div>
+      </div>
+      <div class="card">
+        <div class="row between"><strong>访客记录</strong><span class="badge gray">${esc((data.visitors?.visitors || []).length)} 位</span></div>
+        <div style="margin-top:6px">${visitorRows || '<div class="muted tiny">还没有好友访问过你的花园。</div>'}</div>
+        <div class="muted tiny" style="margin-top:8px"><strong>最近互动</strong></div>
+        <div style="margin-top:2px">${interactionRows || '<div class="muted tiny">暂无浇水或点赞记录。</div>'}</div>
+      </div>
+    </div>
     <div class="grid grid-2">${friendCards}</div>`;
 }
 
@@ -537,7 +637,7 @@ function renderNotifications(view) {
 function renderShop(view) {
   const items = view.shop?.items || [];
   const wallet = view.wallet || {};
-  const groups = ['BLOOM', 'SEED', 'FERTILIZER']
+  const groups = ['BLOOM', 'SEED', 'FERTILIZER', 'DECORATION']
     .map((type) => ({
       type,
       items: items.filter((item) => item.itemType === type),
@@ -581,7 +681,7 @@ function renderShop(view) {
     )
     .join('');
 
-  return `<div class="section-head"><div><h2>商店</h2><p>用金币与露水购买花朵、种子和肥料</p></div></div>
+  return `<div class="section-head"><div><h2>商店</h2><p>用金币与露水购买花朵、种子、肥料和花园装饰</p></div></div>
     ${sections}`;
 }
 
@@ -878,6 +978,27 @@ function renderAdmin(ctx) {
         </label>
         <button class="primary-btn small-btn" data-action="admin-broadcast">发送公告</button>
       </div>
+    </div>
+    <div class="card" style="margin-top:14px">
+      <strong>推送通道投递记录</strong>
+      <div class="muted tiny" style="margin-top:4px">最近 20 条推送投递（需配置 PUSH_WEBHOOK_URL 且玩家已注册推送设备）</div>
+      <table class="admin-table" style="margin-top:8px">
+        <thead><tr><th>时间</th><th>玩家</th><th>通道</th><th>状态</th><th>设备数</th><th>错误</th></tr></thead>
+        <tbody>${
+          (data.pushDeliveries?.deliveries || [])
+            .map(
+              (delivery) => `<tr>
+                <td>${esc(formatTime(delivery.createdAt))}</td>
+                <td>${esc(delivery.nickname)} <span class="muted tiny">${esc(delivery.friendCode)}</span></td>
+                <td>${esc(delivery.provider)}</td>
+                <td><span class="badge ${delivery.status === 'SENT' ? 'green' : delivery.status === 'FAILED' ? 'red' : 'gold'}">${esc(delivery.status)}</span></td>
+                <td>${esc(delivery.tokenCount)}</td>
+                <td>${esc(delivery.error || '-')}</td>
+              </tr>`,
+            )
+            .join('') || '<tr><td colspan="6" class="muted">暂无推送投递记录</td></tr>'
+        }</tbody>
+      </table>
     </div>`;
 }
 

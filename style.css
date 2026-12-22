@@ -844,3 +844,8 @@ tr:last-child td {
   color: #6f7d6f;
   font-weight: 600;
 }
+
+/* 花园装饰展示位 */
+.deco-slot {
+  padding: 12px;
+}

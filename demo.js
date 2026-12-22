@@ -43,6 +43,7 @@ function createDemoFriend(id, nickname, friendCode, xp, likeCount, entries) {
 }
 
 function createDemoSocial() {
+  const now = new Date().toISOString();
   return {
     friendCode: 'BLM7DEMO',
     friends: [
@@ -64,6 +65,49 @@ function createDemoSocial() {
         entries: [{ index: 0, flowerKey: 'opal_rose', seconds: 900 }],
       },
     ],
+    messages: {
+      'demo-luna': [
+        {
+          id: 'demo-luna-msg-1',
+          playerId: 'demo-luna',
+          authorId: 'demo-player',
+          authorNickname: 'Mira',
+          content: '你的月光铃开得真好！',
+          createdAt: now,
+          canDelete: true,
+        },
+      ],
+      'demo-xiaoman': [],
+    },
+    myMessages: [
+      {
+        id: 'demo-my-msg-1',
+        playerId: 'demo-player',
+        authorId: 'demo-luna',
+        authorNickname: 'Luna',
+        content: '你的花园真漂亮！',
+        createdAt: now,
+        canDelete: true,
+      },
+    ],
+    visitors: [
+      {
+        playerId: 'demo-luna',
+        nickname: 'Luna',
+        friendCode: 'LUNA2026',
+        visits: 3,
+        lastVisitedAt: now,
+      },
+    ],
+    recentInteractions: [
+      {
+        id: 'demo-interaction-1',
+        type: 'LIKE',
+        fromPlayerId: 'demo-luna',
+        nickname: 'Luna',
+        createdAt: now,
+      },
+    ],
   };
 }
 
@@ -83,6 +127,7 @@ function demoFriendGardenView(friend, now) {
   });
   return {
     plots,
+    decorations: [],
     growingCount: plots.filter((plot) => plot.job?.state === 'GROWING').length,
     readyCount: plots.filter((plot) => plot.job?.state === 'READY').length,
   };
@@ -153,6 +198,7 @@ function createDemoState() {
     tutorial: { startedAt: iso, skippedAt: null, completedAt: null },
     tutorialClaims: {},
     items: {},
+    decorations: [],
   };
   ensureDemoOrders(state);
   return state;
@@ -180,6 +226,11 @@ function loadDemoState() {
         parsed.tutorial = parsed.tutorial && typeof parsed.tutorial === 'object' ? parsed.tutorial : { startedAt: new Date().toISOString(), skippedAt: null, completedAt: null };
         parsed.tutorialClaims = parsed.tutorialClaims && typeof parsed.tutorialClaims === 'object' ? parsed.tutorialClaims : {};
         parsed.items = parsed.items && typeof parsed.items === 'object' ? parsed.items : {};
+        parsed.decorations = Array.isArray(parsed.decorations) ? parsed.decorations : [];
+        parsed.social.messages = parsed.social.messages && typeof parsed.social.messages === 'object' ? parsed.social.messages : {};
+        parsed.social.myMessages = Array.isArray(parsed.social.myMessages) ? parsed.social.myMessages : [];
+        parsed.social.visitors = Array.isArray(parsed.social.visitors) ? parsed.social.visitors : [];
+        parsed.social.recentInteractions = Array.isArray(parsed.social.recentInteractions) ? parsed.social.recentInteractions : [];
         ensureDemoOrders(parsed);
         return parsed;
       }
@@ -396,6 +447,21 @@ function buildDemoView(state, options) {
   const lbType = options?.leaderboardType || 'level';
   const lbScope = options?.leaderboardScope || 'global';
 
+  const decorations = (state.decorations || [])
+    .map((placed) => {
+      const item = SHOP_ITEMS.find((entry) => entry.key === placed.decorationKey);
+      return item
+        ? {
+            slot: placed.slot,
+            decorationKey: placed.decorationKey,
+            name: item.name,
+            description: item.description,
+            placedAt: placed.placedAt || iso,
+          }
+        : null;
+    })
+    .filter(Boolean)
+    .sort((a, b) => a.slot - b.slot);
   const garden = {
     plots: state.plots.map((plot, index) => {
       if (!plot.job) return { index, job: null };
@@ -413,6 +479,8 @@ function buildDemoView(state, options) {
       };
     }),
     flowers: FLOWERS,
+    decorations,
+    decorationSlots: 3,
   };
 
   const codexFlowers = FLOWERS.map((flower) => {
@@ -480,14 +548,19 @@ function buildDemoView(state, options) {
     items: SHOP_ITEMS.map((item) => ({
       ...item,
       flowerName: item.flowerKey ? flowerName(item.flowerKey) : null,
-      owned: item.itemType === 'FERTILIZER' ? (state.items?.[item.key] || 0) : 0,
+      owned:
+        item.itemType === 'FERTILIZER' || item.itemType === 'DECORATION'
+          ? state.items?.[item.key] || 0
+          : 0,
       affordable: balanceOf(item.currency) >= item.price,
     })),
   };
   const inventory = {
     serverTime: iso,
     items: SHOP_ITEMS.filter(
-      (item) => item.itemType === 'FERTILIZER' && (state.items?.[item.key] || 0) > 0,
+      (item) =>
+        (item.itemType === 'FERTILIZER' || item.itemType === 'DECORATION') &&
+        (state.items?.[item.key] || 0) > 0,
     ).map((item) => ({
       itemKey: item.key,
       name: item.name,
@@ -663,6 +736,11 @@ function buildDemoView(state, options) {
     friends: socialFriends,
     incomingRequests: [],
     outgoingRequests: [],
+    myMessages: { ownerId: 'demo-player', messages: state.social?.myMessages || [] },
+    visitors: {
+      visitors: state.social?.visitors || [],
+      recentInteractions: state.social?.recentInteractions || [],
+    },
   };
 
   const eventStats = {
@@ -1091,6 +1169,74 @@ const demoActions = {
     demoState.social.friends = demoState.social.friends.filter(
       (item) => item.playerId !== friendId,
     );
+    saveDemoState(demoState);
+  },
+
+  placeDecoration(slot, decorationKey) {
+    const item = SHOP_ITEMS.find(
+      (entry) => entry.key === decorationKey && entry.itemType === 'DECORATION',
+    );
+    if (!item) throw new Error('装饰不存在');
+    if ((demoState.items?.[decorationKey] || 0) < 1) throw new Error('尚未拥有该装饰');
+    if (!Number.isInteger(slot) || slot < 0 || slot >= 3) throw new Error('展示位无效');
+    demoState.decorations = (demoState.decorations || []).filter(
+      (placed) => placed.slot !== slot && placed.decorationKey !== decorationKey,
+    );
+    demoState.decorations.push({
+      slot,
+      decorationKey,
+      placedAt: new Date().toISOString(),
+    });
+    saveDemoState(demoState);
+  },
+
+  removeDecoration(slot) {
+    const before = (demoState.decorations || []).length;
+    demoState.decorations = (demoState.decorations || []).filter(
+      (placed) => placed.slot !== slot,
+    );
+    if (demoState.decorations.length === before) throw new Error('该展示位没有装饰');
+    saveDemoState(demoState);
+  },
+
+  sendGardenMessage(friendId, content) {
+    const friend = demoState.social.friends.find((item) => item.playerId === friendId);
+    if (!friend) throw new Error('好友不存在');
+    const text = String(content || '').trim();
+    if (!text) throw new Error('请输入留言内容');
+    demoState.social.messages = demoState.social.messages || {};
+    demoState.social.messages[friendId] = demoState.social.messages[friendId] || [];
+    demoState.social.messages[friendId].unshift({
+      id: uid(),
+      playerId: friendId,
+      authorId: 'demo-player',
+      authorNickname: 'Mira',
+      content: text,
+      createdAt: new Date().toISOString(),
+      canDelete: true,
+    });
+    saveDemoState(demoState);
+  },
+
+  deleteGardenMessage(messageId) {
+    demoState.social.messages = demoState.social.messages || {};
+    for (const friendId of Object.keys(demoState.social.messages)) {
+      demoState.social.messages[friendId] = demoState.social.messages[friendId].filter(
+        (item) => item.id !== messageId,
+      );
+    }
+    demoState.social.myMessages = (demoState.social.myMessages || []).filter(
+      (item) => item.id !== messageId,
+    );
+    if (socialMessages) {
+      for (const friendId of Object.keys(socialMessages)) {
+        if (socialMessages[friendId]?.messages) {
+          socialMessages[friendId].messages = socialMessages[friendId].messages.filter(
+            (item) => item.id !== messageId,
+          );
+        }
+      }
+    }
     saveDemoState(demoState);
   },
 

@@ -12,6 +12,7 @@ let adminData = null;
 let adminDetail = null;
 let adminError = null;
 let adminQuery = '';
+let socialMessages = {};
 
 async function loadAdminData(query = adminQuery) {
   if (mode !== 'api' || !apiAdapter.token) {
@@ -28,15 +29,16 @@ async function loadAdminData(query = adminQuery) {
   localStorage.setItem('bloomtopia-admin-token', token);
   adminQuery = query;
   adminError = null;
-  const [overview, daily, players] = await Promise.all([
+  const [overview, daily, players, pushDeliveries] = await Promise.all([
     apiAdapter.adminRequest('GET', '/admin/overview'),
     apiAdapter.adminRequest('GET', '/admin/stats/daily?days=7'),
     apiAdapter.adminRequest(
       'GET',
       `/admin/players?limit=20&query=${encodeURIComponent(query)}`,
     ),
+    apiAdapter.adminRequest('GET', '/admin/push-deliveries?limit=20'),
   ]);
-  adminData = { overview, daily, players };
+  adminData = { overview, daily, players, pushDeliveries };
   if (adminDetail?.player?.id) {
     adminDetail = await apiAdapter.adminRequest(
       'GET',
@@ -462,6 +464,76 @@ document.getElementById('content').addEventListener('click', async (event) => {
         if (mode === 'demo') demoActions.likeFriend(friendId);
         else await apiAdapter.likeFriend(friendId);
       }, '点赞成功');
+      return;
+    }
+
+    if (action === 'place-decoration') {
+      const slot = document.getElementById('deco-slot-select')?.value ?? '0';
+      const decorationKey = document.getElementById('deco-item-select')?.value ?? '';
+      if (!decorationKey) throw new Error('请选择要摆放的装饰');
+      await runAction(async () => {
+        if (mode === 'demo') demoActions.placeDecoration(Number(slot), decorationKey);
+        else await apiAdapter.placeDecoration(Number(slot), decorationKey);
+      }, '装饰已摆放');
+      return;
+    }
+
+    if (action === 'remove-decoration') {
+      const slot = Number(btn.dataset.slot);
+      await runAction(async () => {
+        if (mode === 'demo') demoActions.removeDecoration(slot);
+        else await apiAdapter.removeDecoration(slot);
+      }, '装饰已移除');
+      return;
+    }
+
+    if (action === 'view-messages') {
+      const friendId = btn.dataset.friend;
+      if (mode === 'demo') {
+        socialMessages[friendId] = {
+          ownerId: friendId,
+          messages: (demoState.social?.messages?.[friendId] || []).map((item) => ({ ...item, canDelete: true })),
+        };
+      } else {
+        socialMessages[friendId] = await apiAdapter.getGardenMessages(friendId);
+      }
+      render();
+      return;
+    }
+
+    if (action === 'send-message') {
+      const friendId = btn.dataset.friend;
+      const input = document.querySelector(`[data-message-input="${friendId}"]`);
+      const content = input ? input.value.trim() : '';
+      if (!content) throw new Error('请输入留言内容');
+      await runAction(async () => {
+        if (mode === 'demo') demoActions.sendGardenMessage(friendId, content);
+        else await apiAdapter.sendGardenMessage(friendId, content);
+      }, '留言已发送');
+      if (mode === 'api') {
+        socialMessages[friendId] = await apiAdapter.getGardenMessages(friendId);
+        render();
+      } else if (socialMessages[friendId]) {
+        socialMessages[friendId] = {
+          ownerId: friendId,
+          messages: (demoState.social?.messages?.[friendId] || []).map((item) => ({ ...item, canDelete: true })),
+        };
+        render();
+      }
+      return;
+    }
+
+    if (action === 'delete-message') {
+      const messageId = btn.dataset.message;
+      const friendId = btn.dataset.friend;
+      await runAction(async () => {
+        if (mode === 'demo') demoActions.deleteGardenMessage(messageId);
+        else await apiAdapter.deleteGardenMessage(messageId);
+      }, '留言已删除');
+      if (mode === 'api' && friendId) {
+        socialMessages[friendId] = await apiAdapter.getGardenMessages(friendId);
+        render();
+      }
       return;
     }
 

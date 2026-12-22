@@ -142,6 +142,13 @@ const apiAdapter = {
     ]);
 
     const w = walletRes.wallet;
+    const [visitors, myMessages] = await Promise.all([
+      this.request('GET', '/social/visitors?limit=20'),
+      this.request(
+        'GET',
+        `/social/friends/${encodeURIComponent(social.profile.playerId)}/messages?limit=20`,
+      ),
+    ]);
     return {
       serverTime: new Date().toISOString(),
       wallet: {
@@ -153,11 +160,17 @@ const apiAdapter = {
       garden: {
         plots: garden.plots,
         flowers: garden.flowers,
+        decorations: garden.decorations || [],
+        decorationSlots: garden.decorationSlots ?? 3,
       },
       codex,
       achievements,
       progression,
-      social,
+      social: {
+        ...social,
+        visitors,
+        myMessages,
+      },
       leaderboard,
       events: eventsData,
       notifications,
@@ -272,6 +285,43 @@ const apiAdapter = {
       'POST',
       `/social/friends/${encodeURIComponent(playerId)}/like`,
       {},
+    );
+  },
+
+  async placeDecoration(slot, decorationKey) {
+    await this.request(
+      'POST',
+      `/garden/decorations/${encodeURIComponent(slot)}`,
+      { decorationKey },
+    );
+  },
+
+  async removeDecoration(slot) {
+    await this.request(
+      'DELETE',
+      `/garden/decorations/${encodeURIComponent(slot)}`,
+    );
+  },
+
+  async getGardenMessages(playerId) {
+    return this.request(
+      'GET',
+      `/social/friends/${encodeURIComponent(playerId)}/messages?limit=20`,
+    );
+  },
+
+  async sendGardenMessage(playerId, content) {
+    await this.request(
+      'POST',
+      `/social/friends/${encodeURIComponent(playerId)}/messages`,
+      { content },
+    );
+  },
+
+  async deleteGardenMessage(messageId) {
+    await this.request(
+      'DELETE',
+      `/social/messages/${encodeURIComponent(messageId)}`,
     );
   },
 

@@ -71,7 +71,10 @@ const NOTIFICATION_TYPE_LABELS = {
   FRIEND_ACCEPTED: '好友通过',
   GARDEN_WATERED: '花园浇水',
   GARDEN_LIKED: '花园点赞',
+  GARDEN_MESSAGE: '花园留言',
 };
+
+const DECORATION_SLOT_LABELS = ['展示位 1', '展示位 2', '展示位 3'];
 
 const TUTORIAL_STEPS = [
   { key: 't_welcome', title: '欢迎来到花园', description: '点击开始，开启你的种花之旅。', hint: '点击下方按钮确认', sortOrder: 0, conditionType: 'CONFIRM', target: 1, rewards: { xp: 10, coins: 20, petals: 0, stardust: 0 } },
@@ -181,6 +184,7 @@ const SHOP_ITEM_TYPE_LABELS = {
   BLOOM: '花朵',
   SEED: '种子',
   FERTILIZER: '肥料',
+  DECORATION: '花园装饰',
 };
 
 const SHOP_ITEMS = [
@@ -255,6 +259,36 @@ const SHOP_ITEMS = [
     price: 60,
     flowerKey: null,
     effectSeconds: 180,
+  },
+  {
+    key: 'decor_lantern',
+    name: '花园长灯',
+    description: '暖黄色的花园长灯，点亮夜晚的小径。',
+    itemType: 'DECORATION',
+    currency: 'coins',
+    price: 80,
+    flowerKey: null,
+    effectSeconds: null,
+  },
+  {
+    key: 'decor_fountain',
+    name: '迷你喷泉',
+    description: '潺潺流水的小型喷泉，为花园增添生机。',
+    itemType: 'DECORATION',
+    currency: 'coins',
+    price: 120,
+    flowerKey: null,
+    effectSeconds: null,
+  },
+  {
+    key: 'decor_statue',
+    name: '守园精灵雕像',
+    description: '守护花园的精灵雕像，欢迎每位来访的朋友。',
+    itemType: 'DECORATION',
+    currency: 'coins',
+    price: 200,
+    flowerKey: null,
+    effectSeconds: null,
   },
 ];
 
