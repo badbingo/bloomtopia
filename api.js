@@ -71,6 +71,7 @@ const apiAdapter = {
       progression,
       social,
       leaderboard,
+      eventsData,
       shop,
       breeding,
       orders,
@@ -88,6 +89,7 @@ const apiAdapter = {
         'GET',
         `/leaderboard?type=${encodeURIComponent(lbType)}&scope=${encodeURIComponent(lbScope)}`,
       ),
+      this.request('GET', '/events'),
       this.request('GET', '/economy/shop'),
       this.request('GET', '/breeding'),
       this.request('GET', '/orders'),
@@ -114,6 +116,7 @@ const apiAdapter = {
       progression,
       social,
       leaderboard,
+      events: eventsData,
       shop,
       breeding,
       orders: {
@@ -213,6 +216,14 @@ const apiAdapter = {
     await this.request(
       'POST',
       `/social/friends/${encodeURIComponent(playerId)}/like`,
+      {},
+    );
+  },
+
+  async claimEventMilestone(eventKey, milestoneKey) {
+    await this.request(
+      'POST',
+      `/events/${encodeURIComponent(eventKey)}/milestones/${encodeURIComponent(milestoneKey)}/claim`,
       {},
     );
   },

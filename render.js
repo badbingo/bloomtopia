@@ -312,6 +312,65 @@ function renderLeaderboard(view) {
     <div class="card stack" style="gap:8px">${rows || '<div class="empty-state">暂无榜单数据</div>'}</div>`;
 }
 
+function renderEvents(view) {
+  const data = view.events || {};
+  const events = data.events || [];
+  const kindLabels = { SEASON: '赛季', EVENT: '限时活动' };
+  const statusLabels = { ACTIVE: '进行中', UPCOMING: '即将开始', ENDED: '已结束' };
+
+  const cards = events
+    .map((event) => {
+      const kindLabel = kindLabels[event.kind] || event.kind;
+      const statusLabel = statusLabels[event.status] || event.status;
+      const statusClass =
+        event.status === 'ACTIVE' ? 'green' : event.status === 'UPCOMING' ? 'gold' : 'gray';
+      const milestones = (event.milestones || [])
+        .map((milestone) => {
+          const target = Number(milestone.target) || 1;
+          const progress = Number(milestone.progress) || 0;
+          const percent = Math.min(100, Math.round((progress / target) * 100));
+          const badge = milestone.claimed
+            ? '<span class="badge green">已领取</span>'
+            : milestone.canClaim
+              ? '<span class="badge gold">可领取</span>'
+              : milestone.completed
+                ? '<span class="badge blue">已达成</span>'
+                : '<span class="badge gray">未达成</span>';
+          const button = milestone.canClaim
+            ? `<button class="primary-btn small-btn" data-action="claim-event" data-event="${esc(event.key)}" data-milestone="${esc(milestone.key)}">领取奖励</button>`
+            : '';
+          return `<div class="event-milestone${milestone.claimed ? ' claimed' : ''}">
+            <div class="row between"><strong>${esc(milestone.title)}</strong>${badge}</div>
+            <div class="muted tiny">${esc(milestone.description || '')}</div>
+            <div class="progress"><div class="progress-fill" style="width:${percent}%"></div></div>
+            <div class="row between"><span class="muted tiny">进度 ${esc(progress)} / ${esc(target)}</span><span class="muted tiny">${milestone.claimed ? `领取于 ${esc(formatTime(milestone.claimedAt))}` : `${percent}%`}</span></div>
+            <div class="row between" style="margin-top:6px">${rewardChips(milestone.rewards)}${button}</div>
+          </div>`;
+        })
+        .join('');
+
+      return `<div class="card" style="margin-bottom:14px">
+        <div class="row between" style="flex-wrap:wrap;gap:8px">
+          <div><span class="badge ${event.kind === 'SEASON' ? 'gold' : 'blue'}">${esc(kindLabel)}</span> <strong style="font-size:18px">${esc(event.title)}</strong></div>
+          <span class="badge ${statusClass}">${esc(statusLabel)}</span>
+        </div>
+        <p class="muted tiny" style="margin:8px 0 4px">${esc(event.description || '')}</p>
+        <div class="muted tiny">活动时间：${esc(formatTime(event.startsAt))} ~ ${esc(formatTime(event.endsAt))}</div>
+        <div class="card subtle" style="margin:12px 0;padding:12px">
+          <div class="row between">
+            <div><strong>${event.kind === 'SEASON' ? '赛季积分' : '活动积分'} ${esc(event.points)}</strong><div class="muted tiny">播种 ${esc(event.stats?.plantCount ?? 0)} · 收获 ${esc(event.stats?.harvestCount ?? 0)} · 杂交 ${esc(event.stats?.breedCount ?? 0)} · 订单 ${esc(event.stats?.completedOrders ?? 0)} · 图鉴 ${esc(event.stats?.discoveredFlowers ?? 0)} · 购买 ${esc(event.stats?.shopPurchaseCount ?? 0)}</div></div>
+            <span class="badge green">已领取 ${esc(event.summary?.claimed ?? 0)} / ${esc(event.summary?.total ?? 0)}</span>
+          </div>
+        </div>
+        <div class="event-milestones">${milestones}</div>
+      </div>`;
+    })
+    .join('');
+
+  return `<div class="section-head"><div><h2>活动与赛季</h2><p>参与玩法积累积分，达成里程碑领取奖励 · 播种 +2 / 收获 +5 / 杂交 +10 / 订单 +20 / 图鉴 +5 / 购买 +2</p></div></div>
+    ${cards || '<div class="empty-state">当前没有进行中的活动</div>'}`;
+}
+
 function renderShop(view) {
   const cards = (view.shop.items || [])
     .map((item) => {

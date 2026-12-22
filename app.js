@@ -74,6 +74,7 @@ function renderContent() {
     orders: () => renderOrders(view),
     social: () => renderSocial(view),
     leaderboard: () => renderLeaderboard(view),
+    events: () => renderEvents(view),
     ledger: () => renderLedger(view),
   };
   content.innerHTML = (renderers[activeTab] || renderers.garden)();
@@ -386,6 +387,16 @@ document.getElementById('content').addEventListener('click', async (event) => {
         if (mode === 'demo') demoActions.likeFriend(friendId);
         else await apiAdapter.likeFriend(friendId);
       }, '点赞成功');
+      return;
+    }
+
+    if (action === 'claim-event') {
+      const eventKey = btn.dataset.event;
+      const milestoneKey = btn.dataset.milestone;
+      await runAction(async () => {
+        if (mode === 'demo') demoActions.claimEventMilestone(eventKey, milestoneKey);
+        else await apiAdapter.claimEventMilestone(eventKey, milestoneKey);
+      }, '活动奖励已领取');
     }
   } catch (err) {
     toast(err.message || '操作失败', true);

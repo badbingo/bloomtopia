@@ -123,6 +123,12 @@ function createDemoState() {
     xp: 0,
     quests: {},
     social: createDemoSocial(),
+    events: EVENT_TEMPLATES.map((template) => ({
+      key: template.key,
+      startsAt: new Date(Date.now() - 86400000).toISOString(),
+      endsAt: new Date(Date.now() + template.durationDays * 86400000).toISOString(),
+    })),
+    eventClaims: {},
   };
   ensureDemoOrders(state);
   return state;
@@ -137,6 +143,14 @@ function loadDemoState() {
         parsed.xp = Number.isFinite(parsed.xp) ? parsed.xp : 0;
         parsed.quests = parsed.quests && typeof parsed.quests === 'object' ? parsed.quests : {};
         parsed.social = parsed.social && typeof parsed.social === 'object' ? parsed.social : createDemoSocial();
+        if (!Array.isArray(parsed.events) || !parsed.events.length) {
+          parsed.events = EVENT_TEMPLATES.map((template) => ({
+            key: template.key,
+            startsAt: new Date(Date.now() - 86400000).toISOString(),
+            endsAt: new Date(Date.now() + template.durationDays * 86400000).toISOString(),
+          }));
+        }
+        parsed.eventClaims = parsed.eventClaims && typeof parsed.eventClaims === 'object' ? parsed.eventClaims : {};
         ensureDemoOrders(parsed);
         return parsed;
       }
@@ -520,6 +534,91 @@ function buildDemoView(state, options) {
     outgoingRequests: [],
   };
 
+  const eventStats = {
+    plantCount: state.stats.plantCount,
+    harvestCount: state.stats.harvestCount,
+    breedCount: state.stats.breedCount,
+    completedOrders: state.stats.completedOrders,
+    discoveredFlowers: Object.keys(state.discoveries || {}).length,
+    shopPurchaseCount: state.stats.shopPurchaseCount,
+    earnedCoins: state.stats.earnedCoins,
+  };
+  const eventPoints =
+    eventStats.plantCount * EVENT_POINTS_FORMULA.plant +
+    eventStats.harvestCount * EVENT_POINTS_FORMULA.harvest +
+    eventStats.breedCount * EVENT_POINTS_FORMULA.breed +
+    eventStats.completedOrders * EVENT_POINTS_FORMULA.order +
+    eventStats.discoveredFlowers * EVENT_POINTS_FORMULA.discovery +
+    eventStats.shopPurchaseCount * EVENT_POINTS_FORMULA.shopPurchase;
+  const progressForEvent = (conditionType) => {
+    const map = {
+      PLANT_COUNT: eventStats.plantCount,
+      HARVEST_COUNT: eventStats.harvestCount,
+      BREED_COUNT: eventStats.breedCount,
+      COMPLETE_ORDERS: eventStats.completedOrders,
+      DISCOVER_FLOWERS: eventStats.discoveredFlowers,
+      SHOP_PURCHASE_COUNT: eventStats.shopPurchaseCount,
+      EARN_COINS: eventStats.earnedCoins,
+      EVENT_POINTS: eventPoints,
+    };
+    return map[conditionType] || 0;
+  };
+  const eventList = EVENT_TEMPLATES.map((template) => {
+    const timing = (state.events || []).find((item) => item.key === template.key) || {
+      startsAt: new Date(now - 86400000).toISOString(),
+      endsAt: new Date(now + template.durationDays * 86400000).toISOString(),
+    };
+    const startsMs = new Date(timing.startsAt).getTime();
+    const endsMs = new Date(timing.endsAt).getTime();
+    const status = now < startsMs ? 'UPCOMING' : now > endsMs ? 'ENDED' : 'ACTIVE';
+    const milestones = template.milestones.map((milestone) => {
+      const claim = (state.eventClaims || {})[milestone.key];
+      const progress = progressForEvent(milestone.conditionType);
+      const completed = progress >= milestone.target;
+      return {
+        key: milestone.key,
+        title: milestone.title,
+        description: milestone.description,
+        sortOrder: milestone.sortOrder,
+        conditionType: milestone.conditionType,
+        target: milestone.target,
+        progress,
+        completed,
+        claimed: !!claim,
+        claimedAt: claim || null,
+        canClaim: status === 'ACTIVE' && !claim && completed,
+        rewards: {
+          xp: milestone.rewardXp,
+          coins: String(milestone.rewardCoins),
+          petals: String(milestone.rewardPetals),
+          stardust: milestone.rewardStardust,
+        },
+      };
+    });
+    return {
+      key: template.key,
+      title: template.title,
+      description: template.description,
+      kind: template.kind,
+      status,
+      startsAt: timing.startsAt,
+      endsAt: timing.endsAt,
+      points: eventPoints,
+      stats: eventStats,
+      summary: {
+        total: milestones.length,
+        claimed: milestones.filter((item) => item.claimed).length,
+        claimable: milestones.filter((item) => item.canClaim).length,
+      },
+      milestones,
+    };
+  });
+  const eventsData = {
+    serverTime: iso,
+    pointsFormula: EVENT_POINTS_FORMULA,
+    events: eventList,
+  };
+
   return {
     serverTime: iso,
     wallet: { ...state.wallet },
@@ -529,6 +628,7 @@ function buildDemoView(state, options) {
     progression,
     social,
     leaderboard: buildDemoLeaderboard(state, lbType, lbScope),
+    events: eventsData,
     shop,
     breeding,
     orders,
@@ -782,6 +882,68 @@ const demoActions = {
     demoState.social.friends = demoState.social.friends.filter(
       (item) => item.playerId !== friendId,
     );
+    saveDemoState(demoState);
+  },
+
+  claimEventMilestone(eventKey, milestoneKey) {
+    const template = EVENT_TEMPLATES.find((item) => item.key === eventKey);
+    if (!template) throw new Error('活动不存在');
+    const milestone = template.milestones.find((item) => item.key === milestoneKey);
+    if (!milestone) throw new Error('里程碑不存在');
+    const timing = (demoState.events || []).find((item) => item.key === eventKey);
+    if (timing) {
+      const now = Date.now();
+      if (now < new Date(timing.startsAt).getTime() || now > new Date(timing.endsAt).getTime()) {
+        throw new Error('活动未开始或已结束');
+      }
+    }
+    if ((demoState.eventClaims || {})[milestoneKey]) {
+      throw new Error('该里程碑奖励已领取');
+    }
+    const stats = {
+      plantCount: demoState.stats.plantCount,
+      harvestCount: demoState.stats.harvestCount,
+      breedCount: demoState.stats.breedCount,
+      completedOrders: demoState.stats.completedOrders,
+      discoveredFlowers: Object.keys(demoState.discoveries || {}).length,
+      shopPurchaseCount: demoState.stats.shopPurchaseCount,
+      earnedCoins: demoState.stats.earnedCoins,
+    };
+    const points =
+      stats.plantCount * EVENT_POINTS_FORMULA.plant +
+      stats.harvestCount * EVENT_POINTS_FORMULA.harvest +
+      stats.breedCount * EVENT_POINTS_FORMULA.breed +
+      stats.completedOrders * EVENT_POINTS_FORMULA.order +
+      stats.discoveredFlowers * EVENT_POINTS_FORMULA.discovery +
+      stats.shopPurchaseCount * EVENT_POINTS_FORMULA.shopPurchase;
+    const map = {
+      PLANT_COUNT: stats.plantCount,
+      HARVEST_COUNT: stats.harvestCount,
+      BREED_COUNT: stats.breedCount,
+      COMPLETE_ORDERS: stats.completedOrders,
+      DISCOVER_FLOWERS: stats.discoveredFlowers,
+      SHOP_PURCHASE_COUNT: stats.shopPurchaseCount,
+      EARN_COINS: stats.earnedCoins,
+      EVENT_POINTS: points,
+    };
+    if ((map[milestone.conditionType] || 0) < milestone.target) {
+      throw new Error('里程碑尚未达成');
+    }
+    demoState.eventClaims = demoState.eventClaims || {};
+    demoState.eventClaims[milestoneKey] = new Date().toISOString();
+    demoState.xp = (demoState.xp || 0) + milestone.rewardXp;
+    demoState.wallet.coins += milestone.rewardCoins;
+    demoState.wallet.petals += milestone.rewardPetals;
+    demoState.wallet.stardust += milestone.rewardStardust;
+    if (milestone.rewardCoins > 0) {
+      demoState.ledger.push(makeLedger('coins', milestone.rewardCoins, 'EVENT_REWARD', 'event_milestone', milestoneKey));
+    }
+    if (milestone.rewardPetals > 0) {
+      demoState.ledger.push(makeLedger('petals', milestone.rewardPetals, 'EVENT_REWARD', 'event_milestone', milestoneKey));
+    }
+    if (milestone.rewardStardust > 0) {
+      demoState.ledger.push(makeLedger('stardust', milestone.rewardStardust, 'EVENT_REWARD', 'event_milestone', milestoneKey));
+    }
     saveDemoState(demoState);
   },
 };

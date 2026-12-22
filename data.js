@@ -47,6 +47,7 @@ const REASON_LABELS = {
   ORDER_REWARD: '订单奖励',
   ACHIEVEMENT_REWARD: '成就奖励',
   QUEST_REWARD: '主线奖励',
+  EVENT_REWARD: '活动奖励',
 };
 
 const CURRENCY_LABELS = {
@@ -247,6 +248,44 @@ const QUESTS = [
   { key: 'q_order_three', title: '订单达人', description: '累计完成 3 个花艺订单。', chapter: 3, conditionType: 'COMPLETE_ORDERS', target: 3, rewardXp: 220, rewardCoins: 300, rewardPetals: 12, rewardStardust: 2 },
   { key: 'q_codex_all', title: '图鉴大师', description: '图鉴中收录全部 7 种花。', chapter: 4, conditionType: 'DISCOVER_FLOWERS', target: 7, rewardXp: 300, rewardCoins: 500, rewardPetals: 20, rewardStardust: 5 },
 ];
+
+const EVENT_TEMPLATES = [
+  {
+    key: 'season_1',
+    title: '花季初章',
+    description: '首个赛季：通过播种、收获、杂交、订单与图鉴收集积累赛季积分，解锁赛季里程碑奖励。',
+    kind: 'SEASON',
+    durationDays: 30,
+    milestones: [
+      { key: 's1_points_50', title: '花季新芽', description: '赛季累计获得 50 积分。', conditionType: 'EVENT_POINTS', target: 50, rewardXp: 50, rewardCoins: 80, rewardPetals: 3, rewardStardust: 0, sortOrder: 0 },
+      { key: 's1_points_150', title: '花季园丁', description: '赛季累计获得 150 积分。', conditionType: 'EVENT_POINTS', target: 150, rewardXp: 100, rewardCoins: 150, rewardPetals: 5, rewardStardust: 1, sortOrder: 1 },
+      { key: 's1_points_300', title: '花季之星', description: '赛季累计获得 300 积分。', conditionType: 'EVENT_POINTS', target: 300, rewardXp: 180, rewardCoins: 300, rewardPetals: 10, rewardStardust: 2, sortOrder: 2 },
+      { key: 's1_points_600', title: '花季传说', description: '赛季累计获得 600 积分。', conditionType: 'EVENT_POINTS', target: 600, rewardXp: 300, rewardCoins: 600, rewardPetals: 20, rewardStardust: 5, sortOrder: 3 },
+    ],
+  },
+  {
+    key: 'winter_market',
+    title: '冬日花市',
+    description: '限时活动：完成收获、订单、杂交与图鉴目标，领取冬日限定奖励。',
+    kind: 'EVENT',
+    durationDays: 7,
+    milestones: [
+      { key: 'wm_harvest_3', title: '冬日收获', description: '活动期间累计收获 3 次花朵。', conditionType: 'HARVEST_COUNT', target: 3, rewardXp: 40, rewardCoins: 60, rewardPetals: 2, rewardStardust: 0, sortOrder: 0 },
+      { key: 'wm_order_1', title: '冬日订单', description: '活动期间完成 1 个花艺订单。', conditionType: 'COMPLETE_ORDERS', target: 1, rewardXp: 50, rewardCoins: 80, rewardPetals: 3, rewardStardust: 0, sortOrder: 1 },
+      { key: 'wm_breed_1', title: '冬日育种', description: '活动期间完成 1 次杂交。', conditionType: 'BREED_COUNT', target: 1, rewardXp: 60, rewardCoins: 100, rewardPetals: 2, rewardStardust: 1, sortOrder: 2 },
+      { key: 'wm_discover_3', title: '冬日图鉴', description: '活动期间图鉴收录 3 种花。', conditionType: 'DISCOVER_FLOWERS', target: 3, rewardXp: 80, rewardCoins: 120, rewardPetals: 4, rewardStardust: 0, sortOrder: 3 },
+    ],
+  },
+];
+
+const EVENT_POINTS_FORMULA = {
+  plant: 2,
+  harvest: 5,
+  breed: 10,
+  order: 20,
+  discovery: 5,
+  shopPurchase: 2,
+};
 
 function levelInfo(xpTotal) {
   const total = Math.max(0, Number(xpTotal) || 0);
