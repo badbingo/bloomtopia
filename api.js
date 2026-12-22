@@ -74,6 +74,7 @@ const apiAdapter = {
       eventsData,
       notifications,
       pushTokens,
+      tutorial,
       shop,
       breeding,
       orders,
@@ -94,6 +95,7 @@ const apiAdapter = {
       this.request('GET', '/events'),
       this.request('GET', '/notifications?limit=50'),
       this.request('GET', '/notifications/push-tokens'),
+      this.request('GET', '/tutorial'),
       this.request('GET', '/economy/shop'),
       this.request('GET', '/breeding'),
       this.request('GET', '/orders'),
@@ -123,6 +125,7 @@ const apiAdapter = {
       events: eventsData,
       notifications,
       pushTokens,
+      tutorial,
       shop,
       breeding,
       orders: {
@@ -232,6 +235,22 @@ const apiAdapter = {
       `/events/${encodeURIComponent(eventKey)}/milestones/${encodeURIComponent(milestoneKey)}/claim`,
       {},
     );
+  },
+
+  async completeTutorialStep(key) {
+    await this.request(
+      'POST',
+      `/tutorial/steps/${encodeURIComponent(key)}/complete`,
+      {},
+    );
+  },
+
+  async skipTutorial() {
+    await this.request('POST', '/tutorial/skip', {});
+  },
+
+  async startTutorial() {
+    await this.request('POST', '/tutorial/start', {});
   },
 
   async markNotificationRead(id) {

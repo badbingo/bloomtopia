@@ -75,6 +75,91 @@ function renderGarden(view, mode) {
     <div class="grid grid-3">${plots}</div>`;
 }
 
+function renderTutorial(view) {
+  const data = view.tutorial || {};
+  const status = data.status || 'IN_PROGRESS';
+  const progress = data.progress || { total: 0, completed: 0, percent: 0 };
+  const steps = data.steps || [];
+  const statusLabel = TUTORIAL_STATUS_LABELS[status] || status;
+  const statusBadgeClass =
+    status === 'COMPLETED' ? 'green' : status === 'SKIPPED' ? 'gray' : 'gold';
+
+  const actionBar =
+    status === 'IN_PROGRESS'
+      ? `<button class="ghost-btn small-btn" data-action="skip-tutorial">跳过引导</button>`
+      : status === 'SKIPPED'
+        ? `<button class="primary-btn small-btn" data-action="start-tutorial">恢复引导</button>`
+        : '';
+
+  const cards = steps
+    .map((step, index) => {
+      const target = Number(step.target) || 1;
+      const progressValue = Number(step.progress) || 0;
+      const percent = Math.min(100, Math.round((progressValue / target) * 100));
+      const rewards = step.rewards || {};
+      const rewardParts = [];
+      if (rewards.xp) rewardParts.push(`${rewards.xp} XP`);
+      if (rewards.coins) rewardParts.push(`${rewards.coins} 金币`);
+      if (rewards.petals) rewardParts.push(`${rewards.petals} 花瓣`);
+      if (rewards.stardust) rewardParts.push(`${rewards.stardust} 星尘`);
+      const cardClass = step.claimed
+        ? 'tutorial-step done'
+        : step.current
+          ? 'tutorial-step current'
+          : 'tutorial-step locked';
+      const stateBadge = step.claimed
+        ? '<span class="badge green">已完成</span>'
+        : step.current
+          ? '<span class="badge gold">当前步骤</span>'
+          : '<span class="badge gray">未解锁</span>';
+      let actionButton = '';
+      if (step.claimed) {
+        actionButton = `<span class="muted tiny">已领取奖励 · ${esc(formatTime(step.claimedAt))}</span>`;
+      } else if (step.canComplete) {
+        actionButton = `<button class="primary-btn small-btn" data-action="complete-tutorial-step" data-step="${esc(step.key)}">领取奖励</button>`;
+      } else if (step.current) {
+        actionButton = `<span class="muted tiny">按提示完成操作后即可领奖</span>`;
+      } else {
+        actionButton = `<span class="muted tiny">完成上一步后解锁</span>`;
+      }
+      return `<div class="${cardClass}">
+        <div class="row between" style="flex-wrap:wrap;gap:6px">
+          <div><span class="badge blue">第 ${index + 1} 步</span> <strong>${esc(step.title)}</strong> ${stateBadge}</div>
+          <span class="muted tiny">${esc(rewardParts.join(' · '))}</span>
+        </div>
+        <div class="muted" style="margin:6px 0">${esc(step.description || '')}</div>
+        <div class="muted tiny" style="margin-bottom:6px">提示：${esc(step.hint || '')}</div>
+        <div class="progress"><div class="progress-fill" style="width:${percent}%"></div></div>
+        <div class="row between" style="margin-top:8px;flex-wrap:wrap;gap:8px">
+          <span class="muted tiny">${step.conditionType === 'CONFIRM' ? '确认开始引导' : `进度 ${esc(progressValue)} / ${esc(target)}`}</span>
+          <div class="row">${actionButton}</div>
+        </div>
+      </div>`;
+    })
+    .join('');
+
+  const banner =
+    status === 'COMPLETED'
+      ? `<div class="card subtle" style="margin-bottom:14px"><strong>新手引导已完成</strong><div class="muted tiny" style="margin-top:4px">你已经掌握了播种、收获、商店、图鉴、杂交与订单玩法，继续经营你的花园吧！</div></div>`
+      : status === 'SKIPPED'
+        ? `<div class="card subtle" style="margin-bottom:14px"><strong>已跳过新手引导</strong><div class="muted tiny" style="margin-top:4px">随时可以点击“恢复引导”继续完成步骤并领取奖励。</div></div>`
+        : `<div class="card subtle" style="margin-bottom:14px"><strong>当前步骤：${esc(steps.find((step) => step.current)?.title || '全部完成')}</strong><div class="muted tiny" style="margin-top:4px">按顺序完成 7 个引导步骤，每步均可领取经验、金币、花瓣与星尘奖励。</div></div>`;
+
+  return `<div class="section-head">
+      <div><h2>新手引导</h2><p>7 步快速熟悉花园玩法，完成步骤领取奖励</p></div>
+      <div class="row">${actionBar}</div>
+    </div>
+    <div class="card subtle" style="margin-bottom:14px">
+      <div class="row between" style="flex-wrap:wrap;gap:8px">
+        <div><strong>引导进度 ${esc(progress.completed)} / ${esc(progress.total)}</strong><div class="muted tiny">状态：${esc(statusLabel)} · 完成度 ${esc(progress.percent)}%</div></div>
+        <span class="badge ${statusBadgeClass}">${esc(statusLabel)}</span>
+      </div>
+      <div class="progress" style="margin-top:10px"><div class="progress-fill" style="width:${Number(progress.percent) || 0}%"></div></div>
+    </div>
+    ${banner}
+    <div class="stack" style="gap:10px">${cards}</div>`;
+}
+
 function renderCodex(view) {
   const progress = view.codex.progress || { discovered: 0, total: 0, percent: 0 };
   const cards = (view.codex.flowers || [])

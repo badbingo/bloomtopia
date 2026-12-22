@@ -791,3 +791,22 @@ tr:last-child td {
   border-radius: 10px;
   background: rgba(255, 255, 255, 0.55);
 }
+
+/* 新手引导 */
+.tutorial-step {
+  border-radius: 12px;
+  padding: 12px;
+  background: rgba(255, 255, 255, 0.55);
+  border: 1px solid rgba(120, 140, 120, 0.14);
+}
+.tutorial-step.current {
+  background: rgba(217, 165, 74, 0.12);
+  border-color: rgba(217, 165, 74, 0.4);
+}
+.tutorial-step.done {
+  background: rgba(94, 158, 120, 0.12);
+  border-color: rgba(94, 158, 120, 0.35);
+}
+.tutorial-step.locked {
+  opacity: 0.78;
+}

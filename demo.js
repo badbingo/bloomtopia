@@ -150,6 +150,8 @@ function createDemoState() {
       },
     ],
     pushTokens: [],
+    tutorial: { startedAt: iso, skippedAt: null, completedAt: null },
+    tutorialClaims: {},
   };
   ensureDemoOrders(state);
   return state;
@@ -174,6 +176,8 @@ function loadDemoState() {
         parsed.eventClaims = parsed.eventClaims && typeof parsed.eventClaims === 'object' ? parsed.eventClaims : {};
         parsed.notifications = Array.isArray(parsed.notifications) ? parsed.notifications : [];
         parsed.pushTokens = Array.isArray(parsed.pushTokens) ? parsed.pushTokens : [];
+        parsed.tutorial = parsed.tutorial && typeof parsed.tutorial === 'object' ? parsed.tutorial : { startedAt: new Date().toISOString(), skippedAt: null, completedAt: null };
+        parsed.tutorialClaims = parsed.tutorialClaims && typeof parsed.tutorialClaims === 'object' ? parsed.tutorialClaims : {};
         ensureDemoOrders(parsed);
         return parsed;
       }
@@ -301,6 +305,86 @@ function buildDemoLeaderboard(state, type, scope) {
     total: ranked.length,
     entries: ranked,
     me: ranked.find((entry) => entry.isMe) || null,
+  };
+}
+
+function buildDemoTutorial(state, iso) {
+  const tutorial = state.tutorial || {
+    startedAt: iso,
+    skippedAt: null,
+    completedAt: null,
+  };
+  const claims = state.tutorialClaims || {};
+  const status = tutorial.completedAt
+    ? 'COMPLETED'
+    : tutorial.skippedAt
+      ? 'SKIPPED'
+      : 'IN_PROGRESS';
+  const stats = {
+    CONFIRM: 0,
+    PLANT_COUNT: state.stats?.plantCount || 0,
+    HARVEST_COUNT: state.stats?.harvestCount || 0,
+    SHOP_PURCHASE_COUNT: state.stats?.shopPurchaseCount || 0,
+    DISCOVER_FLOWERS: Object.keys(state.discoveries || {}).length,
+    BREED_COUNT: state.stats?.breedCount || 0,
+    COMPLETE_ORDERS: state.stats?.completedOrders || 0,
+  };
+  let currentFound = false;
+  let currentStepKey = null;
+  const steps = TUTORIAL_STEPS.map((step, index) => {
+    const claimedAt = claims[step.key] || null;
+    const claimed = !!claimedAt;
+    const previousClaimed = TUTORIAL_STEPS.slice(0, index).every(
+      (previous) => !!claims[previous.key],
+    );
+    const unlocked = claimed || previousClaimed;
+    const current = status === 'IN_PROGRESS' && !claimed && previousClaimed && !currentFound;
+    if (current) {
+      currentFound = true;
+      currentStepKey = step.key;
+    }
+    const progress =
+      step.conditionType === 'CONFIRM'
+        ? claimed
+          ? step.target
+          : 0
+        : stats[step.conditionType] || 0;
+    const completed = claimed || progress >= step.target;
+    const canComplete =
+      status === 'IN_PROGRESS' &&
+      !claimed &&
+      previousClaimed &&
+      (step.conditionType === 'CONFIRM' || progress >= step.target);
+    return {
+      key: step.key,
+      title: step.title,
+      description: step.description,
+      hint: step.hint,
+      sortOrder: step.sortOrder,
+      conditionType: step.conditionType,
+      target: step.target,
+      progress,
+      completed,
+      claimed,
+      claimedAt,
+      unlocked,
+      current,
+      canComplete,
+      rewards: step.rewards,
+    };
+  });
+  const completedCount = steps.filter((step) => step.claimed).length;
+  const percent =
+    steps.length > 0 ? Math.round((completedCount / steps.length) * 100) : 100;
+  return {
+    serverTime: iso,
+    status,
+    startedAt: tutorial.startedAt,
+    skippedAt: tutorial.skippedAt || null,
+    completedAt: tutorial.completedAt || null,
+    currentStepKey,
+    progress: { total: steps.length, completed: completedCount, percent },
+    steps,
   };
 }
 
@@ -660,6 +744,7 @@ function buildDemoView(state, options) {
     serverTime: iso,
     devices: (state.pushTokens || []).slice(),
   };
+  const tutorialData = buildDemoTutorial(state, iso);
 
   return {
     serverTime: iso,
@@ -673,6 +758,7 @@ function buildDemoView(state, options) {
     events: eventsData,
     notifications: notificationsData,
     pushTokens: pushTokensData,
+    tutorial: tutorialData,
     shop,
     breeding,
     orders,
@@ -1046,6 +1132,64 @@ const demoActions = {
     demoState.pushTokens = (demoState.pushTokens || []).filter(
       (device) => device.id !== deviceId,
     );
+    saveDemoState(demoState);
+  },
+
+  completeTutorialStep(key) {
+    const step = TUTORIAL_STEPS.find((item) => item.key === key);
+    if (!step) throw new Error('引导步骤不存在');
+    demoState.tutorial = demoState.tutorial || { startedAt: new Date().toISOString(), skippedAt: null, completedAt: null };
+    demoState.tutorialClaims = demoState.tutorialClaims || {};
+    if (demoState.tutorialClaims[key]) throw new Error('该引导步骤已完成');
+    const status = demoState.tutorial.completedAt
+      ? 'COMPLETED'
+      : demoState.tutorial.skippedAt
+        ? 'SKIPPED'
+        : 'IN_PROGRESS';
+    if (status === 'SKIPPED') throw new Error('请先恢复新手引导');
+    const index = TUTORIAL_STEPS.findIndex((item) => item.key === key);
+    const previousClaimed = TUTORIAL_STEPS.slice(0, index).every(
+      (previous) => !!demoState.tutorialClaims[previous.key],
+    );
+    if (!previousClaimed) throw new Error('请先完成前面的引导步骤');
+    const progress = demoProgress(demoState, step.conditionType);
+    if (step.conditionType !== 'CONFIRM' && progress < step.target) {
+      throw new Error('还未完成该步骤的条件');
+    }
+    const nowIso = new Date().toISOString();
+    demoState.tutorialClaims[key] = nowIso;
+    demoState.xp = (demoState.xp || 0) + step.rewards.xp;
+    demoState.wallet.coins += step.rewards.coins;
+    demoState.wallet.petals += step.rewards.petals;
+    demoState.wallet.stardust += step.rewards.stardust;
+    if (step.rewards.coins > 0) {
+      demoState.ledger.push(makeLedger('coins', step.rewards.coins, 'TUTORIAL_REWARD', 'tutorial_step', key, nowIso));
+    }
+    if (step.rewards.petals > 0) {
+      demoState.ledger.push(makeLedger('petals', step.rewards.petals, 'TUTORIAL_REWARD', 'tutorial_step', key, nowIso));
+    }
+    if (step.rewards.stardust > 0) {
+      demoState.ledger.push(makeLedger('stardust', step.rewards.stardust, 'TUTORIAL_REWARD', 'tutorial_step', key, nowIso));
+    }
+    if (Object.keys(demoState.tutorialClaims).length >= TUTORIAL_STEPS.length) {
+      demoState.tutorial.completedAt = nowIso;
+      demoState.tutorial.skippedAt = null;
+    }
+    saveDemoState(demoState);
+  },
+
+  skipTutorial() {
+    demoState.tutorial = demoState.tutorial || { startedAt: new Date().toISOString(), skippedAt: null, completedAt: null };
+    if (demoState.tutorial.completedAt) throw new Error('新手引导已完成，无需跳过');
+    if (!demoState.tutorial.skippedAt) demoState.tutorial.skippedAt = new Date().toISOString();
+    saveDemoState(demoState);
+  },
+
+  startTutorial() {
+    demoState.tutorial = demoState.tutorial || { startedAt: new Date().toISOString(), skippedAt: null, completedAt: null };
+    if (demoState.tutorial.skippedAt && !demoState.tutorial.completedAt) {
+      demoState.tutorial.skippedAt = null;
+    }
     saveDemoState(demoState);
   },
 };

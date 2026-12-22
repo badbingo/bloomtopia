@@ -66,6 +66,7 @@ function renderContent() {
 
   const renderers = {
     garden: () => renderGarden(view, mode),
+    tutorial: () => renderTutorial(view),
     codex: () => renderCodex(view),
     achievements: () => renderAchievements(view),
     progression: () => renderProgression(view),
@@ -92,6 +93,19 @@ function render() {
     btn.classList.toggle('active', btn.dataset.tab === activeTab);
     if (btn.dataset.tab === 'notifications') {
       btn.textContent = unreadCount > 0 ? `通知 (${unreadCount})` : '通知';
+    }
+    if (btn.dataset.tab === 'tutorial') {
+      const tutorial = view?.tutorial;
+      const tutorialProgress = tutorial?.progress;
+      if (tutorial?.status === 'COMPLETED') {
+        btn.textContent = '引导 · 已完成';
+      } else if (tutorial?.status === 'SKIPPED') {
+        btn.textContent = '引导 · 已跳过';
+      } else if (tutorialProgress) {
+        btn.textContent = `引导 ${tutorialProgress.completed}/${tutorialProgress.total}`;
+      } else {
+        btn.textContent = '引导';
+      }
     }
   });
   renderContent();
@@ -402,6 +416,31 @@ document.getElementById('content').addEventListener('click', async (event) => {
         if (mode === 'demo') demoActions.claimEventMilestone(eventKey, milestoneKey);
         else await apiAdapter.claimEventMilestone(eventKey, milestoneKey);
       }, '活动奖励已领取');
+      return;
+    }
+
+    if (action === 'complete-tutorial-step') {
+      const stepKey = btn.dataset.step;
+      await runAction(async () => {
+        if (mode === 'demo') demoActions.completeTutorialStep(stepKey);
+        else await apiAdapter.completeTutorialStep(stepKey);
+      }, '引导步骤奖励已领取');
+      return;
+    }
+
+    if (action === 'skip-tutorial') {
+      await runAction(async () => {
+        if (mode === 'demo') demoActions.skipTutorial();
+        else await apiAdapter.skipTutorial();
+      }, '已跳过新手引导');
+      return;
+    }
+
+    if (action === 'start-tutorial') {
+      await runAction(async () => {
+        if (mode === 'demo') demoActions.startTutorial();
+        else await apiAdapter.startTutorial();
+      }, '新手引导已恢复');
       return;
     }
 

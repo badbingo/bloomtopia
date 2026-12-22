@@ -71,6 +71,22 @@ const NOTIFICATION_TYPE_LABELS = {
   GARDEN_LIKED: '花园点赞',
 };
 
+const TUTORIAL_STEPS = [
+  { key: 't_welcome', title: '欢迎来到花园', description: '点击开始，开启你的种花之旅。', hint: '点击下方按钮确认', sortOrder: 0, conditionType: 'CONFIRM', target: 1, rewards: { xp: 10, coins: 20, petals: 0, stardust: 0 } },
+  { key: 't_plant', title: '播种第一朵花', description: '前往花园，在空地块播下一颗花种。', hint: '花园 → 选择花种 → 播种', sortOrder: 1, conditionType: 'PLANT_COUNT', target: 1, rewards: { xp: 20, coins: 30, petals: 1, stardust: 0 } },
+  { key: 't_harvest', title: '收获成熟花朵', description: '等待花朵成熟后收获，获得金币与花瓣。', hint: '花园 → 成熟后点击收获', sortOrder: 2, conditionType: 'HARVEST_COUNT', target: 1, rewards: { xp: 30, coins: 40, petals: 1, stardust: 0 } },
+  { key: 't_shop', title: '逛逛商店', description: '在商店购买一朵花，快速扩充花园。', hint: '商店 → 购买任意花朵', sortOrder: 3, conditionType: 'SHOP_PURCHASE_COUNT', target: 1, rewards: { xp: 30, coins: 20, petals: 0, stardust: 0 } },
+  { key: 't_codex', title: '查看图鉴', description: '图鉴收录 2 种花，了解你的收藏进度。', hint: '图鉴 → 查看已收录花种', sortOrder: 4, conditionType: 'DISCOVER_FLOWERS', target: 2, rewards: { xp: 40, coins: 50, petals: 2, stardust: 0 } },
+  { key: 't_breed', title: '尝试杂交', description: '用两朵不同花进行杂交，获得新花种。', hint: '杂交 → 选择亲本 → 开始杂交', sortOrder: 5, conditionType: 'BREED_COUNT', target: 1, rewards: { xp: 60, coins: 80, petals: 2, stardust: 1 } },
+  { key: 't_order', title: '完成第一份订单', description: '完成一个花艺订单，领取订单奖励。', hint: '订单 → 准备所需花朵 → 完成订单', sortOrder: 6, conditionType: 'COMPLETE_ORDERS', target: 1, rewards: { xp: 80, coins: 100, petals: 3, stardust: 1 } },
+];
+
+const TUTORIAL_STATUS_LABELS = {
+  IN_PROGRESS: '进行中',
+  COMPLETED: '已完成',
+  SKIPPED: '已跳过',
+};
+
 const LEADERBOARD_TYPES = {
   level: { label: '等级榜', unit: 'XP' },
   codex: { label: '图鉴榜', unit: '种' },
