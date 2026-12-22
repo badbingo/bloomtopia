@@ -311,7 +311,7 @@ function renderCodex(view) {
           ${discovered ? '' : '<span class="codex-lock">🔒</span>'}
         </div>
         <div class="row between">
-          <div class="flower-head"><div><strong>${esc(flower.name)}</strong><div class="muted tiny">${esc(flower.key)}</div></div></div>
+          <div class="flower-head"><div><strong>${esc(discovered && flower.customName ? flower.customName : flower.name)}</strong><div class="muted tiny">${esc(flower.key)}${flower.customName && flower.name && flower.customName !== flower.name ? ` · 原名 ${esc(flower.name)}` : ''}</div></div></div>
           <span class="badge ${discovered ? 'green' : 'gray'}">${discovered ? '已收录' : '未解锁'}</span>
         </div>
         <div class="row" style="margin-top:8px">
