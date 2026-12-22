@@ -27,6 +27,13 @@ function renderGarden(view, mode) {
     )
     .join('');
 
+  const fertilizerItems = view.inventory?.items || [];
+  const fertilizerOptions = fertilizerItems
+    .map(
+      (item) =>
+        `<option value="${esc(item.itemKey)}">${esc(item.name)}（-${esc(item.effectSeconds)}秒 · 剩${esc(item.quantity)}）</option>`,
+    )
+    .join('');
   const plots = (view.garden.plots || [])
     .map((plot) => {
       const index = plot.index;
@@ -60,6 +67,16 @@ function renderGarden(view, mode) {
           <span class="countdown muted tiny">${ready ? '已成熟，可收获' : formatRemaining(remaining)}</span>
           <button class="primary-btn small-btn" data-action="harvest" data-plot="${index}" ${ready ? '' : 'disabled'}>收获</button>
         </div>
+        ${
+          ready
+            ? ''
+            : fertilizerItems.length
+              ? `<div class="row" style="margin-top:8px">
+                  <select data-plot-fertilizer="${index}" style="flex:1">${fertilizerOptions}</select>
+                  <button class="ghost-btn small-btn" data-action="fertilize" data-plot="${index}">施肥</button>
+                </div>`
+              : '<div class="muted tiny" style="margin-top:8px">可在商店购买肥料加速生长</div>'
+        }
       </div>`;
     })
     .join('');
@@ -518,28 +535,54 @@ function renderNotifications(view) {
 }
 
 function renderShop(view) {
-  const cards = (view.shop.items || [])
-    .map((item) => {
-      const price = Number(item.price);
-      const affordable =
-        item.affordable !== undefined
-          ? item.affordable
-          : view.wallet.coins >= price;
-      return `<div class="card">
-        <div class="flower-head">${avatarHtml(item.flowerKey)}<div><strong>${esc(item.name)}</strong><div class="muted tiny">${esc(item.description || '')}</div></div></div>
-        <div class="row between" style="margin-top:12px">
-          <div><span class="badge gold">${esc(price)} 金币</span>${affordable ? '' : ' <span class="badge red">余额不足</span>'}</div>
-          <div class="row">
-            <input type="number" min="1" max="99" value="1" style="width:72px" data-buy-qty="${esc(item.key)}" />
-            <button class="primary-btn small-btn" data-action="buy" data-item="${esc(item.key)}">购买</button>
-          </div>
+  const items = view.shop?.items || [];
+  const wallet = view.wallet || {};
+  const groups = ['BLOOM', 'SEED', 'FERTILIZER']
+    .map((type) => ({
+      type,
+      items: items.filter((item) => item.itemType === type),
+    }))
+    .filter((group) => group.items.length > 0);
+
+  const renderItem = (item) => {
+    const price = Number(item.price);
+    const currencyLabel = CURRENCY_LABELS[item.currency] || item.currency;
+    const affordable =
+      item.affordable !== undefined
+        ? item.affordable
+        : (Number(wallet[item.currency]) || 0) >= price;
+    const typeLabel = SHOP_ITEM_TYPE_LABELS[item.itemType] || item.itemType;
+    const icon = item.flowerKey
+      ? avatarHtml(item.flowerKey)
+      : `<span class="badge blue">${esc(typeLabel)}</span>`;
+    const extra = [];
+    if (item.itemType === 'FERTILIZER') {
+      extra.push(`缩短 ${item.effectSeconds} 秒生长`);
+    }
+    if (item.owned > 0) {
+      extra.push(`已拥有 ${item.owned}`);
+    }
+    return `<div class="card">
+      <div class="flower-head">${icon}<div><strong>${esc(item.name)}</strong> <span class="badge gray">${esc(typeLabel)}</span><div class="muted tiny">${esc(item.description || '')}</div></div></div>
+      <div class="row between" style="margin-top:12px">
+        <div><span class="badge gold">${esc(price)} ${esc(currencyLabel)}</span>${affordable ? '' : ' <span class="badge red">余额不足</span>'}${extra.length ? ` <span class="muted tiny">${esc(extra.join(' · '))}</span>` : ''}</div>
+        <div class="row">
+          <input type="number" min="1" max="99" value="1" style="width:72px" data-buy-qty="${esc(item.key)}" />
+          <button class="primary-btn small-btn" data-action="buy" data-item="${esc(item.key)}">购买</button>
         </div>
-      </div>`;
-    })
+      </div>
+    </div>`;
+  };
+
+  const sections = groups
+    .map(
+      (group) => `<div class="section-head" style="margin-top:18px"><div><h3 style="margin:0">${esc(SHOP_ITEM_TYPE_LABELS[group.type] || group.type)}</h3></div></div>
+        <div class="grid grid-2">${group.items.map(renderItem).join('')}</div>`,
+    )
     .join('');
 
-  return `<div class="section-head"><div><h2>商店</h2><p>用金币购买基础花朵，直接进入杂交库存</p></div></div>
-    <div class="grid grid-2">${cards}</div>`;
+  return `<div class="section-head"><div><h2>商店</h2><p>用金币与露水购买花朵、种子和肥料</p></div></div>
+    ${sections}`;
 }
 
 function renderBreeding(view) {

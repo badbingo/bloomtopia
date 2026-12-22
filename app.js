@@ -293,6 +293,18 @@ document.getElementById('content').addEventListener('click', async (event) => {
       return;
     }
 
+    if (action === 'fertilize') {
+      const index = Number(btn.dataset.plot);
+      const select = document.querySelector(`select[data-plot-fertilizer="${index}"]`);
+      const itemKey = select ? select.value : '';
+      if (!itemKey) throw new Error('请先购买肥料');
+      await runAction(async () => {
+        if (mode === 'demo') demoActions.fertilize(index, itemKey);
+        else await apiAdapter.fertilize(index, itemKey);
+      }, '施肥成功，生长时间已缩短');
+      return;
+    }
+
     if (action === 'buy') {
       const itemKey = btn.dataset.item;
       const input = document.querySelector(`input[data-buy-qty="${itemKey}"]`);

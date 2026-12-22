@@ -152,6 +152,7 @@ function createDemoState() {
     pushTokens: [],
     tutorial: { startedAt: iso, skippedAt: null, completedAt: null },
     tutorialClaims: {},
+    items: {},
   };
   ensureDemoOrders(state);
   return state;
@@ -178,6 +179,7 @@ function loadDemoState() {
         parsed.pushTokens = Array.isArray(parsed.pushTokens) ? parsed.pushTokens : [];
         parsed.tutorial = parsed.tutorial && typeof parsed.tutorial === 'object' ? parsed.tutorial : { startedAt: new Date().toISOString(), skippedAt: null, completedAt: null };
         parsed.tutorialClaims = parsed.tutorialClaims && typeof parsed.tutorialClaims === 'object' ? parsed.tutorialClaims : {};
+        parsed.items = parsed.items && typeof parsed.items === 'object' ? parsed.items : {};
         ensureDemoOrders(parsed);
         return parsed;
       }
@@ -467,11 +469,33 @@ function buildDemoView(state, options) {
     achievements: achList,
   };
 
+  const balanceOf = (currency) => {
+    if (currency === 'coins') return Number(state.wallet.coins) || 0;
+    if (currency === 'dew') return Number(state.wallet.dew) || 0;
+    if (currency === 'petals') return Number(state.wallet.petals) || 0;
+    if (currency === 'stardust') return Number(state.wallet.stardust) || 0;
+    return 0;
+  };
   const shop = {
     items: SHOP_ITEMS.map((item) => ({
       ...item,
-      flowerName: flowerName(item.flowerKey),
-      affordable: state.wallet.coins >= item.price,
+      flowerName: item.flowerKey ? flowerName(item.flowerKey) : null,
+      owned: item.itemType === 'FERTILIZER' ? (state.items?.[item.key] || 0) : 0,
+      affordable: balanceOf(item.currency) >= item.price,
+    })),
+  };
+  const inventory = {
+    serverTime: iso,
+    items: SHOP_ITEMS.filter(
+      (item) => item.itemType === 'FERTILIZER' && (state.items?.[item.key] || 0) > 0,
+    ).map((item) => ({
+      itemKey: item.key,
+      name: item.name,
+      description: item.description,
+      itemType: item.itemType,
+      effectSeconds: item.effectSeconds,
+      quantity: state.items[item.key],
+      updatedAt: iso,
     })),
   };
 
@@ -760,6 +784,7 @@ function buildDemoView(state, options) {
     pushTokens: pushTokensData,
     tutorial: tutorialData,
     shop,
+    inventory,
     breeding,
     orders,
     ledger,
@@ -822,12 +847,56 @@ const demoActions = {
     const item = SHOP_ITEMS.find((entry) => entry.key === itemKey);
     if (!item) throw new Error('商品不存在');
     const totalCost = item.price * quantity;
-    if (demoState.wallet.coins < totalCost) throw new Error('金币不足');
-    demoState.wallet.coins -= totalCost;
-    demoState.blooms[item.flowerKey] = (demoState.blooms[item.flowerKey] || 0) + quantity;
+    const currencyLabel = CURRENCY_LABELS[item.currency] || item.currency;
+    if ((Number(demoState.wallet[item.currency]) || 0) < totalCost) {
+      throw new Error(`${currencyLabel}不足`);
+    }
+    demoState.wallet[item.currency] -= totalCost;
+    demoState.items = demoState.items || {};
+    if (item.itemType === 'BLOOM') {
+      demoState.blooms[item.flowerKey] = (demoState.blooms[item.flowerKey] || 0) + quantity;
+      discoverDemo(demoState, item.flowerKey, 'SHOP');
+    } else if (item.itemType === 'SEED') {
+      const flower = FLOWER_MAP[item.flowerKey];
+      if (!flower) throw new Error('花种不存在');
+      for (let i = 0; i < quantity; i += 1) {
+        const genes = {
+          color: [...flower.genes.color],
+          shape: [...flower.genes.shape],
+          scent: [...flower.genes.scent],
+        };
+        demoState.seeds.push({
+          id: uid(),
+          speciesKey: flower.key,
+          genes,
+          phenotype: phenotypeOf(genes),
+          parentAKey: flower.key,
+          parentBKey: flower.key,
+          source: 'SHOP',
+          consumedAt: null,
+          createdAt: new Date().toISOString(),
+        });
+      }
+    } else {
+      demoState.items[item.key] = (demoState.items[item.key] || 0) + quantity;
+    }
     demoState.stats.shopPurchaseCount += 1;
-    demoState.ledger.push(makeLedger('coins', -totalCost, 'SHOP_PURCHASE', 'shop_item', item.key));
-    discoverDemo(demoState, item.flowerKey, 'SHOP');
+    demoState.ledger.push(makeLedger(item.currency, -totalCost, 'SHOP_PURCHASE', 'shop_item', item.key));
+    saveDemoState(demoState);
+  },
+
+  fertilize(index, itemKey) {
+    const plot = demoState.plots[index];
+    if (!plot || !plot.job) throw new Error('这块地没有可施肥的作物');
+    const item = SHOP_ITEMS.find((entry) => entry.key === itemKey);
+    if (!item || item.itemType !== 'FERTILIZER') throw new Error('肥料不存在');
+    demoState.items = demoState.items || {};
+    if ((demoState.items[itemKey] || 0) < 1) throw new Error('没有该肥料库存');
+    demoState.items[itemKey] -= 1;
+    const finishes = new Date(plot.job.finishesAt).getTime();
+    plot.job.finishesAt = new Date(
+      Math.max(Date.now(), finishes - item.effectSeconds * 1000),
+    ).toISOString();
     saveDemoState(demoState);
   },
 

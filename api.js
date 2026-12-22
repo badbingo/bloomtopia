@@ -76,6 +76,7 @@ const apiAdapter = {
       pushTokens,
       tutorial,
       shop,
+      inventory,
       breeding,
       orders,
       history,
@@ -97,6 +98,7 @@ const apiAdapter = {
       this.request('GET', '/notifications/push-tokens'),
       this.request('GET', '/tutorial'),
       this.request('GET', '/economy/shop'),
+      this.request('GET', '/economy/inventory'),
       this.request('GET', '/breeding'),
       this.request('GET', '/orders'),
       this.request('GET', '/orders/history?limit=20'),
@@ -127,6 +129,7 @@ const apiAdapter = {
       pushTokens,
       tutorial,
       shop,
+      inventory,
       breeding,
       orders: {
         activeOrders: orders.activeOrders || [],
@@ -152,6 +155,14 @@ const apiAdapter = {
       'POST',
       `/economy/shop/${encodeURIComponent(itemKey)}/buy`,
       { quantity },
+    );
+  },
+
+  async fertilize(index, itemKey) {
+    await this.request(
+      'POST',
+      `/garden/plots/${encodeURIComponent(index)}/fertilize`,
+      { itemKey },
     );
   },
 

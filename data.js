@@ -175,17 +175,86 @@ const RECIPES = [
   { parentAKey: 'ember_lily', parentBKey: 'opal_rose', offspringKey: 'opal_lily' },
 ];
 
-const SHOP_ITEMS = FLOWERS.filter((flower) =>
-  ['stardust_pea', 'moonbell', 'ember_lily', 'opal_rose'].includes(flower.key),
-).map((flower) => ({
-  key: `bloom_${flower.key}`,
-  name: `${flower.name}花朵`,
-  description: `商店出售的${flower.name}花朵，可用于杂交。`,
-  itemType: 'BLOOM',
-  currency: 'coins',
-  price: flower.yieldCoins,
-  flowerKey: flower.key,
-}));
+const SHOP_ITEM_TYPE_LABELS = {
+  BLOOM: '花朵',
+  SEED: '种子',
+  FERTILIZER: '肥料',
+};
+
+const SHOP_ITEMS = [
+  ...FLOWERS.filter((flower) =>
+    ['stardust_pea', 'moonbell', 'ember_lily', 'opal_rose'].includes(flower.key),
+  ).map((flower) => ({
+    key: `bloom_${flower.key}`,
+    name: `${flower.name}花朵`,
+    description: `商店出售的${flower.name}花朵，可用于杂交。`,
+    itemType: 'BLOOM',
+    currency: 'coins',
+    price: flower.yieldCoins,
+    flowerKey: flower.key,
+    effectSeconds: null,
+  })),
+  {
+    key: 'seed_stardust_pea',
+    name: '星尘豌豆种子',
+    description: '可直接播种的星尘豌豆种子，保留完整基因。',
+    itemType: 'SEED',
+    currency: 'coins',
+    price: 12,
+    flowerKey: 'stardust_pea',
+    effectSeconds: null,
+  },
+  {
+    key: 'seed_moonbell',
+    name: '月光铃种子',
+    description: '可直接播种的月光铃种子，保留完整基因。',
+    itemType: 'SEED',
+    currency: 'coins',
+    price: 18,
+    flowerKey: 'moonbell',
+    effectSeconds: null,
+  },
+  {
+    key: 'seed_ember_lily',
+    name: '余烬百合种子',
+    description: '可直接播种的余烬百合种子，保留完整基因。',
+    itemType: 'SEED',
+    currency: 'coins',
+    price: 24,
+    flowerKey: 'ember_lily',
+    effectSeconds: null,
+  },
+  {
+    key: 'seed_opal_rose',
+    name: '欧泊玫瑰种子',
+    description: '用露水兑换的欧泊玫瑰种子，适合快速补齐杂交亲本。',
+    itemType: 'SEED',
+    currency: 'dew',
+    price: 4,
+    flowerKey: 'opal_rose',
+    effectSeconds: null,
+  },
+  {
+    key: 'fertilizer_growth',
+    name: '速生营养液',
+    description: '对生长中的地块使用，立即缩短 60 秒生长时间。',
+    itemType: 'FERTILIZER',
+    currency: 'coins',
+    price: 25,
+    flowerKey: null,
+    effectSeconds: 60,
+  },
+  {
+    key: 'fertilizer_bloom',
+    name: '盛放精华',
+    description: '浓缩的盛放精华，立即缩短 180 秒生长时间。',
+    itemType: 'FERTILIZER',
+    currency: 'coins',
+    price: 60,
+    flowerKey: null,
+    effectSeconds: 180,
+  },
+];
 
 const ORDER_TEMPLATES = [
   {
