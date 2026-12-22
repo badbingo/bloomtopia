@@ -48,6 +48,8 @@ const REASON_LABELS = {
   ACHIEVEMENT_REWARD: '成就奖励',
   QUEST_REWARD: '主线奖励',
   EVENT_REWARD: '活动奖励',
+  TUTORIAL_REWARD: '引导奖励',
+  ADMIN_GRANT: '运营调整',
 };
 
 const CURRENCY_LABELS = {

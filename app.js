@@ -8,6 +8,42 @@ let leaderboardScope = 'global';
 let busy = false;
 let apiError = null;
 let toastTimer = null;
+let adminData = null;
+let adminDetail = null;
+let adminError = null;
+let adminQuery = '';
+
+async function loadAdminData(query = adminQuery) {
+  if (mode !== 'api' || !apiAdapter.token) {
+    throw new Error('运营后台需要 API 模式并连接后端');
+  }
+  const tokenInput = document.getElementById('admin-token');
+  const token = (
+    tokenInput?.value ||
+    localStorage.getItem('bloomtopia-admin-token') ||
+    ''
+  ).trim();
+  if (!token) throw new Error('请填写运营令牌');
+  apiAdapter.adminToken = token;
+  localStorage.setItem('bloomtopia-admin-token', token);
+  adminQuery = query;
+  adminError = null;
+  const [overview, daily, players] = await Promise.all([
+    apiAdapter.adminRequest('GET', '/admin/overview'),
+    apiAdapter.adminRequest('GET', '/admin/stats/daily?days=7'),
+    apiAdapter.adminRequest(
+      'GET',
+      `/admin/players?limit=20&query=${encodeURIComponent(query)}`,
+    ),
+  ]);
+  adminData = { overview, daily, players };
+  if (adminDetail?.player?.id) {
+    adminDetail = await apiAdapter.adminRequest(
+      'GET',
+      `/admin/players/${encodeURIComponent(adminDetail.player.id)}`,
+    );
+  }
+}
 
 function currentNow() {
   return Date.now() + (mode === 'api' ? apiAdapter.serverOffset : 0);
@@ -78,6 +114,14 @@ function renderContent() {
     events: () => renderEvents(view),
     notifications: () => renderNotifications(view),
     ledger: () => renderLedger(view),
+    admin: () =>
+      renderAdmin({
+        mode,
+        data: adminData,
+        detail: adminDetail,
+        error: adminError,
+        query: adminQuery,
+      }),
   };
   content.innerHTML = (renderers[activeTab] || renderers.garden)();
   if (activeTab === 'garden') tickTimers();
@@ -498,6 +542,75 @@ document.getElementById('content').addEventListener('click', async (event) => {
         if (mode === 'demo') demoActions.removePushToken(deviceId);
         else await apiAdapter.unregisterPushToken(deviceId);
       }, '推送设备已移除');
+      return;
+    }
+
+    if (action === 'admin-load') {
+      await loadAdminData();
+      render();
+      toast('运营数据已加载');
+      return;
+    }
+
+    if (action === 'admin-search') {
+      const input = document.getElementById('admin-query');
+      await loadAdminData(input ? input.value.trim() : '');
+      render();
+      toast('玩家搜索已更新');
+      return;
+    }
+
+    if (action === 'admin-view-player') {
+      const playerId = btn.dataset.player;
+      adminDetail = await apiAdapter.adminRequest(
+        'GET',
+        `/admin/players/${encodeURIComponent(playerId)}`,
+      );
+      render();
+      toast('已加载玩家详情');
+      return;
+    }
+
+    if (action === 'admin-grant') {
+      const playerId = btn.dataset.player;
+      const currencyEl = document.getElementById('admin-grant-currency');
+      const deltaEl = document.getElementById('admin-grant-delta');
+      const noteEl = document.getElementById('admin-grant-note');
+      const delta = Number(deltaEl?.value);
+      if (!Number.isInteger(delta) || delta === 0) {
+        throw new Error('请输入非零整数调整数量');
+      }
+      await apiAdapter.adminRequest(
+        'POST',
+        `/admin/players/${encodeURIComponent(playerId)}/grant`,
+        {
+          currency: currencyEl ? currencyEl.value : 'coins',
+          delta,
+          ...(noteEl?.value.trim() ? { note: noteEl.value.trim() } : {}),
+        },
+      );
+      await loadAdminData();
+      render();
+      toast('玩家货币已调整');
+      return;
+    }
+
+    if (action === 'admin-broadcast') {
+      const titleEl = document.getElementById('admin-broadcast-title');
+      const bodyEl = document.getElementById('admin-broadcast-body');
+      const title = titleEl ? titleEl.value.trim() : '';
+      const body = bodyEl ? bodyEl.value.trim() : '';
+      if (!title || !body) throw new Error('请填写公告标题和内容');
+      const result = await apiAdapter.adminRequest(
+        'POST',
+        '/admin/notifications/broadcast',
+        { title, body },
+      );
+      await loadAdminData();
+      await reload();
+      render();
+      toast(`公告已发送给 ${result.sent} 位玩家`);
+      return;
     }
   } catch (err) {
     toast(err.message || '操作失败', true);

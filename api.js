@@ -6,6 +6,41 @@ const apiAdapter = {
     localStorage.getItem('bloomtopia-device-id') ||
     `web-${Math.random().toString(36).slice(2, 10)}`,
   serverOffset: 0,
+  adminToken: localStorage.getItem('bloomtopia-admin-token') || '',
+
+  async adminRequest(method, path, body) {
+    const url = this.base.replace(/\/+$/, '') + path;
+    let res;
+    try {
+      res = await fetch(url, {
+        method,
+        headers: {
+          ...(body ? { 'content-type': 'application/json' } : {}),
+          'x-admin-token': this.adminToken || '',
+        },
+        body: body ? JSON.stringify(body) : undefined,
+      });
+    } catch (err) {
+      throw new Error('无法连接后端，请确认 API 地址可访问');
+    }
+    let data = null;
+    try {
+      data = await res.json();
+    } catch (err) {
+      data = null;
+    }
+    if (!res.ok) {
+      if (res.status === 401) {
+        throw new Error('运营令牌无效或未授权');
+      }
+      const message = data?.message;
+      const text = Array.isArray(message)
+        ? message.join('；')
+        : message || `请求失败（${res.status}）`;
+      throw new Error(text);
+    }
+    return data;
+  },
 
   async request(method, path, body) {
     const url = this.base.replace(/\/+$/, '') + path;

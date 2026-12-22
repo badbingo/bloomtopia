@@ -707,6 +707,180 @@ function renderOrders(view) {
     </table></div>`;
 }
 
+function renderAdmin(ctx) {
+  const { mode, data, detail, error, query } = ctx;
+  if (mode !== 'api') {
+    return `<div class="section-head"><div><h2>运营后台</h2><p>数据统计、玩家管理与公告广播</p></div></div>
+      <div class="card subtle"><strong>运营后台需要 API 模式</strong><div class="muted tiny" style="margin-top:6px">请先切换到 API 模式并连接后端，然后输入运营令牌（服务端环境变量 ADMIN_TOKEN）加载运营数据。</div></div>`;
+  }
+
+  const savedToken = localStorage.getItem('bloomtopia-admin-token') || '';
+  const loginCard = `<div class="card subtle" style="margin-bottom:14px">
+    <div class="row" style="flex-wrap:wrap;gap:8px;align-items:flex-end">
+      <label style="flex:1;min-width:220px">运营令牌
+        <input id="admin-token" type="password" value="${esc(savedToken)}" placeholder="x-admin-token" autocomplete="off" />
+      </label>
+      <button class="primary-btn small-btn" data-action="admin-load">加载运营数据</button>
+    </div>
+    <div class="muted tiny" style="margin-top:6px">运营令牌仅保存在当前浏览器本地，用于调用 /v1/admin 接口。</div>
+    ${error ? `<div class="api-status" style="margin-top:8px">${esc(error)}</div>` : ''}
+  </div>`;
+
+  if (!data) {
+    return `<div class="section-head"><div><h2>运营后台</h2><p>数据统计、玩家管理与公告广播</p></div></div>
+      ${loginCard}
+      <div class="empty-state">填写运营令牌后点击“加载运营数据”查看统计与玩家管理</div>`;
+  }
+
+  const overview = data.overview || {};
+  const playersInfo = overview.players || {};
+  const gameplay = overview.gameplay || {};
+  const economy = overview.economy || {};
+  const circulation = economy.circulation || {};
+  const daily = data.daily || {};
+  const series = daily.series || [];
+  const playersData = data.players || {};
+  const playerList = playersData.players || [];
+
+  const kpis = [
+    ['玩家总数', playersInfo.total ?? 0],
+    ['今日新增', playersInfo.newToday ?? 0],
+    ['近 7 日新增', playersInfo.new7d ?? 0],
+    ['近 7 日活跃', playersInfo.active7d ?? 0],
+    ['累计收获', gameplay.harvests ?? 0],
+    ['完成订单', gameplay.ordersCompleted ?? 0],
+    ['杂交次数', gameplay.breedings ?? 0],
+    ['好友关系', gameplay.friendships ?? 0],
+    ['未读通知', economy.unreadNotifications ?? 0],
+    ['进行中活动', economy.activeEvents ?? 0],
+    ['金币流通', circulation.coins ?? 0],
+    ['花瓣流通', circulation.petals ?? 0],
+    ['露水流通', circulation.dew ?? 0],
+    ['星尘流通', circulation.stardust ?? 0],
+  ]
+    .map(
+      ([label, value]) =>
+        `<div class="admin-kpi"><div class="muted tiny">${esc(label)}</div><strong>${esc(value)}</strong></div>`,
+    )
+    .join('');
+
+  const dailyRows = series
+    .slice()
+    .reverse()
+    .map(
+      (row) => `<tr>
+        <td>${esc(row.date)}</td>
+        <td>${esc(row.newPlayers)}</td>
+        <td>${esc(row.harvests)}</td>
+        <td>${esc(row.completedOrders)}</td>
+        <td>${esc(row.breedings)}</td>
+        <td>${esc(row.shopPurchases)}</td>
+        <td>${esc(row.coinsEarned)}</td>
+        <td>${esc(row.coinsSpent)}</td>
+      </tr>`,
+    )
+    .join('');
+
+  const playerCards = playerList.length
+    ? playerList
+        .map(
+          (player) => `<div class="notif-card">
+            <div class="row between" style="flex-wrap:wrap;gap:8px">
+              <div><strong>${esc(player.nickname)}</strong> <span class="muted tiny">${esc(player.friendCode)}</span> <span class="badge blue">Lv.${esc(player.level?.level ?? 1)}</span></div>
+              <button class="ghost-btn small-btn" data-action="admin-view-player" data-player="${esc(player.id)}">查看详情</button>
+            </div>
+            <div class="muted tiny" style="margin-top:6px">金币 ${esc(player.wallet?.coins ?? 0)} · 花瓣 ${esc(player.wallet?.petals ?? 0)} · 露水 ${esc(player.wallet?.dew ?? 0)} · 星尘 ${esc(player.wallet?.stardust ?? 0)}</div>
+            <div class="muted tiny">种植 ${esc(player.counts?.plants ?? 0)} · 订单 ${esc(player.counts?.orders ?? 0)} · 杂交 ${esc(player.counts?.breeds ?? 0)} · 图鉴 ${esc(player.counts?.discoveries ?? 0)}</div>
+          </div>`,
+        )
+        .join('')
+    : '<div class="empty-state">没有匹配的玩家</div>';
+
+  let detailHtml = '';
+  if (detail?.player) {
+    const p = detail.player;
+    const recentLedger = (p.recentLedger || [])
+      .map(
+        (entry) => `<tr>
+          <td>${esc(REASON_LABELS[entry.reason] || entry.reason)}</td>
+          <td>${esc(entry.currency)}</td>
+          <td>${Number(entry.delta) > 0 ? '+' : ''}${esc(entry.delta)}</td>
+          <td>${esc(entry.refId || '-')}</td>
+          <td>${esc(formatTime(entry.createdAt))}</td>
+        </tr>`,
+      )
+      .join('');
+    const recentNotifs = (p.recentNotifications || [])
+      .map(
+        (item) =>
+          `<div class="muted tiny" style="margin-top:4px">${esc(formatTime(item.createdAt))} · ${esc(NOTIFICATION_TYPE_LABELS[item.type] || item.type)} · ${esc(item.title)}</div>`,
+      )
+      .join('');
+    detailHtml = `<div class="card" style="margin-top:14px">
+      <div class="row between" style="flex-wrap:wrap;gap:8px">
+        <div><h3 style="margin:0">${esc(p.nickname)}</h3><div class="muted tiny">${esc(p.id)} · ${esc(p.friendCode)}</div></div>
+        <span class="badge gold">Lv.${esc(p.level?.level ?? 1)} · XP ${esc(p.xp)}</span>
+      </div>
+      <div class="muted" style="margin-top:8px">金币 ${esc(p.wallet?.coins ?? 0)} · 花瓣 ${esc(p.wallet?.petals ?? 0)} · 露水 ${esc(p.wallet?.dew ?? 0)} · 星尘 ${esc(p.wallet?.stardust ?? 0)}</div>
+      <div class="muted tiny" style="margin-top:4px">种植 ${esc(p.stats?.plants ?? 0)} · 收获 ${esc(p.stats?.harvests ?? 0)} · 订单 ${esc(p.stats?.ordersCompleted ?? 0)} · 杂交 ${esc(p.stats?.breeds ?? 0)} · 图鉴 ${esc(p.stats?.discoveries ?? 0)} · 好友 ${esc(p.stats?.friends ?? 0)} · 未读通知 ${esc(p.stats?.unreadNotifications ?? 0)} · 引导 ${esc(p.tutorial?.status || '-')} (${esc(p.tutorial?.claimedSteps ?? 0)} 步)</div>
+      <div class="card subtle" style="margin-top:12px">
+        <strong>调整货币</strong>
+        <div class="row" style="flex-wrap:wrap;gap:8px;margin-top:8px">
+          <select id="admin-grant-currency">
+            <option value="coins">金币</option>
+            <option value="petals">花瓣</option>
+            <option value="dew">露水</option>
+            <option value="stardust">星尘</option>
+          </select>
+          <input id="admin-grant-delta" type="number" value="10" style="width:100px" />
+          <input id="admin-grant-note" type="text" placeholder="备注（可选）" style="flex:1;min-width:140px" />
+          <button class="primary-btn small-btn" data-action="admin-grant" data-player="${esc(p.id)}">确认调整</button>
+        </div>
+      </div>
+      <div style="margin-top:12px"><strong>最近账本</strong>
+        <table class="admin-table" style="margin-top:6px"><thead><tr><th>原因</th><th>货币</th><th>变动</th><th>备注</th><th>时间</th></tr></thead><tbody>${recentLedger || '<tr><td colspan="5" class="muted">暂无记录</td></tr>'}</tbody></table>
+      </div>
+      <div style="margin-top:10px"><strong>最近通知</strong>${recentNotifs || '<div class="muted tiny">暂无通知</div>'}</div>
+    </div>`;
+  }
+
+  return `<div class="section-head"><div><h2>运营后台</h2><p>数据统计、玩家管理与公告广播</p></div></div>
+    ${loginCard}
+    <div class="admin-kpi-grid">${kpis}</div>
+    <div class="card" style="margin-top:14px">
+      <div class="row between" style="flex-wrap:wrap;gap:8px">
+        <div><strong>每日数据</strong><div class="muted tiny">最近 ${esc(daily.days ?? 7)} 天 · ${esc(daily.startDate || '')} ~ ${esc(daily.endDate || '')}</div></div>
+      </div>
+      <table class="admin-table" style="margin-top:8px">
+        <thead><tr><th>日期</th><th>新增</th><th>收获</th><th>订单</th><th>杂交</th><th>商店</th><th>金币收入</th><th>金币支出</th></tr></thead>
+        <tbody>${dailyRows || '<tr><td colspan="8" class="muted">暂无数据</td></tr>'}</tbody>
+      </table>
+    </div>
+    <div class="card" style="margin-top:14px">
+      <div class="row" style="flex-wrap:wrap;gap:8px;align-items:flex-end">
+        <label style="flex:1;min-width:200px">玩家搜索（昵称 / 好友码 / ID）
+          <input id="admin-query" type="text" value="${esc(query || '')}" placeholder="输入关键词" />
+        </label>
+        <button class="primary-btn small-btn" data-action="admin-search">搜索</button>
+      </div>
+      <div class="muted tiny" style="margin-top:6px">共 ${esc(playersData.total ?? playerList.length)} 位玩家</div>
+      <div class="stack" style="gap:8px;margin-top:10px">${playerCards}</div>
+      ${detailHtml}
+    </div>
+    <div class="card" style="margin-top:14px">
+      <strong>发送全服系统公告</strong>
+      <div class="row" style="flex-wrap:wrap;gap:8px;margin-top:8px;align-items:flex-end">
+        <label style="flex:1;min-width:160px">标题
+          <input id="admin-broadcast-title" type="text" maxlength="80" placeholder="公告标题" />
+        </label>
+        <label style="flex:2;min-width:220px">内容
+          <input id="admin-broadcast-body" type="text" maxlength="500" placeholder="公告内容" />
+        </label>
+        <button class="primary-btn small-btn" data-action="admin-broadcast">发送公告</button>
+      </div>
+    </div>`;
+}
+
 function renderLedger(view) {
   const summary = view.ledger.summary || {};
   const wallet = view.wallet || {};

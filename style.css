@@ -810,3 +810,37 @@ tr:last-child td {
 .tutorial-step.locked {
   opacity: 0.78;
 }
+
+/* 运营后台 */
+.admin-kpi-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+  gap: 10px;
+}
+.admin-kpi {
+  border-radius: 12px;
+  padding: 10px 12px;
+  background: rgba(255, 255, 255, 0.62);
+  border: 1px solid rgba(120, 140, 120, 0.14);
+}
+.admin-kpi strong {
+  display: block;
+  margin-top: 4px;
+  font-size: 20px;
+}
+.admin-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12px;
+}
+.admin-table th,
+.admin-table td {
+  padding: 6px 8px;
+  text-align: left;
+  border-bottom: 1px solid rgba(120, 140, 120, 0.12);
+  white-space: nowrap;
+}
+.admin-table th {
+  color: #6f7d6f;
+  font-weight: 600;
+}
