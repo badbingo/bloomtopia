@@ -13,6 +13,42 @@ let adminDetail = null;
 let adminError = null;
 let adminQuery = '';
 let socialMessages = {};
+let audioCtx = null;
+
+function playChime(kind = 'harvest') {
+  try {
+    const Ctx = window.AudioContext || window.webkitAudioContext;
+    if (!Ctx) return;
+    audioCtx = audioCtx || new Ctx();
+    if (audioCtx.state === 'suspended') audioCtx.resume();
+    const notes =
+      kind === 'harvest'
+        ? [659, 784, 988, 1319]
+        : kind === 'rare'
+          ? [587, 740, 880, 1175, 1319]
+          : kind === 'legendary'
+            ? [523, 659, 784, 988, 1175, 1319]
+            : [523, 659, 784, 1047];
+    const master = audioCtx.createGain();
+    master.gain.value = 0.12;
+    master.connect(audioCtx.destination);
+    notes.forEach((freq, i) => {
+      const osc = audioCtx.createOscillator();
+      const gain = audioCtx.createGain();
+      osc.type = 'sine';
+      osc.frequency.value = freq;
+      const t = audioCtx.currentTime + i * 0.08;
+      gain.gain.setValueAtTime(0.0001, t);
+      gain.gain.exponentialRampToValueAtTime(1, t + 0.02);
+      gain.gain.exponentialRampToValueAtTime(0.0001, t + 0.5);
+      osc.connect(gain).connect(master);
+      osc.start(t);
+      osc.stop(t + 0.55);
+    });
+  } catch {
+    // 忽略浏览器音频限制
+  }
+}
 
 async function loadAdminData(query = adminQuery) {
   if (mode !== 'api' || !apiAdapter.token) {
@@ -176,10 +212,29 @@ function tickTimers() {
     if (bar) bar.style.width = `${percent}%`;
     if (btn) btn.disabled = remaining > 0;
     if (remaining <= 0) {
+      const wasReady = el.classList.contains('ready');
       el.classList.add('ready');
       if (badge) {
         badge.textContent = '可收获';
         badge.className = 'badge green';
+      }
+      if (!wasReady) {
+        el.classList.add('just-bloomed');
+        const scene = el.querySelector('.plot-scene');
+        if (scene) scene.classList.add('ready');
+        const holder = el.querySelector('.plot-flower');
+        if (holder && el.dataset.flowerKey) {
+          holder.innerHTML = flowerSvg(el.dataset.flowerKey, {
+            stage: 'bloom',
+            rarity: el.dataset.flowerRarity || undefined,
+          });
+        }
+        if (!el.querySelector('.plot-sparkle-ring')) {
+          const ring = document.createElement('span');
+          ring.className = 'plot-sparkle-ring';
+          scene?.appendChild(ring);
+        }
+        setTimeout(() => el.classList.remove('just-bloomed'), 1700);
       }
     }
   });
@@ -323,6 +378,7 @@ document.getElementById('content').addEventListener('click', async (event) => {
       const select = document.querySelector(`select[data-plot-flower="${index}"]`);
       const flowerKey = select ? select.value : '';
       if (!flowerKey) throw new Error('请选择花种');
+      playChime('bloom');
       await runAction(async () => {
         if (mode === 'demo') demoActions.plant(index, { flowerKey });
         else await apiAdapter.plant(index, { flowerKey });
@@ -332,6 +388,9 @@ document.getElementById('content').addEventListener('click', async (event) => {
 
     if (action === 'harvest') {
       const index = Number(btn.dataset.plot);
+      const card = btn.closest('.plot-card');
+      const rarity = card?.dataset.flowerRarity;
+      playChime(rarity === 'LEGENDARY' ? 'legendary' : rarity === 'RARE' ? 'rare' : 'harvest');
       await runAction(async () => {
         if (mode === 'demo') demoActions.harvest(index);
         else await apiAdapter.harvest(index);

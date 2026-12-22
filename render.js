@@ -34,6 +34,19 @@ function renderGarden(view, mode) {
         `<option value="${esc(item.itemKey)}">${esc(item.name)}（-${esc(item.effectSeconds)}秒 · 剩${esc(item.quantity)}）</option>`,
     )
     .join('');
+  const hero = `<div class="garden-hero">
+    <div class="garden-hero-text">
+      <div class="garden-hero-title">Bloomtopia</div>
+      <div class="garden-hero-sub">把每一天，种成一座会发光的花园</div>
+      <div class="garden-hero-badges"><span>${esc(flowers.length)} 种花</span><span>${esc(view.garden.plots?.length || 0)} 块地</span></div>
+    </div>
+    <div class="garden-hero-flowers">
+      <span class="hero-flower small">${flowerSvg('moonbell', { rarity: 'UNCOMMON' })}</span>
+      <span class="hero-flower big">${flowerSvg('stardust_pea', { rarity: 'COMMON' })}</span>
+      <span class="hero-flower small">${flowerSvg('ember_lily', { rarity: 'RARE' })}</span>
+    </div>
+  </div>`;
+
   const plots = (view.garden.plots || [])
     .map((plot) => {
       const index = plot.index;
@@ -45,7 +58,11 @@ function renderGarden(view, mode) {
           )
           .join('');
         return `<div class="card plot-card empty">
-          <div class="plot-top"><span class="plot-index">地块 ${index + 1}</span><span class="badge gray">空地</span></div>
+          <div class="plot-scene empty-scene">
+            <span class="plot-sun"></span><span class="plot-cloud c1"></span><span class="plot-cloud c2"></span><span class="plot-hill"></span>
+            <div class="plot-top"><span class="plot-index">地块 ${index + 1}</span><span class="badge gray">空地</span></div>
+            <div class="plot-flower">${flowerSvg('stardust_pea', { stage: 'seed', rarity: 'COMMON' })}</div>
+          </div>
           <select data-plot-flower="${index}">${options}</select>
           <button class="primary-btn small-btn" data-action="plant" data-plot="${index}">播种</button>
         </div>`;
@@ -59,9 +76,16 @@ function renderGarden(view, mode) {
       const total = Math.max(1, finishes - started);
       const percent = Math.min(100, Math.max(0, ((now - started) / total) * 100));
       const ready = remaining <= 0;
-      return `<div class="card plot-card${ready ? ' ready' : ''}" data-job-started="${started}" data-job-finishes="${finishes}">
-        <div class="plot-top"><span class="plot-index">地块 ${index + 1}</span><span class="badge ${ready ? 'green' : 'gold'}">${ready ? '可收获' : '生长中'}</span></div>
-        <div class="flower-head">${avatarHtml(job.flowerKey)}<div><strong>${esc(job.flowerName || flowerName(job.flowerKey))}</strong><div class="muted tiny">${job.seedId ? '来自种子 · ' : ''}奖励：金币 ${esc(job.rewardCoins)} / 花瓣 ${esc(job.rewardPetals)}</div></div></div>
+      const stage = ready || percent >= 86 ? 'bloom' : percent >= 42 ? 'bud' : percent >= 12 ? 'sprout' : 'seed';
+      const rarity = flowerVisualFor(job.flowerKey).rarity;
+      return `<div class="card plot-card${ready ? ' ready' : ''}" data-job-started="${started}" data-job-finishes="${finishes}" data-flower-key="${esc(job.flowerKey)}" data-flower-rarity="${esc(rarity)}">
+        <div class="plot-scene${ready ? ' ready' : ''}">
+          <span class="plot-sun"></span><span class="plot-cloud c1"></span><span class="plot-cloud c2"></span><span class="plot-hill"></span>
+          <div class="plot-top"><span class="plot-index">地块 ${index + 1}</span><span class="badge ${ready ? 'green' : 'gold'}">${ready ? '可收获' : '生长中'}</span></div>
+          <div class="plot-flower">${flowerSvg(job.flowerKey, { stage, progress: percent / 100, rarity })}</div>
+          ${ready ? '<span class="plot-sparkle-ring"></span>' : ''}
+        </div>
+        <div class="flower-head"><strong>${esc(job.flowerName || flowerName(job.flowerKey))}</strong><div class="muted tiny">${job.seedId ? '来自种子 · ' : ''}奖励：金币 ${esc(job.rewardCoins)} / 花瓣 ${esc(job.rewardPetals)}</div></div>
         <div class="progress"><div class="progress-fill" style="width:${percent}%"></div></div>
         <div class="row between">
           <span class="countdown muted tiny">${ready ? '已成熟，可收获' : formatRemaining(remaining)}</span>
@@ -88,7 +112,9 @@ function renderGarden(view, mode) {
   );
   const decoSlotsHtml = Array.from({ length: slotCount }, (_, slot) => {
     const placed = decorations.find((item) => Number(item.slot) === slot);
+    const decoKey = placed ? placed.decorationKey || placed.key : '';
     return `<div class="card subtle deco-slot">
+      <div class="deco-art${placed ? '' : ' empty'}">${decorationSvg(decoKey)}</div>
       <div class="row between">
         <div><span class="muted tiny">${esc(DECORATION_SLOT_LABELS[slot] || `展示位 ${slot + 1}`)}</span><div><strong>${esc(placed ? placed.name : '空展示位')}</strong></div></div>
         ${placed ? `<button class="ghost-btn small-btn" data-action="remove-decoration" data-slot="${slot}">移除</button>` : '<span class="badge gray">未摆放</span>'}
@@ -121,6 +147,7 @@ function renderGarden(view, mode) {
 
   return `<div class="section-head"><div><h2>我的花园</h2><p>播种 → 等待成熟 → 收获花朵，用于杂交和完成订单</p></div></div>
     ${note}
+    ${hero}
     <div class="flower-strip">${strip}</div>
     <div class="grid grid-3">${plots}</div>
     <div class="section-head" style="margin-top:20px"><div><h3 style="margin:0">花园装饰</h3><p>已拥有 ${esc(decoItems.length)} 种装饰，可在 3 个展示位自由摆放</p></div></div>
@@ -223,8 +250,12 @@ function renderCodex(view) {
         ? SOURCE_LABELS[flower.firstSource] || flower.firstSource
         : '';
       return `<div class="card codex-card${discovered ? '' : ' locked'}">
+        <div class="codex-art${discovered ? '' : ' locked'}">
+          ${flowerSvg(flower.key, { discovered, rarity: flower.rarity, animated: discovered })}
+          ${discovered ? '' : '<span class="codex-lock">🔒</span>'}
+        </div>
         <div class="row between">
-          <div class="flower-head">${avatarHtml(flower.key)}<div><strong>${esc(flower.name)}</strong><div class="muted tiny">${esc(flower.key)}</div></div></div>
+          <div class="flower-head"><div><strong>${esc(flower.name)}</strong><div class="muted tiny">${esc(flower.key)}</div></div></div>
           <span class="badge ${discovered ? 'green' : 'gray'}">${discovered ? '已收录' : '未解锁'}</span>
         </div>
         <div class="row" style="margin-top:8px">
@@ -652,9 +683,11 @@ function renderShop(view) {
         ? item.affordable
         : (Number(wallet[item.currency]) || 0) >= price;
     const typeLabel = SHOP_ITEM_TYPE_LABELS[item.itemType] || item.itemType;
-    const icon = item.flowerKey
-      ? avatarHtml(item.flowerKey)
-      : `<span class="badge blue">${esc(typeLabel)}</span>`;
+    const icon = item.itemType === 'DECORATION'
+      ? `<span class="flower-avatar shop-icon">${decorationSvg(item.key)}</span>`
+      : item.flowerKey
+        ? `<span class="flower-avatar shop-icon">${flowerSvg(item.flowerKey)}</span>`
+        : `<span class="badge blue">${esc(typeLabel)}</span>`;
     const extra = [];
     if (item.itemType === 'FERTILIZER') {
       extra.push(`缩短 ${item.effectSeconds} 秒生长`);
@@ -710,7 +743,13 @@ function renderBreeding(view) {
   const recipeHtml = recipes
     .map(
       (recipe) =>
-        `<div class="row"><span class="badge green">${esc(recipe.parentAName)}</span><span class="muted">×</span><span class="badge green">${esc(recipe.parentBName)}</span><span class="muted">→</span><span class="badge gold">${esc(recipe.offspringName)}</span></div>`,
+        `<div class="recipe-row">
+          <span class="recipe-flower">${flowerSvg(recipe.parentAKey)}</span><span class="recipe-name">${esc(recipe.parentAName)}</span>
+          <span class="muted">×</span>
+          <span class="recipe-flower">${flowerSvg(recipe.parentBKey)}</span><span class="recipe-name">${esc(recipe.parentBName)}</span>
+          <span class="muted">→</span>
+          <span class="recipe-flower">${flowerSvg(recipe.offspringKey)}</span><span class="recipe-name strong">${esc(recipe.offspringName)}</span>
+        </div>`,
     )
     .join('');
 

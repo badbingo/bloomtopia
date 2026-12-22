@@ -849,3 +849,378 @@ tr:last-child td {
 .deco-slot {
   padding: 12px;
 }
+
+/* ===== Bloomtopia 花朵图形与动画风格 ===== */
+
+.flower-avatar {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 42px;
+  height: 42px;
+  flex: none;
+  border-radius: 14px;
+  padding: 2px;
+  background: linear-gradient(135deg, var(--green-soft), #fff);
+  box-shadow: inset 0 0 0 1px rgba(47, 107, 79, 0.12);
+  overflow: hidden;
+}
+
+.flower-avatar.large {
+  width: 52px;
+  height: 52px;
+  border-radius: 17px;
+}
+
+.flower-avatar.shop-icon {
+  width: 54px;
+  height: 54px;
+  border-radius: 16px;
+}
+
+.flower-avatar .flower-svg,
+.flower-avatar .deco-svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+.flower-svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+  overflow: visible;
+}
+
+.flower-svg .flower-plant {
+  transform-origin: 80px 148px;
+}
+
+.flower-svg.animated .flower-plant {
+  animation: bloom-sway 3.8s ease-in-out infinite alternate;
+  animation-delay: var(--sway-delay, 0s);
+}
+
+.flower-svg .flower-aura {
+  transform-origin: 0 0;
+  animation: bloom-aura-spin 20s linear infinite;
+}
+
+.flower-svg.rarity-legendary .flower-aura {
+  animation-duration: 13s;
+}
+
+.flower-svg.rarity-rare .flower-aura {
+  animation-duration: 16s;
+}
+
+.flower-svg .flower-glow {
+  animation: bloom-glow-pulse 3.2s ease-in-out infinite;
+}
+
+.flower-svg .twinkle {
+  animation: bloom-twinkle 2.2s ease-in-out infinite;
+}
+
+.flower-svg .particle {
+  animation: bloom-particle-float var(--dur, 3s) ease-in infinite;
+  animation-delay: var(--delay, 0s);
+}
+
+.flower-svg .petal-particle {
+  transform-box: fill-box;
+  transform-origin: center;
+}
+
+@keyframes bloom-sway {
+  0% { transform: rotate(-1.7deg); }
+  100% { transform: rotate(1.7deg); }
+}
+
+@keyframes bloom-aura-spin {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+
+@keyframes bloom-glow-pulse {
+  0%, 100% { opacity: 0.78; }
+  50% { opacity: 1; }
+}
+
+@keyframes bloom-twinkle {
+  0%, 100% { opacity: 0.35; }
+  50% { opacity: 0.95; }
+}
+
+@keyframes bloom-particle-float {
+  0% { transform: translate(0, 0); opacity: 0; }
+  16% { opacity: 0.85; }
+  100% { transform: translate(var(--dx, 0px), -44px); opacity: 0; }
+}
+
+/* 花园主视觉 */
+.garden-hero {
+  position: relative;
+  height: 176px;
+  border-radius: 20px;
+  overflow: hidden;
+  margin-bottom: 14px;
+  padding: 16px;
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  box-shadow: 0 10px 24px rgba(47, 107, 79, 0.14);
+  background:
+    radial-gradient(circle at 82% 20%, #ffe08a 0 12px, transparent 13px),
+    radial-gradient(circle at 82% 20%, rgba(255, 224, 138, 0.45) 0 38px, transparent 39px),
+    radial-gradient(circle at 18% 24%, rgba(255, 255, 255, 0.86) 0 14px, transparent 15px),
+    radial-gradient(circle at 23% 22%, rgba(255, 255, 255, 0.86) 0 18px, transparent 19px),
+    radial-gradient(circle at 13% 22%, rgba(255, 255, 255, 0.8) 0 11px, transparent 12px),
+    radial-gradient(ellipse at 26% 70%, #6aa85a 0 38%, transparent 39%),
+    linear-gradient(180deg, #cfe6fa 0%, #eaf5e4 52%, #4c8f45 53%, #2f6b31 100%);
+}
+
+.garden-hero-text {
+  position: relative;
+  z-index: 2;
+}
+
+.garden-hero-title {
+  font-size: 25px;
+  font-weight: 800;
+  color: var(--green-dark);
+  letter-spacing: -0.5px;
+  line-height: 1.1;
+}
+
+.garden-hero-sub {
+  margin-top: 4px;
+  font-size: 12px;
+  font-weight: 600;
+  color: rgba(36, 82, 59, 0.82);
+}
+
+.garden-hero-badges {
+  display: flex;
+  gap: 5px;
+  margin-top: 8px;
+}
+
+.garden-hero-badges span {
+  font-size: 11px;
+  font-weight: 600;
+  padding: 3px 8px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.8);
+  color: var(--green-dark);
+}
+
+.garden-hero-flowers {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  align-items: flex-end;
+  padding-bottom: 2px;
+}
+
+.hero-flower {
+  display: block;
+  flex: none;
+}
+
+.hero-flower.small { width: 58px; height: 58px; }
+.hero-flower.big { width: 74px; height: 74px; margin-left: -12px; margin-right: -12px; }
+
+/* 地块场景 */
+.plot-scene {
+  position: relative;
+  height: 150px;
+  border-radius: 14px;
+  overflow: hidden;
+  background:
+    radial-gradient(circle at 82% 20%, #ffe08a 0 11px, transparent 12px),
+    radial-gradient(circle at 82% 20%, rgba(255, 224, 138, 0.42) 0 34px, transparent 35px),
+    radial-gradient(circle at 20% 22%, rgba(255, 255, 255, 0.85) 0 13px, transparent 14px),
+    radial-gradient(circle at 26% 21%, rgba(255, 255, 255, 0.85) 0 16px, transparent 17px),
+    linear-gradient(180deg, #cfe6fa 0%, #eaf5e4 52%, #5c9c51 53%, #37733a 100%);
+}
+
+.plot-scene.ready {
+  background:
+    radial-gradient(circle at 82% 20%, #ffd76b 0 12px, transparent 13px),
+    radial-gradient(circle at 82% 20%, rgba(255, 215, 107, 0.5) 0 38px, transparent 39px),
+    radial-gradient(circle at 20% 22%, rgba(255, 255, 255, 0.86) 0 13px, transparent 14px),
+    radial-gradient(circle at 26% 21%, rgba(255, 255, 255, 0.86) 0 16px, transparent 17px),
+    linear-gradient(180deg, #ffefc2 0%, #eef7df 52%, #63a655 53%, #37733a 100%);
+}
+
+.plot-scene .plot-top {
+  position: absolute;
+  top: 8px;
+  left: 8px;
+  right: 8px;
+  z-index: 3;
+}
+
+.plot-scene .plot-index {
+  background: rgba(255, 255, 255, 0.82);
+  padding: 3px 8px;
+  border-radius: 999px;
+  color: var(--green-dark);
+  font-weight: 700;
+}
+
+.plot-flower {
+  position: absolute;
+  left: 50%;
+  bottom: -2px;
+  width: 138px;
+  height: 138px;
+  transform: translateX(-50%);
+  z-index: 2;
+}
+
+.plot-flower .flower-svg {
+  width: 100%;
+  height: 100%;
+}
+
+.plot-card > .flower-head {
+  display: block;
+}
+
+.plot-card > .flower-head strong {
+  display: block;
+  font-size: 14px;
+}
+
+.plot-sparkle-ring {
+  position: absolute;
+  left: 50%;
+  top: 47%;
+  width: 78px;
+  height: 78px;
+  margin: -39px 0 0 -39px;
+  border-radius: 50%;
+  border: 2px solid rgba(255, 214, 102, 0.85);
+  z-index: 2;
+  pointer-events: none;
+  animation: bloom-sparkle-ring 1.9s ease-out infinite;
+}
+
+.plot-card.just-bloomed {
+  animation: bloom-card-flash 1.6s ease-out;
+}
+
+@keyframes bloom-sparkle-ring {
+  0% { transform: scale(0.55); opacity: 0.85; }
+  100% { transform: scale(1.65); opacity: 0; }
+}
+
+@keyframes bloom-card-flash {
+  0% { box-shadow: 0 0 0 0 rgba(255, 209, 102, 0.85), 0 12px 30px rgba(47, 107, 79, 0.12); }
+  100% { box-shadow: 0 0 0 16px rgba(255, 209, 102, 0), 0 12px 30px rgba(47, 107, 79, 0.12); }
+}
+
+/* 图鉴卡片 */
+.codex-art {
+  position: relative;
+  height: 150px;
+  border-radius: 14px;
+  margin-bottom: 10px;
+  overflow: hidden;
+  display: grid;
+  place-items: center;
+  background: linear-gradient(135deg, rgba(124, 176, 141, 0.18), rgba(255, 255, 255, 0.75));
+}
+
+.codex-art .flower-svg {
+  width: 134px;
+  height: 134px;
+}
+
+.codex-art.locked {
+  background: linear-gradient(135deg, #e9e6dd, #f7f4ec);
+}
+
+.codex-art.locked .flower-svg {
+  opacity: 0.7;
+  filter: grayscale(0.7);
+}
+
+.codex-lock {
+  position: absolute;
+  right: 10px;
+  top: 10px;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  font-size: 13px;
+  background: rgba(0, 0, 0, 0.22);
+  color: #fff;
+}
+
+/* 装饰图形 */
+.deco-art {
+  height: 74px;
+  margin-bottom: 8px;
+  border-radius: 12px;
+  display: grid;
+  place-items: center;
+  background: linear-gradient(180deg, var(--green-soft), #fff);
+}
+
+.deco-art.empty {
+  opacity: 0.35;
+}
+
+.deco-svg {
+  width: 64px;
+  height: 64px;
+  display: block;
+}
+
+/* 杂交配方 */
+.recipe-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  padding: 6px 8px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: #fffdf8;
+}
+
+.recipe-flower {
+  width: 34px;
+  height: 34px;
+  flex: none;
+}
+
+.recipe-name {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.recipe-name.strong {
+  color: var(--green-dark);
+  font-weight: 700;
+}
+
+.flower-pill .flower-avatar {
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .flower-svg *,
+  .plot-sparkle-ring,
+  .plot-card.just-bloomed {
+    animation: none !important;
+  }
+}
