@@ -1191,6 +1191,15 @@ function gradeStars(grade) {
   return gradeMeta(grade).stars;
 }
 
+function gradeShortStars(grade) {
+  switch (parseGrade(grade)) {
+    case 'LEGENDARY': return '◆';
+    case 'RARE': return '5★';
+    case 'UNCOMMON': return '4★';
+    default: return '3★';
+  }
+}
+
 function gradeBadgeHtml(grade, compact = false) {
   const g = parseGrade(grade);
   const meta = GRADE_META[g];

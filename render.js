@@ -96,9 +96,9 @@ function renderGarden(view, mode) {
       const grade = ready ? (job.grade || job.seedGrade || null) : (job.seedGrade || null);
       const rarity = flowerByKey(job.flowerKey).rarity || 'COMMON';
       return `<button class="garden-plot${selected ? ' selected' : ''}${ready ? ' ready' : ''}" style="${style}" data-action="select-plot" data-plot="${index}" data-pos-x="${pos.nx}" data-pos-y="${pos.ny}" data-job-started="${started}" data-job-finishes="${finishes}" data-flower-key="${esc(job.flowerKey)}" data-flower-grade="${esc(grade || '')}" aria-label="花盆 ${index + 1} ${esc(job.flowerName || flowerName(job.flowerKey))}">
-        <span class="plot-pot"><img src="${potImageForRarity(rarity)}" alt="" draggable="false"></span>
+        <span class="plot-pot"><img src="${potImageForRarity(ready && grade ? grade : rarity)}" alt="" draggable="false"></span>
         <span class="plot-flower-holder">${flowerSvg(job.flowerKey, { stage, progress: percent / 100, grade, traits: job.traits || null })}</span>
-        <span class="plot-badge${ready ? ' ready' : ''}">${ready ? '可收获' : `生长中 ${formatRemaining(remaining)}`}</span>
+        <span class="plot-badge${ready ? ' ready' : ''}">${ready ? `可收获${grade ? `·${gradeShortStars(grade)}` : ''}` : `生长中 ${formatRemaining(remaining)}`}</span>
       </button>`;
     })
     .filter(Boolean)
