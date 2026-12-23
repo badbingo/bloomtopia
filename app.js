@@ -1172,9 +1172,9 @@ document.addEventListener('click', async (event) => {
 });
 
 // 场景滑动切换（与 App 规则一致）：
-// 主花园：左划无效，右划 → 温室花房
-// 温室花房：左划 → 主花园，右划 → 池塘小径
-// 池塘小径：左划 → 温室花房，右划无效
+// 主花园：左划 → 温室花房，右划无效
+// 温室花房：左划 → 池塘小径，右划 → 主花园
+// 池塘小径：右划 → 温室花房，左划无效
 let swipeStart = null;
 function beginSwipe(x, y, target) {
   if (activeTab !== 'garden') return;
@@ -1188,9 +1188,9 @@ function endSwipe(x, y) {
   swipeStart = null;
   if (Math.abs(dx) < 64 || Math.abs(dx) < Math.abs(dy) * 1.5) return;
   const zone = window.currentZone || 'main';
-  const { prev, next } = scenePrevNext(zone);
-  if (dx < 0 && prev) switchZone(prev);
-  else if (dx > 0 && next) switchZone(next);
+  const { left, right } = scenePrevNext(zone);
+  if (dx < 0 && left) switchZone(left);
+  else if (dx > 0 && right) switchZone(right);
 }
 document.addEventListener('touchstart', (event) => {
   if (!event.touches || !event.touches.length) return;

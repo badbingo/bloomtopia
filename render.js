@@ -58,9 +58,13 @@ function sceneWorldInfo(view) {
 }
 
 function scenePrevNext(zone) {
+  // 左划/左箭头与右划/右箭头目标：
+  // 主花园：左划 → 温室花房，右划无效
+  // 温室花房：左划 → 池塘小径，右划 → 主花园
+  // 池塘小径：右划 → 温室花房，左划无效
   return {
-    prev: zone === 'greenhouse' ? 'main' : zone === 'pond' ? 'greenhouse' : null,
-    next: zone === 'main' ? 'greenhouse' : zone === 'greenhouse' ? 'pond' : null,
+    left: zone === 'main' ? 'greenhouse' : zone === 'greenhouse' ? 'pond' : null,
+    right: zone === 'pond' ? 'greenhouse' : zone === 'greenhouse' ? 'main' : null,
   };
 }
 
@@ -71,7 +75,7 @@ function renderGarden(view, mode) {
   const zone = window.currentZone;
   const { level, tier, tierInfo } = sceneWorldInfo(view);
   const zoneMeta = SCENE_EFFECTS[zone] || SCENE_EFFECTS.main;
-  const { prev, next } = scenePrevNext(zone);
+  const { left, right } = scenePrevNext(zone);
   if (!window.selectedFlowerKey && flowers.length) window.selectedFlowerKey = flowers[0].key;
   if (window.selectedPlotIndex !== null) {
     const target = plotsData.find((p) => p.index === window.selectedPlotIndex);
@@ -251,8 +255,8 @@ function renderGarden(view, mode) {
         ${stageDecos}
         ${pendingHtml}
         ${zonePlots}
-        <button class="scene-arrow left" data-action="switch-zone" data-zone="${prev || ''}" ${prev ? '' : 'disabled'} aria-label="上一个场景">‹</button>
-        <button class="scene-arrow right" data-action="switch-zone" data-zone="${next || ''}" ${next ? '' : 'disabled'} aria-label="下一个场景">›</button>
+        <button class="scene-arrow left" data-action="switch-zone" data-zone="${left || ''}" ${left ? '' : 'disabled'} aria-label="上一个场景">‹</button>
+        <button class="scene-arrow right" data-action="switch-zone" data-zone="${right || ''}" ${right ? '' : 'disabled'} aria-label="下一个场景">›</button>
       </div>
       <div class="scene-hero-foot">
         <span class="scene-hint">${esc(zoneMeta.tagline)}</span>
