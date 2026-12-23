@@ -15,6 +15,183 @@ function demoGrowSeconds(flower) {
   return Math.min(10, Math.max(3, Math.round(flower.growSeconds / 10)));
 }
 
+// ---- 演示模式：品级 / 花市 / 赠礼 辅助 ----
+
+function demoDailyMultiplier(flowerKey) {
+  const day = new Date().getDate();
+  let h = 0;
+  for (const ch of String(flowerKey || '')) h = (h * 31 + ch.charCodeAt(0)) % 97;
+  return Number((0.9 + ((day * 7 + h) % 26) / 100).toFixed(2));
+}
+
+function demoUnitPrice(flowerKey, grade) {
+  const g = parseGrade(grade);
+  if (g === 'LEGENDARY') return 0;
+  const flower = flowerByKey(flowerKey);
+  const meta = GRADE_META[g];
+  const factor = Math.min(2.2, Math.max(0.7, (Number(flower.yieldCoins) || 15) / 30));
+  const quality = g === 'COMMON' ? 70 : g === 'UNCOMMON' ? 82 : 92;
+  const qualityFactor = 0.8 + quality / 250;
+  return Math.max(1, Math.round(meta.basePrice * factor * qualityFactor * demoDailyMultiplier(flowerKey)));
+}
+
+function demoAddGraded(state, flowerKey, grade, qty = 1) {
+  const g = parseGrade(grade);
+  state.gradedBlooms = state.gradedBlooms || {};
+  state.gradedBlooms[flowerKey] = state.gradedBlooms[flowerKey] || {};
+  state.gradedBlooms[flowerKey][g] = (state.gradedBlooms[flowerKey][g] || 0) + qty;
+  state.blooms[flowerKey] = (state.blooms[flowerKey] || 0) + qty;
+}
+
+function demoTakeGraded(state, flowerKey, qty, gradePreference) {
+  const buckets = state.gradedBlooms?.[flowerKey] || {};
+  const order = gradePreference
+    ? [parseGrade(gradePreference)]
+    : ['COMMON', 'UNCOMMON', 'RARE', 'LEGENDARY'];
+  let remaining = qty;
+  const taken = [];
+  for (const g of order) {
+    if (remaining <= 0) break;
+    const have = Number(buckets[g] || 0);
+    if (have <= 0) continue;
+    const use = Math.min(have, remaining);
+    buckets[g] = have - use;
+    remaining -= use;
+    taken.push({ grade: g, quantity: use });
+  }
+  if (remaining > 0) return null;
+  state.blooms[flowerKey] = Math.max(0, (state.blooms[flowerKey] || 0) - qty);
+  return taken;
+}
+
+function demoRollGrade(job) {
+  let weights = { COMMON: 60, UNCOMMON: 20, RARE: 15, LEGENDARY: 5 };
+  const seedGrade = job.seedGrade ? parseGrade(job.seedGrade) : null;
+  if (!job.seedId && !seedGrade) {
+    weights = { COMMON: 78, UNCOMMON: 22, RARE: 0, LEGENDARY: 0 };
+  } else if (seedGrade === 'UNCOMMON') {
+    weights = { COMMON: 35, UNCOMMON: 40, RARE: 21, LEGENDARY: 4 };
+  } else if (seedGrade === 'RARE') {
+    weights = { COMMON: 25, UNCOMMON: 35, RARE: 32, LEGENDARY: 8 };
+  } else if (seedGrade === 'LEGENDARY') {
+    weights = { COMMON: 5, UNCOMMON: 20, RARE: 40, LEGENDARY: 35 };
+  }
+  if (job.threeParents) { weights.RARE += 8; weights.LEGENDARY += 4; }
+  const items = Array.isArray(job.items) ? job.items : [];
+  if (items.includes('starlight_stabilizer')) { weights.RARE += 8; weights.LEGENDARY += 3; }
+  if (items.includes('moonlight_nutrient')) { weights.RARE += 4; weights.LEGENDARY += 8; }
+  const total = GRADE_ORDER.reduce((sum, g) => sum + (weights[g] || 0), 0);
+  let roll = Math.random() * total;
+  for (const g of GRADE_ORDER) {
+    roll -= weights[g] || 0;
+    if (roll <= 0) return g;
+  }
+  return 'COMMON';
+}
+
+function demoSeedMarket(state) {
+  if (!state.market) state.market = { listings: [], auctions: [], recentSales: [] };
+  const now = Date.now();
+  if (!state.market.listings.length) {
+    const mk = (id, sellerId, sellerName, flowerKey, grade, quantity, price, hours) => ({
+      id,
+      sellerId,
+      sellerName,
+      flowerKey,
+      grade,
+      quality: grade === 'RARE' ? 92 : grade === 'UNCOMMON' ? 84 : 72,
+      quantity,
+      askPrice: price,
+      totalPrice: price * quantity,
+      status: 'ACTIVE',
+      createdAt: new Date(now - 3600 * 1000).toISOString(),
+      expiresAt: new Date(now + hours * 3600 * 1000).toISOString(),
+    });
+    state.market.listings = [
+      mk('demo-listing-1', 'demo-luna', 'Luna', 'moonbell', 'UNCOMMON', 2, Math.round(demoUnitPrice('moonbell', 'UNCOMMON') * 1.5), 72),
+      mk('demo-listing-2', 'demo-xiaoman', '小满', 'ember_lily', 'COMMON', 3, Math.round(demoUnitPrice('ember_lily', 'COMMON') * 1.3), 72),
+      mk('demo-listing-3', 'demo-aran', '阿岚', 'aurora_lily', 'RARE', 1, Math.round(demoUnitPrice('aurora_lily', 'RARE') * 1.6), 48),
+    ];
+  }
+  if (!state.market.auctions.length) {
+    state.market.auctions = [
+      {
+        id: 'demo-auction-1',
+        sellerId: 'demo-aran',
+        sellerName: '阿岚',
+        flowerKey: 'suncrown_peony',
+        grade: 'LEGENDARY',
+        quality: 100,
+        title: '日冕牡丹·首绽',
+        startPrice: 2400,
+        currentPrice: 2400,
+        currentBidderId: null,
+        currentBidderName: null,
+        bidCount: 0,
+        status: 'ACTIVE',
+        createdAt: new Date(now - 1800 * 1000).toISOString(),
+        endsAt: new Date(now + 24 * 3600 * 1000).toISOString(),
+      },
+    ];
+  }
+  if (!state.gifts.length) {
+    state.gifts = [
+      {
+        id: 'demo-gift-1',
+        direction: 'received',
+        senderId: 'demo-luna',
+        senderName: 'Luna',
+        recipientId: 'demo-player',
+        recipientName: 'Mira',
+        flowerKey: 'moonbell',
+        grade: 'UNCOMMON',
+        quantity: 2,
+        message: '谢谢你昨天来我的花园浇水，这两朵月铃花送给你！',
+        cardTitle: '月光之约',
+        flowerLanguage: '感谢与陪伴',
+        vaseKey: '玻璃花器',
+        accessoryKey: '月光缎带',
+        status: 'PENDING',
+        claimedAt: null,
+        createdAt: new Date(now - 600 * 1000).toISOString(),
+      },
+      {
+        id: 'demo-gift-2',
+        direction: 'sent',
+        senderId: 'demo-player',
+        senderName: 'Mira',
+        recipientId: 'demo-xiaoman',
+        recipientName: '小满',
+        flowerKey: 'stardust_pea',
+        grade: 'COMMON',
+        quantity: 3,
+        message: '送你几枝星尘豌豆，祝你今天开心。',
+        cardTitle: '星尘问候',
+        flowerLanguage: '温柔的陪伴',
+        vaseKey: '',
+        accessoryKey: '',
+        status: 'CLAIMED',
+        claimedAt: new Date(now - 7200 * 1000).toISOString(),
+        createdAt: new Date(now - 8000 * 1000).toISOString(),
+      },
+    ];
+  }
+  if (!state.announcements.length) {
+    state.announcements = [
+      {
+        id: 'demo-announce-1',
+        kind: 'LEGENDARY_HARVEST',
+        playerId: 'demo-aran',
+        playerName: '阿岚',
+        flowerKey: 'suncrown_peony',
+        flowerName: '日冕牡丹',
+        message: '花匠 阿岚 在花园中培育出了顶级「日冕牡丹」！',
+        createdAt: new Date(now - 3600 * 1000).toISOString(),
+      },
+    ];
+  }
+}
+
 function createDemoFriend(id, nickname, friendCode, xp, likeCount, entries) {
   const now = Date.now();
   const plots = Array.from({ length: 6 }, (_, index) => {
@@ -145,9 +322,15 @@ function createDemoState() {
   const iso = new Date().toISOString();
   const state = {
     wallet: { coins: 100, dew: 20, petals: 5, stardust: 0 },
-    plots: Array.from({ length: 6 }, () => ({ job: null })),
+    plots: Array.from({ length: TOTAL_PLOTS }, () => ({ job: null })),
     blooms: {},
+    gradedBlooms: {},
     seeds: [],
+    breedingJobs: [],
+    specimens: [],
+    market: { listings: [], auctions: [], recentSales: [] },
+    gifts: [],
+    announcements: [],
     discoveries: {},
     orders: [],
     orderTotal: 0,
@@ -227,6 +410,28 @@ function loadDemoState() {
         parsed.tutorialClaims = parsed.tutorialClaims && typeof parsed.tutorialClaims === 'object' ? parsed.tutorialClaims : {};
         parsed.items = parsed.items && typeof parsed.items === 'object' ? parsed.items : {};
         parsed.decorations = Array.isArray(parsed.decorations) ? parsed.decorations : [];
+        // 兼容旧存档：地块扩展到 18 块（3 场景 × 6），并补齐分级花库 / 花市 / 赠礼字段
+        if (!Array.isArray(parsed.plots) || parsed.plots.length < TOTAL_PLOTS) {
+          const existing = Array.isArray(parsed.plots) ? parsed.plots : [];
+          parsed.plots = Array.from({ length: TOTAL_PLOTS }, (_, i) => existing[i] || { job: null });
+        }
+        parsed.blooms = parsed.blooms && typeof parsed.blooms === 'object' ? parsed.blooms : {};
+        parsed.gradedBlooms = parsed.gradedBlooms && typeof parsed.gradedBlooms === 'object' ? parsed.gradedBlooms : {};
+        parsed.seeds = Array.isArray(parsed.seeds) ? parsed.seeds : [];
+        parsed.breedingJobs = Array.isArray(parsed.breedingJobs) ? parsed.breedingJobs : [];
+        parsed.specimens = Array.isArray(parsed.specimens) ? parsed.specimens : [];
+        parsed.market = parsed.market && typeof parsed.market === 'object' ? parsed.market : { listings: [], auctions: [], recentSales: [] };
+        parsed.market.listings = Array.isArray(parsed.market.listings) ? parsed.market.listings : [];
+        parsed.market.auctions = Array.isArray(parsed.market.auctions) ? parsed.market.auctions : [];
+        parsed.market.recentSales = Array.isArray(parsed.market.recentSales) ? parsed.market.recentSales : [];
+        parsed.gifts = Array.isArray(parsed.gifts) ? parsed.gifts : [];
+        parsed.announcements = Array.isArray(parsed.announcements) ? parsed.announcements : [];
+        // 旧数据中只有总量没有品级拆分时，默认按普通品级补齐
+        for (const [flowerKey, quantity] of Object.entries(parsed.blooms)) {
+          if (Number(quantity) > 0 && !parsed.gradedBlooms[flowerKey]) {
+            parsed.gradedBlooms[flowerKey] = { COMMON: Number(quantity) };
+          }
+        }
         parsed.social.messages = parsed.social.messages && typeof parsed.social.messages === 'object' ? parsed.social.messages : {};
         parsed.social.myMessages = Array.isArray(parsed.social.myMessages) ? parsed.social.myMessages : [];
         parsed.social.visitors = Array.isArray(parsed.social.visitors) ? parsed.social.visitors : [];
@@ -441,11 +646,180 @@ function buildDemoTutorial(state, iso) {
   };
 }
 
+function buildDemoFlowers(state, iso, now) {
+  demoSeedMarket(state);
+  const graded = state.gradedBlooms || {};
+  const items = [];
+  for (const [flowerKey, buckets] of Object.entries(graded)) {
+    const flower = flowerByKey(flowerKey);
+    for (const g of GRADE_ORDER) {
+      const quantity = Number(buckets?.[g] || 0);
+      if (quantity <= 0) continue;
+      const meta = GRADE_META[g];
+      const unitPrice = demoUnitPrice(flowerKey, g);
+      const mult = demoDailyMultiplier(flowerKey);
+      items.push({
+        flowerKey,
+        flowerName: flower.name,
+        rarity: flower.rarity,
+        grade: g,
+        gradeName: meta.name,
+        quantity,
+        unitPrice,
+        totalValue: unitPrice * quantity,
+        marketMultiplier: mult,
+        trend: mult > 1.03 ? 'up' : mult < 0.97 ? 'down' : 'flat',
+        canSell: g !== 'LEGENDARY',
+        canMarket: g === 'UNCOMMON' || g === 'RARE',
+        canAuction: g === 'LEGENDARY',
+        canDecompose: g !== 'LEGENDARY',
+        canGift: true,
+        decomposeStardust: meta.decomposeStardust,
+      });
+    }
+  }
+  items.sort((a, b) => GRADE_ORDER.indexOf(b.grade) - GRADE_ORDER.indexOf(a.grade) || a.flowerKey.localeCompare(b.flowerKey));
+  const byGrade = { COMMON: 0, UNCOMMON: 0, RARE: 0, LEGENDARY: 0 };
+  let totalValue = 0;
+  for (const item of items) {
+    byGrade[item.grade] += item.quantity;
+    totalValue += item.totalValue;
+  }
+  const pityCount = Number(state.gradePity || 0);
+  const inventory = {
+    serverTime: iso,
+    date: iso.slice(0, 10),
+    items,
+    summary: {
+      byGrade,
+      totalBlooms: items.reduce((sum, item) => sum + item.quantity, 0),
+      totalValue,
+      pityCount,
+      pityRareBonus: Math.min(10, pityCount * 2),
+      pityLegendaryBonus: Math.min(5, pityCount),
+    },
+    marketIndex: FLOWERS.map((flower) => {
+      const mult = demoDailyMultiplier(flower.key);
+      return {
+        flowerKey: flower.key,
+        flowerName: flower.name,
+        rarity: flower.rarity,
+        multiplier: mult,
+        trend: mult > 1.03 ? 'up' : mult < 0.97 ? 'down' : 'flat',
+        prices: {
+          COMMON: demoUnitPrice(flower.key, 'COMMON'),
+          UNCOMMON: demoUnitPrice(flower.key, 'UNCOMMON'),
+          RARE: demoUnitPrice(flower.key, 'RARE'),
+        },
+      };
+    }),
+  };
+  const rules = {
+    serverTime: iso,
+    grades: GRADE_ORDER.map((g) => ({ key: g, ...GRADE_META[g] })),
+    baseWeights: { COMMON: 60, UNCOMMON: 20, RARE: 15, LEGENDARY: 5 },
+    gates: {
+      UNCOMMON: '品质≥60 或 杂交后代',
+      RARE: '杂交 + 品质≥80 + （稀有血统 或 微气候适宜 或 同伴共生）',
+      LEGENDARY: '三亲杂交 + 基因突变 + 品质≥95 + 月华营养液 + （节气契合或夜间）+ （共生或微气候）+ 稀有血统',
+    },
+    catalysts: [
+      { key: 'starlight_stabilizer', name: '星辉稳定剂', description: '杂交时使用，提升子代潜力，并让顶级判定满足催化剂条件。' },
+      { key: 'moonlight_nutrient', name: '月华营养液', description: '滋养胚珠，顶级品级必备的催化剂之一。' },
+    ],
+    pricing: {
+      basePrices: {
+        COMMON: GRADE_META.COMMON.basePrice,
+        UNCOMMON: GRADE_META.UNCOMMON.basePrice,
+        RARE: GRADE_META.RARE.basePrice,
+        LEGENDARY: '不可直接出售，仅可拍卖 / 收藏 / 赠送',
+      },
+      decomposeStardust: {
+        COMMON: GRADE_META.COMMON.decomposeStardust,
+        UNCOMMON: GRADE_META.UNCOMMON.decomposeStardust,
+        RARE: GRADE_META.RARE.decomposeStardust,
+        LEGENDARY: 0,
+      },
+      marketTaxRate: 0.05,
+      legendaryAuctionMinStart: 2000,
+    },
+    gift: { dailySendLimit: 6, dailyReceiveLimit: 12, sameFriendDailyLimit: 2, maxQuantity: 9 },
+    today: iso.slice(0, 10),
+  };
+  const activeListings = (state.market.listings || [])
+    .filter((l) => l.status === 'ACTIVE' && (!l.expiresAt || new Date(l.expiresAt).getTime() > now))
+    .map((l) => ({
+      ...l,
+      flowerName: flowerName(l.flowerKey),
+      gradeName: gradeName(l.grade),
+      remainingSeconds: Math.max(0, Math.ceil((new Date(l.expiresAt).getTime() - now) / 1000)),
+      isMine: l.sellerId === 'demo-player',
+    }));
+  const activeAuctions = (state.market.auctions || [])
+    .filter((a) => a.status === 'ACTIVE' && (!a.endsAt || new Date(a.endsAt).getTime() > now))
+    .map((a) => ({
+      ...a,
+      flowerName: flowerName(a.flowerKey),
+      gradeName: gradeName(a.grade),
+      minNextBid: Math.max(Number(a.currentPrice) + 50, Math.ceil(Number(a.currentPrice) * 1.05)),
+      isMine: a.sellerId === 'demo-player',
+      isLeading: a.currentBidderId === 'demo-player',
+      remainingSeconds: Math.max(0, Math.ceil((new Date(a.endsAt).getTime() - now) / 1000)),
+    }));
+  const market = {
+    serverTime: iso,
+    date: iso.slice(0, 10),
+    taxRate: 0.05,
+    listingTtlHours: 72,
+    legendaryAuctionFloor: 2000,
+    listings: activeListings.filter((l) => !l.isMine),
+    myListings: activeListings.filter((l) => l.isMine),
+    auctions: activeAuctions,
+    myAuctions: activeAuctions.filter((a) => a.isMine),
+    recentSales: state.market.recentSales || [],
+    wallet: { ...state.wallet },
+  };
+  const today = iso.slice(0, 10);
+  const giftsToday = (state.gifts || []).filter((g) => String(g.createdAt || '').slice(0, 10) === today);
+  const quota = {
+    sentToday: giftsToday.filter((g) => g.direction === 'sent').length,
+    sendLimit: 6,
+    receivedToday: giftsToday.filter((g) => g.direction === 'received').reduce((sum, g) => sum + Number(g.quantity || 1), 0),
+    receiveLimit: 12,
+    sameFriendDailyLimit: 2,
+    maxQuantity: 9,
+  };
+  const mapGift = (g, direction) => ({
+    ...g,
+    direction,
+    flowerName: flowerName(g.flowerKey),
+    gradeName: gradeName(g.grade),
+  });
+  const gifts = {
+    received: {
+      box: 'received',
+      gifts: (state.gifts || []).filter((g) => g.direction === 'received').map((g) => mapGift(g, 'received')),
+      quota,
+    },
+    sent: {
+      box: 'sent',
+      gifts: (state.gifts || []).filter((g) => g.direction === 'sent').map((g) => mapGift(g, 'sent')),
+      quota,
+    },
+  };
+  const announcements = (state.announcements || [])
+    .slice()
+    .sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt)));
+  return { rules, inventory, market, gifts, announcements };
+}
+
 function buildDemoView(state, options) {
   const now = Date.now();
   const iso = new Date(now).toISOString();
   const lbType = options?.leaderboardType || 'level';
   const lbScope = options?.leaderboardScope || 'global';
+  const level = levelInfo(state.xp || 0);
+  const sceneTier = sceneTierForLevel(level.level);
 
   const decorations = (state.decorations || [])
     .map((placed) => {
@@ -453,6 +827,7 @@ function buildDemoView(state, options) {
       return item
         ? {
             slot: placed.slot,
+            zone: placed.zone || 'main',
             decorationKey: placed.decorationKey,
             name: item.name,
             description: item.description,
@@ -461,15 +836,17 @@ function buildDemoView(state, options) {
         : null;
     })
     .filter(Boolean)
-    .sort((a, b) => a.slot - b.slot);
+    .sort((a, b) => a.zone.localeCompare(b.zone) || a.slot - b.slot);
   const garden = {
     plots: state.plots.map((plot, index) => {
-      if (!plot.job) return { index, job: null };
+      const zone = zoneForPlotIndex(index);
+      if (!plot.job) return { index, zone, job: null };
       const job = plot.job;
       const flower = flowerByKey(job.flowerKey);
       const finishes = new Date(job.finishesAt).getTime();
       return {
         index,
+        zone,
         job: {
           ...job,
           flowerName: flower.name,
@@ -481,6 +858,14 @@ function buildDemoView(state, options) {
     flowers: FLOWERS,
     decorations,
     decorationSlots: 3,
+    world: {
+      playerLevel: level.level,
+      sceneTier,
+      scenes: SCENE_ZONES.map((zone) => ({
+        ...SCENE_EFFECTS[zone],
+        climateImpactPct: Math.round(SCENE_EFFECTS[zone].climateImpact * 100),
+      })),
+    },
   };
 
   const codexFlowers = FLOWERS.map((flower) => {
@@ -572,21 +957,50 @@ function buildDemoView(state, options) {
     })),
   };
 
+  const breedingJobs = (state.breedingJobs || [])
+    .filter((job) => job.status === 'INCUBATING' || job.status === 'READY')
+    .map((job) => {
+      const finishes = new Date(job.finishesAt).getTime();
+      const status = job.status === 'INCUBATING' && now >= finishes ? 'READY' : job.status;
+      return {
+        ...job,
+        status,
+        parentAName: flowerName(job.parentAKey),
+        parentBName: flowerName(job.parentBKey),
+        parentCName: job.parentCKey ? flowerName(job.parentCKey) : null,
+        remainingSeconds: Math.max(0, Math.ceil((finishes - now) / 1000)),
+      };
+    });
   const breeding = {
     breedingCostCoins: 10,
+    breedingCostThreeCoins: 35,
+    consecutiveFailures: Number(state.breedingFailures || 0),
+    pityBonus: Math.min(25, Number(state.breedingFailures || 0) * 5),
     blooms: Object.entries(state.blooms)
       .filter(([, quantity]) => quantity > 0)
       .map(([flowerKey, quantity]) => ({
         flowerKey,
         flowerName: flowerName(flowerKey),
         quantity,
+        grades: state.gradedBlooms?.[flowerKey] || { COMMON: quantity },
       }))
       .sort((a, b) => a.flowerKey.localeCompare(b.flowerKey)),
+    specimens: (state.specimens || []).map((specimen) => ({
+      ...specimen,
+      speciesName: flowerName(specimen.speciesKey),
+      gradeName: gradeName(specimen.grade || 'COMMON'),
+    })),
+    jobs: breedingJobs,
+    items: (state.items ? Object.keys(state.items) : [])
+      .map((key) => SHOP_ITEMS.find((item) => item.key === key))
+      .filter((item) => item && item.breedingItem && (state.items[item.key] || 0) > 0)
+      .map((item) => ({ ...item, quantity: state.items[item.key] })),
     seeds: state.seeds
       .filter((seed) => !seed.consumedAt)
       .map((seed) => ({
         ...seed,
         speciesName: flowerName(seed.speciesKey),
+        gradeName: gradeName(seed.grade || 'COMMON'),
         phenotype: seed.phenotype || phenotypeOf(seed.genes),
       })),
     recipes: RECIPES.map((recipe) => ({
@@ -866,6 +1280,7 @@ function buildDemoView(state, options) {
     breeding,
     orders,
     ledger,
+    flowers: buildDemoFlowers(state, iso, now),
   };
 }
 
@@ -877,12 +1292,16 @@ const demoActions = {
     if (plot.job) throw new Error('这块地已经种着花了');
     let flowerKey;
     let seedId = null;
+    let seedGrade = 'COMMON';
+    let seedTraits = null;
     if (input.seedId) {
       const seed = demoState.seeds.find((item) => item.id === input.seedId && !item.consumedAt);
       if (!seed) throw new Error('种子不存在或已使用');
       seed.consumedAt = new Date().toISOString();
       flowerKey = seed.speciesKey;
       seedId = seed.id;
+      seedGrade = seed.grade || 'COMMON';
+      seedTraits = seed.traits || null;
     } else {
       flowerKey = input.flowerKey;
       if (!FLOWER_MAP[flowerKey]) throw new Error('花种不存在');
@@ -894,6 +1313,9 @@ const demoActions = {
       id: uid(),
       flowerKey,
       seedId,
+      seedGrade,
+      traits: seedTraits || makeFlowerTraits(flowerKey),
+      items: [],
       startedAt: new Date(now).toISOString(),
       finishesAt: new Date(now + growSeconds * 1000).toISOString(),
       rewardCoins: flower.yieldCoins,
@@ -909,16 +1331,51 @@ const demoActions = {
     if (!plot || !plot.job) throw new Error('这块地没有可收获的花');
     const job = plot.job;
     if (Date.now() < new Date(job.finishesAt).getTime()) throw new Error('还没成熟，再等等');
+    const grade = demoRollGrade(job);
+    const quality = Math.min(100, Math.round(62 + Math.random() * 36 + (grade === 'LEGENDARY' ? 5 : 0)));
     demoState.wallet.coins += job.rewardCoins;
     demoState.wallet.petals += job.rewardPetals;
     demoState.stats.harvestCount += 1;
     demoState.stats.earnedCoins += job.rewardCoins;
-    demoState.blooms[job.flowerKey] = (demoState.blooms[job.flowerKey] || 0) + 1;
+    demoAddGraded(demoState, job.flowerKey, grade, 1);
+    if (grade === 'RARE' || grade === 'LEGENDARY') {
+      demoState.gradePity = 0;
+    } else {
+      demoState.gradePity = Math.min(5, Number(demoState.gradePity || 0) + 1);
+    }
     demoState.ledger.push(makeLedger('coins', job.rewardCoins, 'HARVEST', 'growth_job', job.id));
     demoState.ledger.push(makeLedger('petals', job.rewardPetals, 'HARVEST', 'growth_job', job.id));
     discoverDemo(demoState, job.flowerKey, 'HARVEST');
+    if (grade === 'LEGENDARY') {
+      demoState.announcements = demoState.announcements || [];
+      demoState.announcements.unshift({
+        id: uid(),
+        kind: 'LEGENDARY_HARVEST',
+        playerId: 'demo-player',
+        playerName: 'Mira',
+        flowerKey: job.flowerKey,
+        flowerName: flowerName(job.flowerKey),
+        message: `花匠 Mira 在花园中培育出了顶级「${flowerName(job.flowerKey)}」！`,
+        createdAt: new Date().toISOString(),
+      });
+    }
+    const reveal = {
+      flowerKey: job.flowerKey,
+      flowerName: flowerName(job.flowerKey),
+      grade,
+      gradeName: gradeName(grade),
+      quality,
+      rewardCoins: job.rewardCoins,
+      rewardPetals: job.rewardPetals,
+      traits: job.traits || null,
+      reasons: [
+        job.seedId ? '杂交种子提升了品级权重' : '普通播种以基础权重判定',
+        grade === 'LEGENDARY' ? '三亲血统与催化剂共同作用' : `本次判定为${gradeName(grade)}品级`,
+      ],
+    };
     plot.job = null;
     saveDemoState(demoState);
+    return reveal;
   },
 
   buy(itemKey, quantity) {
@@ -932,7 +1389,7 @@ const demoActions = {
     demoState.wallet[item.currency] -= totalCost;
     demoState.items = demoState.items || {};
     if (item.itemType === 'BLOOM') {
-      demoState.blooms[item.flowerKey] = (demoState.blooms[item.flowerKey] || 0) + quantity;
+      demoAddGraded(demoState, item.flowerKey, 'COMMON', quantity);
       discoverDemo(demoState, item.flowerKey, 'SHOP');
     } else if (item.itemType === 'SEED') {
       const flower = FLOWER_MAP[item.flowerKey];
@@ -967,7 +1424,7 @@ const demoActions = {
     const plot = demoState.plots[index];
     if (!plot || !plot.job) throw new Error('这块地没有可施肥的作物');
     const item = SHOP_ITEMS.find((entry) => entry.key === itemKey);
-    if (!item || item.itemType !== 'FERTILIZER') throw new Error('肥料不存在');
+    if (!item || item.itemType !== 'FERTILIZER' || !item.effectSeconds) throw new Error('肥料不存在');
     demoState.items = demoState.items || {};
     if ((demoState.items[itemKey] || 0) < 1) throw new Error('没有该肥料库存');
     demoState.items[itemKey] -= 1;
@@ -978,26 +1435,52 @@ const demoActions = {
     saveDemoState(demoState);
   },
 
-  cross(parentAKey, parentBKey) {
-    const [a, b] = [parentAKey, parentBKey].sort();
+  cross(parentAKey, parentBKey, options = {}) {
+    const a = parentAKey;
+    const b = parentBKey;
+    const c = options.parentCKey || null;
     const flowerA = FLOWER_MAP[a];
     const flowerB = FLOWER_MAP[b];
+    const flowerC = c ? FLOWER_MAP[c] : null;
     if (!flowerA || !flowerB) throw new Error('亲本花种不存在');
-    const recipe = RECIPES.find((entry) => entry.parentAKey === a && entry.parentBKey === b);
+    if (c && !flowerC) throw new Error('第三亲本不存在');
+    const keys = [a, b, ...(c ? [c] : [])];
+    const needed = {};
+    for (const key of keys) needed[key] = (needed[key] || 0) + 1;
+    for (const [key, count] of Object.entries(needed)) {
+      if ((demoState.blooms[key] || 0) < count) throw new Error(`亲本「${flowerName(key)}」花朵库存不足`);
+    }
+    const pairKeys = [a, b].sort();
+    const recipe = RECIPES.find((entry) => entry.parentAKey === pairKeys[0] && entry.parentBKey === pairKeys[1]);
     let offspringKey;
     if (a === b) {
       offspringKey = a;
-      if ((demoState.blooms[a] || 0) < 2) throw new Error('同种自交需要 2 朵花朵库存');
-    } else {
-      if (!recipe) throw new Error('这两个花种暂未发现杂交配方');
-      if ((demoState.blooms[a] || 0) < 1 || (demoState.blooms[b] || 0) < 1) throw new Error('亲本花朵库存不足');
+    } else if (recipe) {
       offspringKey = recipe.offspringKey;
+    } else if (c) {
+      const alt = RECIPES.find((entry) => {
+        const pair = [a, c].sort();
+        return entry.parentAKey === pair[0] && entry.parentBKey === pair[1];
+      }) || RECIPES.find((entry) => {
+        const pair = [b, c].sort();
+        return entry.parentAKey === pair[0] && entry.parentBKey === pair[1];
+      });
+      if (!alt) throw new Error('这些亲本暂未发现杂交配方');
+      offspringKey = alt.offspringKey;
+    } else {
+      throw new Error('这两个花种暂未发现杂交配方');
     }
-    if (demoState.wallet.coins < 10) throw new Error('金币不足（杂交需要 10 金币）');
-
-    demoState.blooms[a] -= a === b ? 2 : 1;
-    if (a !== b) demoState.blooms[b] -= 1;
-    demoState.wallet.coins -= 10;
+    const cost = c ? 35 : 10;
+    if (demoState.wallet.coins < cost) throw new Error(`金币不足（杂交需要 ${cost} 金币）`);
+    const items = Array.isArray(options.items) ? options.items.filter(Boolean) : [];
+    for (const itemKey of items) {
+      const item = SHOP_ITEMS.find((entry) => entry.key === itemKey && entry.breedingItem);
+      if (!item) throw new Error('杂交道具不存在');
+      if ((demoState.items?.[itemKey] || 0) < 1) throw new Error(`没有「${item.name}」库存`);
+    }
+    for (const key of keys) demoTakeGraded(demoState, key, 1);
+    demoState.wallet.coins -= cost;
+    for (const itemKey of items) demoState.items[itemKey] -= 1;
 
     const pick = (pair) => pair[Math.floor(Math.random() * pair.length)];
     const genes = {
@@ -1005,21 +1488,113 @@ const demoActions = {
       shape: [pick(flowerA.genes.shape), pick(flowerB.genes.shape)],
       scent: [pick(flowerA.genes.scent), pick(flowerB.genes.scent)],
     };
-    const seed = {
+    if (flowerC) {
+      genes.color[1] = pick([genes.color[1], pick(flowerC.genes.color)]);
+    }
+    const failures = Number(demoState.breedingFailures || 0);
+    const successRate = Math.min(95, 72 + (c ? 5 : 0)
+      + (items.includes('pollen_stabilizer') ? 15 : 0)
+      + (items.includes('seed_guard') ? 10 : 0)
+      + (items.includes('starlight_stabilizer') ? 5 : 0)
+      + Math.min(25, failures * 5));
+    const mutationRate = Math.min(60, 8 + (c ? 6 : 0)
+      + (items.includes('gene_catalyst') ? 25 : 0)
+      + (items.includes('moonlight_nutrient') ? 10 : 0));
+    const mutated = Math.random() * 100 < mutationRate;
+    const durationSeconds = items.includes('breeding_booster') ? 8 : 15;
+    const job = {
       id: uid(),
-      speciesKey: offspringKey,
-      genes,
-      phenotype: phenotypeOf(genes),
       parentAKey: a,
       parentBKey: b,
+      parentCKey: c,
+      offspringKey,
+      genes,
+      phenotype: phenotypeOf(genes),
+      successRate,
+      mutationRate,
+      mutated,
+      successRoll: Math.random() * 100 < successRate,
+      durationSeconds,
+      itemsUsed: items,
+      status: 'INCUBATING',
+      startedAt: new Date().toISOString(),
+      finishesAt: new Date(Date.now() + durationSeconds * 1000).toISOString(),
+    };
+    job.offspringGrade = (() => {
+      const weights = { COMMON: 30, UNCOMMON: 40, RARE: 22, LEGENDARY: 8 };
+      if (c) { weights.RARE += 8; weights.LEGENDARY += 6; }
+      if (mutated) { weights.RARE += 6; weights.LEGENDARY += 4; }
+      if (items.includes('starlight_stabilizer')) { weights.RARE += 8; weights.LEGENDARY += 3; }
+      if (items.includes('moonlight_nutrient')) { weights.RARE += 4; weights.LEGENDARY += 10; }
+      if (c && mutated && items.includes('moonlight_nutrient')) weights.LEGENDARY += 10;
+      const total = GRADE_ORDER.reduce((sum, g) => sum + weights[g], 0);
+      let roll = Math.random() * total;
+      for (const g of GRADE_ORDER) {
+        roll -= weights[g];
+        if (roll <= 0) return g;
+      }
+      return 'COMMON';
+    })();
+    demoState.breedingJobs = demoState.breedingJobs || [];
+    demoState.breedingJobs.push(job);
+    demoState.ledger.push(makeLedger('coins', -cost, 'BREEDING_COST', 'breeding_job', job.id));
+    saveDemoState(demoState);
+    return { job };
+  },
+
+  claimBreedingJob(jobId) {
+    const job = (demoState.breedingJobs || []).find((item) => item.id === jobId);
+    if (!job) throw new Error('培育任务不存在');
+    if (Date.now() < new Date(job.finishesAt).getTime()) throw new Error('胚珠还没培育完成');
+    demoState.breedingJobs = demoState.breedingJobs.filter((item) => item.id !== jobId);
+    if (!job.successRoll) {
+      demoState.breedingFailures = Math.min(5, Number(demoState.breedingFailures || 0) + 1);
+      saveDemoState(demoState);
+      return { result: 'FAIL', message: '这次杂交没有成功，下次成功率会更高。' };
+    }
+    const seed = {
+      id: uid(),
+      speciesKey: job.offspringKey,
+      genes: job.genes,
+      phenotype: job.phenotype,
+      grade: job.offspringGrade || 'COMMON',
+      traits: makeFlowerTraits(job.offspringKey),
+      parentAKey: job.parentAKey,
+      parentBKey: job.parentBKey,
+      parentCKey: job.parentCKey || null,
       source: 'BREEDING',
       consumedAt: null,
       createdAt: new Date().toISOString(),
     };
     demoState.seeds.push(seed);
+    demoState.breedingFailures = 0;
     demoState.stats.breedCount += 1;
-    demoState.ledger.push(makeLedger('coins', -10, 'BREEDING_COST', 'seed', seed.id));
-    discoverDemo(demoState, offspringKey, 'BREEDING');
+    discoverDemo(demoState, job.offspringKey, 'BREEDING');
+    if (seed.grade === 'LEGENDARY') {
+      demoState.announcements = demoState.announcements || [];
+      demoState.announcements.unshift({
+        id: uid(),
+        kind: 'LEGENDARY_BREED',
+        playerId: 'demo-player',
+        playerName: 'Mira',
+        flowerKey: seed.speciesKey,
+        flowerName: flowerName(seed.speciesKey),
+        message: `花匠 Mira 通过杂交培育出了顶级种子「${flowerName(seed.speciesKey)}」！`,
+        createdAt: new Date().toISOString(),
+      });
+    }
+    saveDemoState(demoState);
+    return { result: 'SUCCESS', seed, grade: seed.grade };
+  },
+
+  speedUpBreedingJob(jobId) {
+    const job = (demoState.breedingJobs || []).find((item) => item.id === jobId);
+    if (!job) throw new Error('培育任务不存在');
+    if (demoState.wallet.coins < 5) throw new Error('金币不足（加速需要 5 金币）');
+    demoState.wallet.coins -= 5;
+    job.finishesAt = new Date().toISOString();
+    job.status = 'READY';
+    demoState.ledger.push(makeLedger('coins', -5, 'BREEDING_COST', 'breeding_job', job.id));
     saveDemoState(demoState);
   },
 
@@ -1035,7 +1610,7 @@ const demoActions = {
       if ((demoState.blooms[req.flowerKey] || 0) < req.quantity) throw new Error('花朵库存不足');
     }
     for (const req of requirements) {
-      demoState.blooms[req.flowerKey] -= req.quantity;
+      demoTakeGraded(demoState, req.flowerKey, req.quantity);
     }
     demoState.wallet.coins += order.rewards.coins;
     demoState.wallet.petals += order.rewards.petals;
@@ -1172,31 +1747,251 @@ const demoActions = {
     saveDemoState(demoState);
   },
 
-  placeDecoration(slot, decorationKey) {
+  placeDecoration(slot, decorationKey, zone = 'main') {
     const item = SHOP_ITEMS.find(
       (entry) => entry.key === decorationKey && entry.itemType === 'DECORATION',
     );
     if (!item) throw new Error('装饰不存在');
     if ((demoState.items?.[decorationKey] || 0) < 1) throw new Error('尚未拥有该装饰');
     if (!Number.isInteger(slot) || slot < 0 || slot >= 3) throw new Error('展示位无效');
+    const safeZone = SCENE_ZONES.includes(zone) ? zone : 'main';
     demoState.decorations = (demoState.decorations || []).filter(
-      (placed) => placed.slot !== slot && placed.decorationKey !== decorationKey,
+      (placed) => !((placed.zone || 'main') === safeZone && (placed.slot === slot || placed.decorationKey === decorationKey)),
     );
     demoState.decorations.push({
       slot,
+      zone: safeZone,
       decorationKey,
       placedAt: new Date().toISOString(),
     });
     saveDemoState(demoState);
   },
 
-  removeDecoration(slot) {
+  removeDecoration(slot, zone = 'main') {
+    const safeZone = SCENE_ZONES.includes(zone) ? zone : 'main';
     const before = (demoState.decorations || []).length;
     demoState.decorations = (demoState.decorations || []).filter(
-      (placed) => placed.slot !== slot,
+      (placed) => !((placed.zone || 'main') === safeZone && placed.slot === slot),
     );
     if (demoState.decorations.length === before) throw new Error('该展示位没有装饰');
     saveDemoState(demoState);
+  },
+
+  // ---- 分级花库：出售 / 分解 / 批量出售 ----
+  sellFlower(flowerKey, grade, quantity = 1) {
+    const g = parseGrade(grade);
+    if (g === 'LEGENDARY') throw new Error('顶级花不可直接出售，请使用拍卖或赠送');
+    const qty = Math.max(1, Math.floor(Number(quantity) || 1));
+    const taken = demoTakeGraded(demoState, flowerKey, qty, g);
+    if (!taken) throw new Error('花朵库存不足');
+    const total = demoUnitPrice(flowerKey, g) * qty;
+    demoState.wallet.coins += total;
+    demoState.ledger.push(makeLedger('coins', total, 'FLOWER_SELL', 'flower_sale', `${flowerKey}:${g}`));
+    saveDemoState(demoState);
+    return { sold: { flowerKey, grade: g, quantity: qty, unitPrice: demoUnitPrice(flowerKey, g), totalCoins: total } };
+  },
+
+  decomposeFlower(flowerKey, grade, quantity = 1) {
+    const g = parseGrade(grade);
+    if (g === 'LEGENDARY') throw new Error('顶级花不可分解');
+    const qty = Math.max(1, Math.floor(Number(quantity) || 1));
+    const taken = demoTakeGraded(demoState, flowerKey, qty, g);
+    if (!taken) throw new Error('花朵库存不足');
+    const stardust = GRADE_META[g].decomposeStardust * qty;
+    demoState.wallet.stardust += stardust;
+    demoState.ledger.push(makeLedger('stardust', stardust, 'FLOWER_DECOMPOSE', 'flower_decompose', `${flowerKey}:${g}`));
+    saveDemoState(demoState);
+    return { decomposed: { flowerKey, grade: g, quantity: qty, stardust } };
+  },
+
+  sellBatch(items) {
+    const list = Array.isArray(items) ? items : [];
+    if (!list.length) throw new Error('请选择要出售的花朵');
+    let totalCoins = 0;
+    for (const item of list) {
+      const g = parseGrade(item.grade);
+      if (g === 'LEGENDARY') throw new Error('顶级花不可直接出售');
+      const qty = Math.max(1, Math.floor(Number(item.quantity) || 1));
+      const taken = demoTakeGraded(demoState, item.flowerKey, qty, g);
+      if (!taken) throw new Error(`「${flowerName(item.flowerKey)}」库存不足`);
+      totalCoins += demoUnitPrice(item.flowerKey, g) * qty;
+    }
+    demoState.wallet.coins += totalCoins;
+    demoState.ledger.push(makeLedger('coins', totalCoins, 'FLOWER_SELL', 'flower_sale', 'batch'));
+    saveDemoState(demoState);
+    return { totalCoins };
+  },
+
+  // ---- 花市挂单 / 购买 / 拍卖 ----
+  createListing(input) {
+    const g = parseGrade(input.grade);
+    if (g !== 'UNCOMMON' && g !== 'RARE') throw new Error('只有高级或稀有品级可以挂到花市');
+    const qty = Math.max(1, Math.floor(Number(input.quantity) || 1));
+    const askPrice = Math.max(1, Math.floor(Number(input.askPrice) || 0));
+    const taken = demoTakeGraded(demoState, input.flowerKey, qty, g);
+    if (!taken) throw new Error('花朵库存不足');
+    demoState.market = demoState.market || { listings: [], auctions: [], recentSales: [] };
+    const now = Date.now();
+    const listing = {
+      id: uid(),
+      sellerId: 'demo-player',
+      sellerName: 'Mira',
+      flowerKey: input.flowerKey,
+      grade: g,
+      quality: 88,
+      quantity: qty,
+      askPrice,
+      totalPrice: askPrice * qty,
+      status: 'ACTIVE',
+      createdAt: new Date(now).toISOString(),
+      expiresAt: new Date(now + 72 * 3600 * 1000).toISOString(),
+    };
+    demoState.market.listings.push(listing);
+    saveDemoState(demoState);
+    return { listing };
+  },
+
+  buyListing(listingId) {
+    demoState.market = demoState.market || { listings: [], auctions: [], recentSales: [] };
+    const listing = demoState.market.listings.find((item) => item.id === listingId && item.status === 'ACTIVE');
+    if (!listing) throw new Error('挂单不存在或已下架');
+    if (listing.sellerId === 'demo-player') throw new Error('不能购买自己的挂单');
+    if (demoState.wallet.coins < listing.totalPrice) throw new Error('金币不足');
+    demoState.wallet.coins -= listing.totalPrice;
+    demoAddGraded(demoState, listing.flowerKey, listing.grade, listing.quantity);
+    listing.status = 'SOLD';
+    listing.buyerId = 'demo-player';
+    listing.soldAt = new Date().toISOString();
+    demoState.market.recentSales.unshift({
+      id: uid(),
+      flowerKey: listing.flowerKey,
+      flowerName: flowerName(listing.flowerKey),
+      grade: listing.grade,
+      gradeName: gradeName(listing.grade),
+      quantity: listing.quantity,
+      unitPrice: listing.askPrice,
+      totalCoins: listing.totalPrice,
+      sellerName: listing.sellerName,
+      buyerName: 'Mira',
+      channel: 'MARKET',
+      createdAt: new Date().toISOString(),
+    });
+    demoState.ledger.push(makeLedger('coins', -listing.totalPrice, 'MARKET_BUY', 'market_listing', listing.id));
+    saveDemoState(demoState);
+    return { purchased: { flowerKey: listing.flowerKey, grade: listing.grade, quantity: listing.quantity, totalCoins: listing.totalPrice } };
+  },
+
+  cancelListing(listingId) {
+    const listing = (demoState.market?.listings || []).find((item) => item.id === listingId && item.status === 'ACTIVE');
+    if (!listing) throw new Error('挂单不存在或已结束');
+    if (listing.sellerId !== 'demo-player') throw new Error('只能下架自己的挂单');
+    listing.status = 'CANCELLED';
+    demoAddGraded(demoState, listing.flowerKey, listing.grade, listing.quantity);
+    saveDemoState(demoState);
+  },
+
+  createAuction(input) {
+    const g = parseGrade(input.grade || 'LEGENDARY');
+    if (g !== 'LEGENDARY') throw new Error('只有顶级花可以发起拍卖');
+    const startPrice = Math.max(2000, Math.floor(Number(input.startPrice) || 2000));
+    const taken = demoTakeGraded(demoState, input.flowerKey, 1, 'LEGENDARY');
+    if (!taken) throw new Error('没有该顶级花库存');
+    demoState.market = demoState.market || { listings: [], auctions: [], recentSales: [] };
+    const now = Date.now();
+    const auction = {
+      id: uid(),
+      sellerId: 'demo-player',
+      sellerName: 'Mira',
+      flowerKey: input.flowerKey,
+      grade: 'LEGENDARY',
+      quality: 98,
+      title: String(input.title || '').trim() || `${flowerName(input.flowerKey)}·拍卖`,
+      startPrice,
+      currentPrice: startPrice,
+      currentBidderId: null,
+      currentBidderName: null,
+      bidCount: 0,
+      status: 'ACTIVE',
+      createdAt: new Date(now).toISOString(),
+      endsAt: new Date(now + Math.max(1, Number(input.durationHours) || 24) * 3600 * 1000).toISOString(),
+    };
+    demoState.market.auctions.push(auction);
+    saveDemoState(demoState);
+    return { auction };
+  },
+
+  bidAuction(auctionId, amount) {
+    const auction = (demoState.market?.auctions || []).find((item) => item.id === auctionId && item.status === 'ACTIVE');
+    if (!auction) throw new Error('拍卖不存在或已结束');
+    const minNext = Math.max(Number(auction.currentPrice) + 50, Math.ceil(Number(auction.currentPrice) * 1.05));
+    const bid = Math.floor(Number(amount) || 0);
+    if (bid < minNext) throw new Error(`出价至少需要 ${minNext} 金币`);
+    if (auction.currentBidderId === 'demo-player') throw new Error('你已经是最高出价者');
+    if (demoState.wallet.coins < bid) throw new Error('金币不足');
+    demoState.wallet.coins -= bid;
+    auction.currentPrice = bid;
+    auction.currentBidderId = 'demo-player';
+    auction.currentBidderName = 'Mira';
+    auction.bidCount = Number(auction.bidCount || 0) + 1;
+    demoState.ledger.push(makeLedger('coins', -bid, 'AUCTION_BID', 'auction', auction.id));
+    saveDemoState(demoState);
+    return { auction };
+  },
+
+  cancelAuction(auctionId) {
+    const auction = (demoState.market?.auctions || []).find((item) => item.id === auctionId && item.status === 'ACTIVE');
+    if (!auction) throw new Error('拍卖不存在或已结束');
+    if (auction.sellerId !== 'demo-player') throw new Error('只能取消自己的拍卖');
+    if (auction.bidCount > 0) throw new Error('已有出价，无法取消');
+    auction.status = 'CANCELLED';
+    demoAddGraded(demoState, auction.flowerKey, 'LEGENDARY', 1);
+    saveDemoState(demoState);
+  },
+
+  // ---- 赠礼 ----
+  sendGift(input) {
+    const friend = (demoState.social.friends || []).find((item) => item.playerId === input.friendId);
+    if (!friend) throw new Error('只能赠送给好友');
+    const g = parseGrade(input.grade);
+    const qty = Math.max(1, Math.min(9, Math.floor(Number(input.quantity) || 1)));
+    const taken = demoTakeGraded(demoState, input.flowerKey, qty, g);
+    if (!taken) throw new Error('花朵库存不足');
+    demoState.gifts = demoState.gifts || [];
+    const now = new Date().toISOString();
+    const gift = {
+      id: uid(),
+      direction: 'sent',
+      senderId: 'demo-player',
+      senderName: 'Mira',
+      recipientId: friend.playerId,
+      recipientName: friend.nickname,
+      flowerKey: input.flowerKey,
+      grade: g,
+      quantity: qty,
+      message: String(input.message || '').slice(0, 120),
+      cardTitle: String(input.cardTitle || '').slice(0, 30),
+      flowerLanguage: flowerByKey(input.flowerKey).language || flowerByKey(input.flowerKey).flowerLanguage || '',
+      vaseKey: String(input.vaseKey || ''),
+      accessoryKey: String(input.accessoryKey || ''),
+      status: 'PENDING',
+      claimedAt: null,
+      createdAt: now,
+    };
+    demoState.gifts.unshift(gift);
+    saveDemoState(demoState);
+    return { gift };
+  },
+
+  claimGift(giftId) {
+    const gift = (demoState.gifts || []).find((item) => item.id === giftId);
+    if (!gift) throw new Error('礼物不存在');
+    if (gift.direction !== 'received') throw new Error('只能领取收到的礼物');
+    if (gift.status === 'CLAIMED') throw new Error('这份礼物已经领取过了');
+    demoAddGraded(demoState, gift.flowerKey, gift.grade || 'COMMON', Number(gift.quantity || 1));
+    gift.status = 'CLAIMED';
+    gift.claimedAt = new Date().toISOString();
+    saveDemoState(demoState);
+    return { claimed: { flowerKey: gift.flowerKey, grade: gift.grade, quantity: gift.quantity } };
   },
 
   sendGardenMessage(friendId, content) {

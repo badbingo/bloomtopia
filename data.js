@@ -32,6 +32,73 @@ const RARITY_LABELS = {
   LEGENDARY: '传说',
 };
 
+// ---- 花朵品级（与 App / 后端 grade.util.ts 保持一致） ----
+const GRADE_ORDER = ['COMMON', 'UNCOMMON', 'RARE', 'LEGENDARY'];
+const GRADE_META = {
+  COMMON: {
+    key: 'COMMON', name: '普通', color: '#8C9A8E', stars: 1, icon: '●',
+    basePrice: 20, decomposeStardust: 1, targetShare: 60,
+    description: '任何种子都可能开出，朴素自然，适合出售或作为基础亲本。',
+  },
+  UNCOMMON: {
+    key: 'UNCOMMON', name: '高级', color: '#3E9B5F', stars: 2, icon: '❦',
+    basePrice: 60, decomposeStardust: 2, targetShare: 20,
+    description: '精心照料（品质≥60）或杂交后代可开出，带柔和光晕。',
+  },
+  RARE: {
+    key: 'RARE', name: '稀有', color: '#3B7BD8', stars: 3, icon: '✦',
+    basePrice: 200, decomposeStardust: 6, targetShare: 15,
+    description: '只有杂交且品质≥80、具备稀有血统或微气候/共生加成时才会出现。',
+  },
+  LEGENDARY: {
+    key: 'LEGENDARY', name: '顶级', color: '#D9A326', stars: 4, icon: '♛',
+    basePrice: 0, decomposeStardust: 0, targetShare: 5,
+    description: '三亲杂交 + 基因突变 + 品质≥95 + 月华营养液 + 节气/夜间 + 共生/微气候 + 稀有血统。',
+  },
+};
+
+// ---- 场景（主花园 / 温室花房 / 池塘小径）与五档外观 ----
+const SCENE_ZONES = ['main', 'greenhouse', 'pond'];
+const SCENE_ZONE_TITLES = { main: '主花园', greenhouse: '温室花房', pond: '池塘小径' };
+const SCENE_ZONE_ICONS = { main: '🌿', greenhouse: '🏠', pond: '💧' };
+const SCENE_TIERS = [
+  { tier: 1, key: 'sprout', name: '初芽', minLevel: 1 },
+  { tier: 2, key: 'bloom', name: '繁盛', minLevel: 10 },
+  { tier: 3, key: 'radiant', name: '华彩', minLevel: 20 },
+  { tier: 4, key: 'stellar', name: '璀璨', minLevel: 32 },
+  { tier: 5, key: 'legend', name: '传奇', minLevel: 45 },
+];
+const SCENE_TIER_NAMES = {
+  main: ['初芽小院', '繁盛花圃', '华彩庭园', '璀璨庄园', '传奇天穹花园'],
+  greenhouse: ['初芽木棚', '繁盛花房', '华彩水晶温室', '璀璨星辉温室', '传奇天穹温室'],
+  pond: ['初芽水洼', '繁盛清溪石桥', '华彩镜湖庭院', '璀璨月光湖', '传奇星河莲池'],
+};
+const SCENE_EFFECTS = {
+  main: {
+    zone: 'main', name: '主花园', icon: '🌿',
+    tagline: '全光照 · 社交展示 · 气候影响 100%',
+    baseGrowthPct: 0, pestMult: 1, moistureDrainMult: 1, qualityBonus: 0, climateImpact: 1,
+    habitGrowth: { 喜阳: 5, 喜阴: 0, 喜湿: 0, 耐旱: 3 },
+    effects: ['生长 +0%', '喜阳 +5% / 耐旱 +3%', '气候影响 100%'],
+  },
+  greenhouse: {
+    zone: 'greenhouse', name: '温室花房', icon: '🏠',
+    tagline: '控温培育 · 虫害更少 · 品质更稳',
+    baseGrowthPct: 10, pestMult: 0.6, moistureDrainMult: 0.85, qualityBonus: 4, climateImpact: 0.6,
+    habitGrowth: { 喜阳: -5, 喜阴: 5, 喜湿: 5, 耐旱: 0 },
+    effects: ['生长 +10%', '喜阳 -5% / 喜阴 +5% / 喜湿 +5%', '虫害 -40%', '浇水消耗 -15%', '品质 +4', '气候影响 60%'],
+  },
+  pond: {
+    zone: 'pond', name: '池塘小径', icon: '💧',
+    tagline: '水汽丰沛 · 喜湿花种乐园 · 省心少浇水',
+    baseGrowthPct: -3, pestMult: 0.85, moistureDrainMult: 0.6, qualityBonus: 2, climateImpact: 0.85,
+    habitGrowth: { 喜阳: -4, 喜阴: 5, 喜湿: 15, 耐旱: -8 },
+    effects: ['生长 -3%', '喜阳 -4% / 喜阴 +5% / 喜湿 +15% / 耐旱 -8%', '虫害 -15%', '浇水消耗 -40%', '品质 +2', '气候影响 85%'],
+  },
+};
+const PLOTS_PER_ZONE = 6;
+const TOTAL_PLOTS = 18;
+
 const SOURCE_LABELS = {
   PLANT: '播种',
   HARVEST: '收获',
@@ -50,6 +117,14 @@ const REASON_LABELS = {
   EVENT_REWARD: '活动奖励',
   TUTORIAL_REWARD: '引导奖励',
   ADMIN_GRANT: '运营调整',
+  FLOWER_SELL: '花店收购',
+  FLOWER_DECOMPOSE: '分解花朵',
+  MARKET_BUY: '花市购买',
+  MARKET_SELL: '花市出售',
+  AUCTION_BID: '拍卖出价',
+  AUCTION_REFUND: '拍卖退回',
+  AUCTION_SETTLE: '拍卖成交',
+  FERTILIZE_BASIC: '浇水施肥',
 };
 
 const CURRENCY_LABELS = {
@@ -113,7 +188,7 @@ const FLOWERS = [
   {
     key: 'moonbell',
     name: '月铃花',
-    rarity: 'UNCOMMON',
+    rarity: 'COMMON',
     growSeconds: 300,
     yieldCoins: 60,
     yieldPetals: 2,
@@ -123,7 +198,7 @@ const FLOWERS = [
   {
     key: 'ember_lily',
     name: '余烬百合',
-    rarity: 'RARE',
+    rarity: 'COMMON',
     growSeconds: 1800,
     yieldCoins: 180,
     yieldPetals: 5,
@@ -133,7 +208,7 @@ const FLOWERS = [
   {
     key: 'opal_rose',
     name: '月华欧泊玫瑰',
-    rarity: 'LEGENDARY',
+    rarity: 'RARE',
     growSeconds: 7200,
     yieldCoins: 600,
     yieldPetals: 15,
@@ -143,7 +218,7 @@ const FLOWERS = [
   {
     key: 'moonlit_pea',
     name: '月辉豌豆',
-    rarity: 'UNCOMMON',
+    rarity: 'COMMON',
     growSeconds: 180,
     yieldCoins: 80,
     yieldPetals: 3,
@@ -153,7 +228,7 @@ const FLOWERS = [
   {
     key: 'ember_bell',
     name: '余烬铃兰',
-    rarity: 'RARE',
+    rarity: 'UNCOMMON',
     growSeconds: 900,
     yieldCoins: 220,
     yieldPetals: 6,
@@ -163,7 +238,7 @@ const FLOWERS = [
   {
     key: 'opal_lily',
     name: '欧泊百合',
-    rarity: 'LEGENDARY',
+    rarity: 'UNCOMMON',
     growSeconds: 3600,
     yieldCoins: 900,
     yieldPetals: 20,
@@ -173,7 +248,7 @@ const FLOWERS = [
   {
     key: 'sunlace',
     name: '金阳蕾丝',
-    rarity: 'UNCOMMON',
+    rarity: 'COMMON',
     growSeconds: 600,
     yieldCoins: 120,
     yieldPetals: 4,
@@ -183,7 +258,7 @@ const FLOWERS = [
   {
     key: 'frostbell',
     name: '霜铃花',
-    rarity: 'RARE',
+    rarity: 'COMMON',
     growSeconds: 1500,
     yieldCoins: 300,
     yieldPetals: 8,
@@ -193,7 +268,7 @@ const FLOWERS = [
   {
     key: 'rose_quartz',
     name: '石英蔷薇',
-    rarity: 'RARE',
+    rarity: 'COMMON',
     growSeconds: 2400,
     yieldCoins: 420,
     yieldPetals: 10,
@@ -203,7 +278,7 @@ const FLOWERS = [
   {
     key: 'aurora_lily',
     name: '极光百合',
-    rarity: 'LEGENDARY',
+    rarity: 'RARE',
     growSeconds: 5400,
     yieldCoins: 1200,
     yieldPetals: 25,
@@ -213,7 +288,7 @@ const FLOWERS = [
   {
     key: 'honey_clover',
     name: '蜜语三叶草',
-    rarity: 'UNCOMMON',
+    rarity: 'COMMON',
     growSeconds: 120,
     yieldCoins: 50,
     yieldPetals: 2,
@@ -223,7 +298,7 @@ const FLOWERS = [
   {
     key: 'dew_tulip',
     name: '露珠郁金香',
-    rarity: 'UNCOMMON',
+    rarity: 'COMMON',
     growSeconds: 420,
     yieldCoins: 95,
     yieldPetals: 3,
@@ -233,7 +308,7 @@ const FLOWERS = [
   {
     key: 'coral_anemone',
     name: '珊瑚海葵',
-    rarity: 'RARE',
+    rarity: 'COMMON',
     growSeconds: 1200,
     yieldCoins: 260,
     yieldPetals: 7,
@@ -243,7 +318,7 @@ const FLOWERS = [
   {
     key: 'mist_orchid',
     name: '雾兰',
-    rarity: 'RARE',
+    rarity: 'COMMON',
     growSeconds: 2100,
     yieldCoins: 380,
     yieldPetals: 9,
@@ -253,7 +328,7 @@ const FLOWERS = [
   {
     key: 'honey_sunflower',
     name: '蜜阳向日葵',
-    rarity: 'RARE',
+    rarity: 'COMMON',
     growSeconds: 1800,
     yieldCoins: 340,
     yieldPetals: 8,
@@ -263,7 +338,7 @@ const FLOWERS = [
   {
     key: 'starlight_hyacinth',
     name: '星光风信子',
-    rarity: 'RARE',
+    rarity: 'UNCOMMON',
     growSeconds: 2700,
     yieldCoins: 460,
     yieldPetals: 11,
@@ -273,7 +348,7 @@ const FLOWERS = [
   {
     key: 'snowdrop_pearl',
     name: '雪滴珍珠',
-    rarity: 'LEGENDARY',
+    rarity: 'RARE',
     growSeconds: 4200,
     yieldCoins: 950,
     yieldPetals: 22,
@@ -283,7 +358,7 @@ const FLOWERS = [
   {
     key: 'twilight_camellia',
     name: '暮色山茶',
-    rarity: 'LEGENDARY',
+    rarity: 'UNCOMMON',
     growSeconds: 4800,
     yieldCoins: 1050,
     yieldPetals: 24,
@@ -432,6 +507,73 @@ const SHOP_ITEMS = [
     price: 200,
     flowerKey: null,
     effectSeconds: null,
+  },
+  // 杂交道具：与 App 商店同步，后端归入道具类（FERTILIZER）
+  {
+    key: 'pollen_stabilizer',
+    name: '花粉稳定剂',
+    description: '稳定花粉活性，杂交成功率 +15%。',
+    itemType: 'FERTILIZER',
+    currency: 'coins',
+    price: 180,
+    flowerKey: null,
+    effectSeconds: null,
+    breedingItem: true,
+  },
+  {
+    key: 'gene_catalyst',
+    name: '基因催化剂',
+    description: '激发隐性基因，突变率 +25%，更容易出现奇花异果。',
+    itemType: 'FERTILIZER',
+    currency: 'dew',
+    price: 4,
+    flowerKey: null,
+    effectSeconds: null,
+    breedingItem: true,
+  },
+  {
+    key: 'breeding_booster',
+    name: '速生花露',
+    description: '滋养胚珠，杂交耗时 -40%。',
+    itemType: 'FERTILIZER',
+    currency: 'coins',
+    price: 150,
+    flowerKey: null,
+    effectSeconds: null,
+    breedingItem: true,
+  },
+  {
+    key: 'seed_guard',
+    name: '护种罩',
+    description: '成功率 +10%，杂交失败时返还亲本。',
+    itemType: 'FERTILIZER',
+    currency: 'stardust',
+    price: 3,
+    flowerKey: null,
+    effectSeconds: null,
+    breedingItem: true,
+  },
+  {
+    key: 'starlight_stabilizer',
+    name: '星辉稳定剂',
+    description: '星辉凝成的稳定剂，成功率 +5%，稀有与顶级品级权重提升。',
+    itemType: 'FERTILIZER',
+    currency: 'coins',
+    price: 200,
+    flowerKey: null,
+    effectSeconds: null,
+    breedingItem: true,
+  },
+  {
+    key: 'moonlight_nutrient',
+    name: '月华营养液',
+    description: '月华滋养胚珠，突变率 +10%，是顶级品级的必备催化剂之一。',
+    itemType: 'FERTILIZER',
+    currency: 'stardust',
+    price: 5,
+    flowerKey: null,
+    effectSeconds: null,
+    breedingItem: true,
   },
 ];
 
@@ -650,7 +792,90 @@ function flowerVisualFor(key, rarityOverride) {
   const base = FLOWER_VISUALS[key] || {
     style: 'five', rarity: 'COMMON', primary: '#e685a3', secondary: '#ffd1de', edge: '#ba5475', center: '#f9cc61', core: '#b37021', leaf: '#66ad6b', leafDark: '#2b733f', glow: '#ffb8d2',
   };
-  return rarityOverride ? { ...base, rarity: rarityOverride } : base;
+  const rarity = rarityOverride || FLOWER_MAP[key]?.rarity || base.rarity;
+  return rarity ? { ...base, rarity } : base;
+}
+
+// 品级 / 个体差异辅助（与 App FlowerArt.swift 的 traits 渲染保持一致）
+function _hexToHsl(hex) {
+  const clean = String(hex || '#7ba58a').replace('#', '');
+  const full = clean.length === 3 ? clean.split('').map((c) => c + c).join('') : clean.padEnd(6, '0');
+  const r = parseInt(full.slice(0, 2), 16) / 255;
+  const g = parseInt(full.slice(2, 4), 16) / 255;
+  const b = parseInt(full.slice(4, 6), 16) / 255;
+  const max = Math.max(r, g, b);
+  const min = Math.min(r, g, b);
+  const l = (max + min) / 2;
+  let h = 0;
+  let s = 0;
+  if (max !== min) {
+    const d = max - min;
+    s = l > 0.5 ? d / (2 - max - min) : d / (max + min);
+    if (max === r) h = ((g - b) / d + (g < b ? 6 : 0)) * 60;
+    else if (max === g) h = ((b - r) / d + 2) * 60;
+    else h = ((r - g) / d + 4) * 60;
+  }
+  return { h: Math.round(h), s, l };
+}
+
+function _flowerSeedNum(key) {
+  let h = 0;
+  for (const ch of String(key || 'x')) h = (h * 31 + ch.charCodeAt(0)) % 997;
+  return Math.abs(h);
+}
+
+function _traitStyleVars(visual, traits) {
+  if (!traits || typeof traits !== 'object') return '';
+  const parts = [];
+  if (traits.hue !== null && traits.hue !== undefined) {
+    const base = _hexToHsl(visual.primary);
+    let delta = (Number(traits.hue) - base.h) % 360;
+    if (delta > 180) delta -= 360;
+    if (delta < -180) delta += 360;
+    parts.push(`--trait-hue:${(delta * 0.9).toFixed(1)}deg`);
+  }
+  if (traits.sat !== null && traits.sat !== undefined) {
+    parts.push(`--trait-sat:${Math.min(1, Math.max(0.45, Number(traits.sat))).toFixed(2)}`);
+  }
+  if (traits.light !== null && traits.light !== undefined) {
+    parts.push(`--trait-bright:${((Number(traits.light) - 0.6) * 0.35).toFixed(2)}`);
+  }
+  const size = Math.min(1.26, Math.max(0.82, Number(traits.size ?? 1)));
+  parts.push(`--trait-size:${size.toFixed(2)}`);
+  let mirrored;
+  if (traits.mirror !== null && traits.mirror !== undefined) mirrored = Number(traits.mirror) === 1;
+  else mirrored = Math.round((Number(traits.hue ?? 0) * 3.1 + size * 17)) % 2 === 0;
+  parts.push(`--trait-mirror:${mirrored ? -1 : 1}`);
+  let tilt;
+  if (traits.tilt !== null && traits.tilt !== undefined && Math.abs(Number(traits.tilt)) > 0.01) {
+    tilt = Math.min(6, Math.max(-6, Number(traits.tilt)));
+  } else {
+    tilt = ((Number(traits.hue ?? 0) * 1.7 + Number(traits.sat ?? 0.8) * 23) % 11) - 5;
+  }
+  parts.push(`--trait-tilt:${tilt.toFixed(1)}deg`);
+  const widthScale = traits.petalCount != null
+    ? Math.min(1.12, Math.max(0.92, 1 + (Number(traits.petalCount) - 7) * 0.018))
+    : 1;
+  parts.push(`--trait-width:${widthScale.toFixed(2)}`);
+  return `${parts.join(';')};`;
+}
+
+function _gradeFxHtml(grade) {
+  const g = parseGrade(grade);
+  if (g === 'UNCOMMON') {
+    return '<span class="grade-fx fx-uncommon" aria-hidden="true"><span class="fx-ring"></span></span>';
+  }
+  if (g === 'RARE') {
+    return '<span class="grade-fx fx-rare" aria-hidden="true"><span class="fx-ring r1"></span><span class="fx-ring r2"></span><span class="fx-stars"><i></i><i></i><i></i></span></span>';
+  }
+  if (g === 'LEGENDARY') {
+    return '<span class="grade-fx fx-legendary" aria-hidden="true"><span class="fx-halo"></span><span class="fx-aurora"><i></i><i></i><i></i><i></i></span><span class="fx-orbit"><i></i><i></i><i></i><i></i><i></i><i></i></span></span>';
+  }
+  return '';
+}
+
+function _crownSvg() {
+  return `<svg viewBox="0 0 64 40" aria-hidden="true"><defs><linearGradient id="crownGrad" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff4b8"/><stop offset="0.5" stop-color="#ffd166"/><stop offset="1" stop-color="#c98a2e"/></linearGradient></defs><path d="M6 32 L2 12 L18 22 L32 4 L46 22 L62 12 L58 32 Z" fill="url(#crownGrad)" stroke="#8a5a12" stroke-width="1.6" stroke-linejoin="round"/><rect x="6" y="31" width="52" height="6" rx="3" fill="#d9a326" stroke="#8a5a12" stroke-width="1.4"/><circle cx="32" cy="15" r="3.2" fill="#fff6cf"/><circle cx="14" cy="21" r="2.2" fill="#fff6cf"/><circle cx="50" cy="21" r="2.2" fill="#fff6cf"/></svg>`;
 }
 
 function _svgPetal(angleDeg, len, width, fill, opacity = 1, pointed = false, cls = '') {
@@ -670,17 +895,28 @@ function _svgLeaf(x, y, angleDeg, len, width, fill, dark) {
 }
 
 function flowerSvg(flowerKey, opts = {}) {
-  const visual = flowerVisualFor(flowerKey, opts.rarity);
+  const gradeOpt = opts.grade ? parseGrade(opts.grade) : null;
+  const visual = flowerVisualFor(flowerKey, gradeOpt || opts.rarity);
   const stage = opts.stage || 'bloom';
   const discovered = opts.discovered !== false;
   const animated = opts.animated !== false;
-  const rarity = visual.rarity;
+  const rarity = gradeOpt || visual.rarity;
+  const traits = opts.traits || null;
   const id = `fg${++_flowerSvgSeq}`;
   const seedDelay = (() => { let h = 0; for (const ch of String(flowerKey || 'x')) h = (h * 31 + ch.charCodeAt(0)) % 97; return (h % 31) / 10; })();
+  const figureClass = `flower-figure grade-${String(rarity).toLowerCase()}${discovered ? '' : ' locked'}${animated ? ' animated' : ''}`;
+  const figureStyle = `${_traitStyleVars(visual, traits)}--sway-delay:-${seedDelay}s`;
+  const pattern = traits && stage === 'bloom' && discovered ? String(traits.pattern || '') : '';
+  const patternHtml = pattern && pattern !== 'none' ? `<span class="trait-pattern pattern-${esc(pattern)}" aria-hidden="true"></span>` : '';
+  const glowHtml = traits && Number(traits.glow) > 0.08 && stage === 'bloom' && discovered
+    ? `<span class="trait-glow" style="--trait-glow:${Math.min(0.55, Number(traits.glow) * 0.5).toFixed(2)}" aria-hidden="true"></span>`
+    : '';
+  const fxHtml = stage === 'bloom' && discovered ? _gradeFxHtml(rarity) : '';
+  const crownHtml = stage === 'bloom' && discovered && rarity === 'LEGENDARY' ? `<span class="grade-crown" aria-hidden="true">${_crownSvg()}</span>` : '';
 
   // 盛开阶段使用与 App 相同的手绘厚涂花朵素材
   if (stage === 'bloom' && discovered && FLOWER_VISUALS[flowerKey]) {
-    return `<img class="flower-svg flower-img rarity-${rarity.toLowerCase()}${animated ? ' animated' : ''}" src="./assets/flowers/${flowerKey}.png" alt="${esc(flowerByKey(flowerKey).name)}" style="--sway-delay:-${seedDelay}s" draggable="false">`;
+    return `<span class="${figureClass}" style="${figureStyle}">${fxHtml}${glowHtml}<img class="flower-svg flower-img rarity-${rarity.toLowerCase()}" src="./assets/flowers/${flowerKey}.png" alt="${esc(flowerByKey(flowerKey).name)}" draggable="false">${patternHtml}${crownHtml}</span>`;
   }
 
   const v = discovered ? visual : {
@@ -823,11 +1059,10 @@ function flowerSvg(flowerKey, opts = {}) {
   })() : '';
 
   const classes = `flower-svg rarity-${rarity.toLowerCase()} stage-${stage}${discovered ? '' : ' locked'}${animated ? ' animated' : ''}`;
-  const style = animated ? `--sway-delay:-${seedDelay}s` : '';
-  return `<svg class="${classes}" viewBox="0 0 160 160" role="img" aria-label="${esc(flowerByKey(flowerKey).name)}" style="${style}">
+  return `<span class="${figureClass}" style="${figureStyle}">${fxHtml}${glowHtml}<svg class="${classes}" viewBox="0 0 160 160" role="img" aria-label="${esc(flowerByKey(flowerKey).name)}">
     ${defs}${aura}${glow}${sparkles}${particles}
     <g class="flower-plant">${plant}</g>
-  </svg>`;
+  </svg>${patternHtml}${crownHtml}</span>`;
 }
 
 function avatarHtml(flowerKey, large = false, opts = {}) {
@@ -933,4 +1168,109 @@ function geneTags(genes, phenotype) {
     <span class="gene-tag">花形·${esc(ALLELE_NAMES.shape[phen.shape] || phen.shape)}（${esc(genes.shape.join('/'))}）</span>
     <span class="gene-tag">香气·${esc(ALLELE_NAMES.scent[phen.scent] || phen.scent)}（${esc(genes.scent.join('/'))}）</span>
   </div>`;
+}
+
+// ---- 品级辅助 ----
+function parseGrade(grade) {
+  return GRADE_META[grade] ? grade : 'COMMON';
+}
+
+function gradeMeta(grade) {
+  return GRADE_META[parseGrade(grade)];
+}
+
+function gradeName(grade) {
+  return gradeMeta(grade).name;
+}
+
+function gradeColor(grade) {
+  return gradeMeta(grade).color;
+}
+
+function gradeStars(grade) {
+  return gradeMeta(grade).stars;
+}
+
+function gradeBadgeHtml(grade, compact = false) {
+  const g = parseGrade(grade);
+  const meta = GRADE_META[g];
+  return `<span class="grade-badge grade-${g.toLowerCase()}${compact ? ' compact' : ''}" style="--grade-color:${meta.color}"><span class="grade-icon">${meta.icon}</span>${esc(meta.name)}</span>`;
+}
+
+function gradeStarsHtml(grade) {
+  const g = parseGrade(grade);
+  const meta = GRADE_META[g];
+  let out = '';
+  for (let i = 0; i < 4; i += 1) {
+    out += `<span class="grade-star${i < meta.stars ? ' on' : ''}">★</span>`;
+  }
+  return `<span class="grade-stars grade-${g.toLowerCase()}" title="${esc(meta.name)}品级">${out}</span>`;
+}
+
+// ---- 场景辅助 ----
+function zoneForPlotIndex(index) {
+  return SCENE_ZONES[Math.floor(Number(index) / PLOTS_PER_ZONE)] || 'main';
+}
+
+function sceneTierForLevel(level) {
+  const safe = Math.max(1, Math.min(50, Math.floor(Number(level) || 1)));
+  let current = SCENE_TIERS[0];
+  for (const def of SCENE_TIERS) {
+    if (safe >= def.minLevel) current = def;
+  }
+  const next = SCENE_TIERS.find((def) => def.minLevel > safe) || null;
+  return {
+    tier: current.tier,
+    key: current.key,
+    name: current.name,
+    minLevel: current.minLevel,
+    nextLevel: next ? next.minLevel : null,
+    nextName: next ? next.name : null,
+    names: {
+      main: SCENE_TIER_NAMES.main[current.tier - 1],
+      greenhouse: SCENE_TIER_NAMES.greenhouse[current.tier - 1],
+      pond: SCENE_TIER_NAMES.pond[current.tier - 1],
+    },
+  };
+}
+
+function sceneDisplayName(zone, tier) {
+  const safeTier = Math.min(5, Math.max(1, Number(tier) || 1));
+  return (SCENE_TIER_NAMES[zone] || SCENE_TIER_NAMES.main)[safeTier - 1];
+}
+
+function sceneBackgroundUrl(zone, tier) {
+  const safeZone = SCENE_ZONES.includes(zone) ? zone : 'main';
+  const safeTier = Math.min(5, Math.max(1, Number(tier) || 1));
+  return `./assets/scenes/${safeZone}_t${safeTier}.jpg`;
+}
+
+function sceneEffectsFor(zone) {
+  return (SCENE_EFFECTS[zone] || SCENE_EFFECTS.main).effects || [];
+}
+
+// 演示模式 / 本地预览用：为每株花生成稳定的个体外观差异（与后端 traits 字段一致）
+function makeFlowerTraits(flowerKey, seedOverride) {
+  const seed = seedOverride != null ? Number(seedOverride) : Math.floor(Math.random() * 997);
+  const rand = (n) => {
+    const x = Math.sin(seed * 12.9898 + n * 78.233) * 43758.5453;
+    return x - Math.floor(x);
+  };
+  const patterns = ['none', 'none', 'spots', 'stripes', 'gradient', 'glow'];
+  return {
+    hue: Math.round(rand(1) * 360),
+    sat: Number((0.78 + rand(2) * 0.24).toFixed(2)),
+    light: Number((0.54 + rand(3) * 0.14).toFixed(2)),
+    petalCount: 5 + Math.floor(rand(4) * 5),
+    petalShape: ['round', 'point', 'wave', 'double'][Math.floor(rand(5) * 4)],
+    pattern: patterns[Math.floor(rand(6) * patterns.length)],
+    glow: Number((rand(7) * 0.8).toFixed(2)),
+    size: Number((0.88 + rand(8) * 0.28).toFixed(2)),
+    rarity: 'COMMON',
+    mutation: Number((rand(9) * 0.3).toFixed(2)),
+    generation: 1,
+    tags: [],
+    mirror: rand(10) > 0.5 ? 1 : 0,
+    tilt: Number(((rand(11) * 10) - 5).toFixed(1)),
+  };
 }

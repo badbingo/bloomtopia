@@ -2,53 +2,47 @@
 <html lang="zh-CN">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <meta name="description" content="Bloomtopia 花园世界网页测试版：花园、图鉴、成就、商店、杂交、订单与账本" />
-  <title>Bloomtopia 花园世界 · 网页测试版</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="description" content="Bloomtopia 花园世界网页版：与 App 同步的花园、场景、遗传实验室、商店、图鉴、好友与花市赠礼" />
+  <title>Bloomtopia 花园世界</title>
   <link rel="stylesheet" href="./style.css" />
 </head>
 <body>
   <div class="bg-blob bg-blob-1"></div>
   <div class="bg-blob bg-blob-2"></div>
 
-  <header class="topbar">
+  <header class="topbar app-topbar">
     <div class="brand">
       <div class="brand-mark"><img src="./assets/flowers/stardust_pea.png" alt="Bloomtopia" /></div>
       <div>
         <h1>Bloomtopia</h1>
-        <p>花园世界 · 网页测试版</p>
+        <p id="brand-sub">花园世界</p>
       </div>
     </div>
     <div class="wallet" id="wallet"></div>
     <div class="top-actions">
       <div class="mode-switch">
-        <button id="btn-mode-demo" class="mode-btn">演示模式</button>
-        <button id="btn-mode-api" class="mode-btn">API 模式</button>
+        <button id="btn-mode-demo" class="mode-btn">演示</button>
+        <button id="btn-mode-api" class="mode-btn">API</button>
       </div>
-      <button class="ghost-btn" id="btn-refresh">刷新</button>
-      <button class="ghost-btn" id="btn-reset-demo">重置演示</button>
-      <button class="ghost-btn" id="btn-settings">API 设置</button>
+      <button class="ghost-btn small-btn" id="btn-refresh">刷新</button>
+      <button class="ghost-btn small-btn" id="btn-reset-demo">重置</button>
+      <button class="ghost-btn small-btn" id="btn-settings">设置</button>
     </div>
   </header>
 
-  <nav class="tabs" id="tabs">
-    <button class="tab-btn" data-tab="garden">花园</button>
-    <button class="tab-btn" data-tab="tutorial">引导</button>
-    <button class="tab-btn" data-tab="codex">图鉴</button>
-    <button class="tab-btn" data-tab="achievements">成就</button>
-    <button class="tab-btn" data-tab="progression">主线</button>
-    <button class="tab-btn" data-tab="shop">商店</button>
-    <button class="tab-btn" data-tab="breeding">杂交</button>
-    <button class="tab-btn" data-tab="orders">订单</button>
-    <button class="tab-btn" data-tab="social">好友</button>
-    <button class="tab-btn" data-tab="leaderboard">排行榜</button>
-    <button class="tab-btn" data-tab="events">活动</button>
-    <button class="tab-btn" data-tab="notifications">通知</button>
-    <button class="tab-btn" data-tab="ledger">账本</button>
-    <button class="tab-btn" data-tab="admin">运营</button>
+  <main id="content" class="content app-content"></main>
+
+  <nav id="bottom-nav" class="bottom-nav" aria-label="主导航">
+    <button class="bottom-tab" data-tab="garden"><span class="bottom-icon">🌿</span><span class="bottom-label">花园</span></button>
+    <button class="bottom-tab" data-tab="lab"><span class="bottom-icon">🧬</span><span class="bottom-label">实验室</span></button>
+    <button class="bottom-tab" data-tab="shop"><span class="bottom-icon">🛒</span><span class="bottom-label">商店</span></button>
+    <button class="bottom-tab" data-tab="codex"><span class="bottom-icon">📖</span><span class="bottom-label">图鉴</span></button>
+    <button class="bottom-tab" data-tab="social"><span class="bottom-icon">👥</span><span class="bottom-label">好友</span></button>
+    <button class="bottom-tab" data-tab="more"><span class="bottom-icon">☰</span><span class="bottom-label">更多</span></button>
   </nav>
 
-  <main id="content" class="content"></main>
+  <div id="modal-root"></div>
 
   <div id="toast" class="toast hidden"></div>
 

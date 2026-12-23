@@ -15,6 +15,36 @@ let adminQuery = '';
 let socialMessages = {};
 let audioCtx = null;
 
+// App 风格前端状态（与 render.js 中的弹层/标签共享）
+if (typeof window !== 'undefined') {
+  if (!window.currentZone || !SCENE_ZONES.includes(window.currentZone)) window.currentZone = 'main';
+  if (!window.marketTab) window.marketTab = 'inventory';
+  if (!window.gradeFilter) window.gradeFilter = 'ALL';
+  if (!window.giftBox) window.giftBox = 'received';
+  if (window.sceneDetailOpen === undefined) window.sceneDetailOpen = false;
+  if (window.sceneGalleryOpen === undefined) window.sceneGalleryOpen = false;
+  if (window.harvestReveal === undefined) window.harvestReveal = null;
+  if (window.bloomActionItem === undefined) window.bloomActionItem = null;
+  if (window.bloomActionTab === undefined) window.bloomActionTab = null;
+}
+
+function closeAllModals() {
+  window.sceneDetailOpen = false;
+  window.sceneGalleryOpen = false;
+  window.harvestReveal = null;
+  window.bloomActionItem = null;
+  window.bloomActionTab = null;
+}
+
+function switchZone(zone) {
+  if (!SCENE_ZONES.includes(zone)) return;
+  if (window.currentZone === zone) return;
+  window.currentZone = zone;
+  window.selectedPlotIndex = null;
+  window.sceneDetailOpen = false;
+  renderContent();
+}
+
 function playChime(kind = 'harvest') {
   try {
     const Ctx = window.AudioContext || window.webkitAudioContext;
@@ -140,12 +170,15 @@ function renderContent() {
 
   const renderers = {
     garden: () => renderGarden(view, mode),
+    lab: () => renderBreeding(view),
+    breeding: () => renderBreeding(view),
+    market: () => renderFlowerMarket(view),
+    more: () => renderMore(view),
     tutorial: () => renderTutorial(view),
     codex: () => renderCodex(view),
     achievements: () => renderAchievements(view),
     progression: () => renderProgression(view),
     shop: () => renderShop(view),
-    breeding: () => renderBreeding(view),
     orders: () => renderOrders(view),
     social: () => renderSocial(view),
     leaderboard: () => renderLeaderboard(view),
@@ -162,7 +195,9 @@ function renderContent() {
       }),
   };
   content.innerHTML = (renderers[activeTab] || renderers.garden)();
-  if (activeTab === 'garden') tickTimers();
+  const modalRoot = document.getElementById('modal-root');
+  if (modalRoot) modalRoot.innerHTML = renderModals(view);
+  if (activeTab === 'garden' || activeTab === 'lab' || activeTab === 'breeding') tickTimers();
 }
 
 function render() {
@@ -171,30 +206,31 @@ function render() {
   document.getElementById('btn-mode-api').classList.toggle('active', mode === 'api');
   document.getElementById('btn-reset-demo').style.display = mode === 'demo' ? '' : 'none';
   const unreadCount = Number(view?.notifications?.unreadCount || 0);
-  document.querySelectorAll('#tabs .tab-btn').forEach((btn) => {
-    btn.classList.toggle('active', btn.dataset.tab === activeTab);
-    if (btn.dataset.tab === 'notifications') {
-      btn.textContent = unreadCount > 0 ? `通知 (${unreadCount})` : '通知';
-    }
-    if (btn.dataset.tab === 'tutorial') {
-      const tutorial = view?.tutorial;
-      const tutorialProgress = tutorial?.progress;
-      if (tutorial?.status === 'COMPLETED') {
-        btn.textContent = '引导 · 已完成';
-      } else if (tutorial?.status === 'SKIPPED') {
-        btn.textContent = '引导 · 已跳过';
-      } else if (tutorialProgress) {
-        btn.textContent = `引导 ${tutorialProgress.completed}/${tutorialProgress.total}`;
-      } else {
-        btn.textContent = '引导';
-      }
-    }
+  const bottomTabs = ['garden', 'lab', 'shop', 'codex', 'social', 'more'];
+  const activeBottom = bottomTabs.includes(activeTab) ? activeTab : 'more';
+  document.querySelectorAll('#bottom-nav .bottom-tab').forEach((btn) => {
+    btn.classList.toggle('active', btn.dataset.tab === activeBottom);
   });
+  const moreTab = document.querySelector('#bottom-nav .bottom-tab[data-tab="more"]');
+  if (moreTab) {
+    moreTab.classList.toggle('has-dot', unreadCount > 0);
+  }
+  const brandSub = document.getElementById('brand-sub');
+  if (brandSub && view) {
+    try {
+      const { level, tierInfo } = sceneWorldInfo(view);
+      brandSub.textContent = `Lv.${level} · ${tierInfo.name}`;
+    } catch {
+      // 忽略等级显示异常
+    }
+  }
+  const modalRoot = document.getElementById('modal-root');
+  if (modalRoot) modalRoot.innerHTML = view ? renderModals(view) : '';
   renderContent();
 }
 
 function tickTimers() {
-  if (!view || activeTab !== 'garden') return;
+  if (!view) return;
   const now = currentNow();
   document.querySelectorAll('[data-job-finishes]').forEach((el) => {
     const finishes = Number(el.dataset.jobFinishes);
@@ -204,6 +240,22 @@ function tickTimers() {
     const percent = Math.min(100, Math.max(0, ((now - started) / total) * 100));
     const countdown = el.querySelector('.countdown');
     const bar = el.querySelector('.progress-fill');
+    if (el.classList.contains('lab-job')) {
+      if (countdown) {
+        countdown.textContent = remaining > 0 ? formatRemaining(remaining) : '胚珠已成熟，可以领取';
+      }
+      if (bar) bar.style.width = `${percent}%`;
+      const claim = el.querySelector('[data-action="claim-breeding-job"]');
+      const speed = el.querySelector('[data-action="speedup-breeding-job"]');
+      const badge = el.querySelector('.badge');
+      if (claim) claim.disabled = remaining > 0;
+      if (speed) speed.disabled = remaining <= 0;
+      if (remaining <= 0 && badge) {
+        badge.textContent = '可领取';
+        badge.className = 'badge gold';
+      }
+      return;
+    }
     const btn = el.querySelector('[data-action="harvest"]');
     const badge = el.querySelector('.plot-badge, .plot-top .badge');
     if (countdown) {
@@ -231,7 +283,8 @@ function tickTimers() {
         if (holder && el.dataset.flowerKey) {
           holder.innerHTML = flowerSvg(el.dataset.flowerKey, {
             stage: 'bloom',
-            rarity: el.dataset.flowerRarity || undefined,
+            grade: el.dataset.flowerGrade || undefined,
+            traits: holder.dataset.traits ? JSON.parse(holder.dataset.traits) : null,
           });
         }
         setTimeout(() => el.classList.remove('just-bloomed'), 1700);
@@ -320,11 +373,13 @@ async function connectApi() {
   }
 }
 
-document.getElementById('tabs').addEventListener('click', (event) => {
+document.getElementById('bottom-nav').addEventListener('click', (event) => {
   const btn = event.target.closest('[data-tab]');
   if (!btn) return;
   activeTab = btn.dataset.tab;
+  closeAllModals();
   render();
+  window.scrollTo({ top: 0, behavior: 'smooth' });
 });
 
 document.getElementById('btn-mode-demo').addEventListener('click', () => switchMode('demo'));
@@ -353,7 +408,12 @@ document.getElementById('btn-reset-demo').addEventListener('click', () => {
   toast('演示数据已重置');
 });
 
-document.getElementById('content').addEventListener('click', async (event) => {
+document.addEventListener('click', async (event) => {
+  if (event.target && event.target.classList && event.target.classList.contains('app-modal')) {
+    closeAllModals();
+    render();
+    return;
+  }
   const btn = event.target.closest('[data-action]');
   if (!btn || busy) return;
   const action = btn.dataset.action;
@@ -361,6 +421,236 @@ document.getElementById('content').addEventListener('click', async (event) => {
   try {
     if (action === 'open-api') {
       openApiModal();
+      return;
+    }
+
+    if (action === 'refresh') {
+      await reload();
+      render();
+      toast(view ? '已刷新' : (apiError || '请先连接后端'), !view);
+      return;
+    }
+
+    if (action === 'reset-demo') {
+      if (!window.confirm('确定重置演示数据吗？本地进度会清空。')) return;
+      localStorage.removeItem(DEMO_KEY);
+      demoState = createDemoState();
+      saveDemoState(demoState);
+      view = buildDemoView(demoState);
+      render();
+      toast('演示数据已重置');
+      return;
+    }
+
+    if (action === 'switch-zone') {
+      const zone = btn.dataset.zone;
+      if (!zone) return;
+      switchZone(zone);
+      return;
+    }
+
+    if (action === 'open-scene-detail') {
+      window.sceneGalleryOpen = false;
+      window.sceneDetailOpen = true;
+      render();
+      return;
+    }
+
+    if (action === 'open-scene-gallery') {
+      window.sceneDetailOpen = false;
+      window.sceneGalleryOpen = true;
+      render();
+      return;
+    }
+
+    if (action === 'close-modal') {
+      closeAllModals();
+      render();
+      return;
+    }
+
+    if (action === 'market-tab') {
+      window.marketTab = btn.dataset.tab || 'inventory';
+      window.bloomActionItem = null;
+      renderContent();
+      return;
+    }
+
+    if (action === 'filter-grade') {
+      window.gradeFilter = btn.dataset.grade || 'ALL';
+      renderContent();
+      return;
+    }
+
+    if (action === 'set-gift-box') {
+      window.giftBox = btn.dataset.box || 'received';
+      renderContent();
+      return;
+    }
+
+    if (action === 'open-bloom-action') {
+      window.bloomActionItem = {
+        flowerKey: btn.dataset.key,
+        grade: btn.dataset.grade,
+        quantity: Number(btn.dataset.qty || 1),
+        unitPrice: Number(btn.dataset.price || 0),
+      };
+      window.bloomActionTab = null;
+      render();
+      return;
+    }
+
+    if (action === 'bloom-action-tab') {
+      window.bloomActionTab = btn.dataset.tab || null;
+      render();
+      return;
+    }
+
+    if (action === 'sell-flower') {
+      const qty = Math.max(1, Number(document.getElementById('sell-qty')?.value || 1));
+      const key = btn.dataset.key;
+      const grade = btn.dataset.grade;
+      closeAllModals();
+      await runAction(async () => {
+        if (mode === 'demo') demoActions.sellFlower(key, grade, qty);
+        else await apiAdapter.sellFlower(key, grade, qty);
+      }, '花朵已出售，金币已入账');
+      return;
+    }
+
+    if (action === 'decompose-flower') {
+      const qty = Math.max(1, Number(document.getElementById('decompose-qty')?.value || 1));
+      const key = btn.dataset.key;
+      const grade = btn.dataset.grade;
+      closeAllModals();
+      await runAction(async () => {
+        if (mode === 'demo') demoActions.decomposeFlower(key, grade, qty);
+        else await apiAdapter.decomposeFlower(key, grade, qty);
+      }, '分解完成，星尘已入账');
+      return;
+    }
+
+    if (action === 'create-listing') {
+      const qty = Math.max(1, Number(document.getElementById('list-qty')?.value || 1));
+      const askPrice = Math.max(1, Number(document.getElementById('list-price')?.value || 1));
+      const key = btn.dataset.key;
+      const grade = btn.dataset.grade;
+      closeAllModals();
+      await runAction(async () => {
+        if (mode === 'demo') demoActions.createListing({ flowerKey: key, grade, quantity: qty, askPrice });
+        else await apiAdapter.createListing({ flowerKey: key, grade, quantity: qty, askPrice });
+      }, '已挂到花市');
+      return;
+    }
+
+    if (action === 'buy-listing') {
+      const id = btn.dataset.id;
+      await runAction(async () => {
+        if (mode === 'demo') demoActions.buyListing(id);
+        else await apiAdapter.buyListing(id);
+      }, '购买成功，花朵已进入花库');
+      return;
+    }
+
+    if (action === 'cancel-listing') {
+      const id = btn.dataset.id;
+      await runAction(async () => {
+        if (mode === 'demo') demoActions.cancelListing(id);
+        else await apiAdapter.cancelListing(id);
+      }, '挂单已下架，花朵已退回');
+      return;
+    }
+
+    if (action === 'create-auction') {
+      const flowerKey = btn.dataset.key || document.getElementById('auction-flower')?.value;
+      const startPrice = Math.max(2000, Number(document.getElementById('auction-start')?.value || 2000));
+      const durationHours = Math.max(1, Math.min(72, Number(document.getElementById('auction-hours')?.value || 24)));
+      const title = document.getElementById('auction-title')?.value || '';
+      if (!flowerKey) throw new Error('请选择要拍卖的顶级花');
+      closeAllModals();
+      await runAction(async () => {
+        const payload = { flowerKey, grade: 'LEGENDARY', startPrice, durationHours, title };
+        if (mode === 'demo') demoActions.createAuction(payload);
+        else await apiAdapter.createAuction(payload);
+      }, '拍卖已发起');
+      return;
+    }
+
+    if (action === 'bid-auction') {
+      const id = btn.dataset.id;
+      const input = document.querySelector(`[data-bid-input="${id}"]`);
+      const amount = Number(input ? input.value : 0);
+      if (!amount) throw new Error('请输入出价金额');
+      await runAction(async () => {
+        if (mode === 'demo') demoActions.bidAuction(id, amount);
+        else await apiAdapter.bidAuction(id, amount);
+      }, '出价成功');
+      return;
+    }
+
+    if (action === 'cancel-auction') {
+      const id = btn.dataset.id;
+      await runAction(async () => {
+        if (mode === 'demo') demoActions.cancelAuction(id);
+        else await apiAdapter.cancelAuction(id);
+      }, '拍卖已取消');
+      return;
+    }
+
+    if (action === 'send-gift') {
+      const flowerSelect = document.getElementById('gift-flower');
+      let flowerKey = btn.dataset.key;
+      let grade = btn.dataset.grade;
+      if (!flowerKey && flowerSelect) {
+        const [k, g] = String(flowerSelect.value || '').split('|');
+        flowerKey = k;
+        grade = g;
+      }
+      if (!flowerKey || !grade) throw new Error('请选择要赠送的花朵');
+      const friendId = document.getElementById('gift-friend')?.value;
+      if (!friendId) throw new Error('请选择好友');
+      const quantity = Math.max(1, Number(document.getElementById('gift-qty')?.value || 1));
+      const message = document.getElementById('gift-message')?.value || '';
+      const cardTitle = document.getElementById('gift-card')?.value || '';
+      const vaseKey = document.getElementById('gift-vase')?.value || '';
+      const accessoryKey = document.getElementById('gift-accessory')?.value || '';
+      closeAllModals();
+      await runAction(async () => {
+        const payload = { friendId, flowerKey, grade, quantity, message, cardTitle, vaseKey, accessoryKey };
+        if (mode === 'demo') demoActions.sendGift(payload);
+        else await apiAdapter.sendGift(payload);
+      }, '礼物已送出');
+      return;
+    }
+
+    if (action === 'claim-gift') {
+      const id = btn.dataset.id;
+      await runAction(async () => {
+        if (mode === 'demo') demoActions.claimGift(id);
+        else await apiAdapter.claimGift(id);
+      }, '礼物已领取，花朵已进入花库');
+      return;
+    }
+
+    if (action === 'claim-breeding-job') {
+      const jobId = btn.dataset.job;
+      await runAction(async () => {
+        if (mode === 'demo') {
+          const result = demoActions.claimBreedingJob(jobId);
+          if (result.result === 'FAIL') toast(result.message || '杂交失败，下次成功率会更高', true);
+        } else {
+          await apiAdapter.claimBreedingJob(jobId);
+        }
+      }, '已领取培育结果');
+      return;
+    }
+
+    if (action === 'speedup-breeding-job') {
+      const jobId = btn.dataset.job;
+      await runAction(async () => {
+        if (mode === 'demo') demoActions.speedUpBreedingJob(jobId);
+        else await apiAdapter.speedUpBreedingJob(jobId);
+      }, '已加速培育');
       return;
     }
 
@@ -390,6 +680,7 @@ document.getElementById('content').addEventListener('click', async (event) => {
       const tab = btn.dataset.tab;
       if (tab) {
         activeTab = tab;
+        closeAllModals();
         render();
         window.scrollTo({ top: 0, behavior: 'smooth' });
       }
@@ -412,14 +703,43 @@ document.getElementById('content').addEventListener('click', async (event) => {
 
     if (action === 'harvest') {
       const index = Number(btn.dataset.plot);
-      const holder = btn.closest('[data-flower-rarity]');
-      const rarity = holder?.dataset.flowerRarity;
+      const holder = btn.closest('[data-flower-key]');
+      const flowerKey = holder?.dataset.flowerKey || '';
       window.selectedPlotIndex = null;
-      playChime(rarity === 'LEGENDARY' ? 'legendary' : rarity === 'RARE' ? 'rare' : 'harvest');
+      let reveal = null;
       await runAction(async () => {
-        if (mode === 'demo') demoActions.harvest(index);
-        else await apiAdapter.harvest(index);
+        let res;
+        if (mode === 'demo') res = demoActions.harvest(index);
+        else res = await apiAdapter.harvest(index);
+        const harvested = res?.harvested || res?.harvest || (res?.grade ? res : null);
+        if (harvested) {
+          reveal = {
+            flowerKey: harvested.flowerKey || flowerKey,
+            flowerName: harvested.flowerName,
+            grade: harvested.grade || 'COMMON',
+            quality: harvested.quality,
+            rewardCoins: harvested.rewardCoins ?? harvested.coins,
+            rewardPetals: harvested.rewardPetals ?? harvested.petals,
+            traits: harvested.traits || null,
+            reasons: harvested.reasons || harvested.gradeReasons || [],
+          };
+        } else {
+          reveal = {
+            flowerKey,
+            flowerName: flowerName(flowerKey),
+            grade: 'COMMON',
+            rewardCoins: undefined,
+            rewardPetals: undefined,
+            traits: null,
+            reasons: [],
+          };
+        }
+        playChime(reveal.grade === 'LEGENDARY' ? 'legendary' : reveal.grade === 'RARE' ? 'rare' : 'harvest');
       }, '收获成功，奖励已入账');
+      if (reveal) {
+        window.harvestReveal = reveal;
+        render();
+      }
       return;
     }
 
@@ -449,11 +769,22 @@ document.getElementById('content').addEventListener('click', async (event) => {
     if (action === 'cross') {
       const a = document.getElementById('cross-a')?.value;
       const b = document.getElementById('cross-b')?.value;
+      const c = document.getElementById('cross-c')?.value || undefined;
       if (!a || !b) throw new Error('请先获得花朵库存并选择亲本');
+      const items = Array.from(document.querySelectorAll('[data-cross-item]:checked')).map(
+        (el) => el.dataset.crossItem,
+      );
+      const options = {
+        parentCKey: c,
+        items,
+        parentASpecimenId: document.getElementById('cross-a-specimen')?.value || undefined,
+        parentBSpecimenId: document.getElementById('cross-b-specimen')?.value || undefined,
+        parentCSpecimenId: document.getElementById('cross-c-specimen')?.value || undefined,
+      };
       await runAction(async () => {
-        if (mode === 'demo') demoActions.cross(a, b);
-        else await apiAdapter.cross(a, b);
-      }, '杂交成功，获得新种子');
+        if (mode === 'demo') demoActions.cross(a, b, options);
+        else await apiAdapter.cross(a, b, options);
+      }, '已送入遗传实验室，培育完成后领取种子');
       return;
     }
 
@@ -554,19 +885,21 @@ document.getElementById('content').addEventListener('click', async (event) => {
     if (action === 'place-decoration') {
       const slot = document.getElementById('deco-slot-select')?.value ?? '0';
       const decorationKey = document.getElementById('deco-item-select')?.value ?? '';
+      const zone = btn.dataset.zone || window.currentZone || 'main';
       if (!decorationKey) throw new Error('请选择要摆放的装饰');
       await runAction(async () => {
-        if (mode === 'demo') demoActions.placeDecoration(Number(slot), decorationKey);
-        else await apiAdapter.placeDecoration(Number(slot), decorationKey);
-      }, '装饰已摆放');
+        if (mode === 'demo') demoActions.placeDecoration(Number(slot), decorationKey, zone);
+        else await apiAdapter.placeDecoration(Number(slot), decorationKey, zone);
+      }, '装饰已摆放到当前场景');
       return;
     }
 
     if (action === 'remove-decoration') {
       const slot = Number(btn.dataset.slot);
+      const zone = btn.dataset.zone || window.currentZone || 'main';
       await runAction(async () => {
-        if (mode === 'demo') demoActions.removeDecoration(slot);
-        else await apiAdapter.removeDecoration(slot);
+        if (mode === 'demo') demoActions.removeDecoration(slot, zone);
+        else await apiAdapter.removeDecoration(slot, zone);
       }, '装饰已移除');
       return;
     }
@@ -771,6 +1104,44 @@ document.getElementById('content').addEventListener('click', async (event) => {
   } catch (err) {
     toast(err.message || '操作失败', true);
   }
+});
+
+// 场景滑动切换（与 App 规则一致）：
+// 主花园：左划无效，右划 → 温室花房
+// 温室花房：左划 → 主花园，右划 → 池塘小径
+// 池塘小径：左划 → 温室花房，右划无效
+let swipeStart = null;
+function beginSwipe(x, y, target) {
+  if (activeTab !== 'garden') return;
+  if (!target || !target.closest || !target.closest('.scene-hero')) return;
+  swipeStart = { x, y };
+}
+function endSwipe(x, y) {
+  if (!swipeStart) return;
+  const dx = x - swipeStart.x;
+  const dy = y - swipeStart.y;
+  swipeStart = null;
+  if (Math.abs(dx) < 64 || Math.abs(dx) < Math.abs(dy) * 1.5) return;
+  const zone = window.currentZone || 'main';
+  const { prev, next } = scenePrevNext(zone);
+  if (dx < 0 && prev) switchZone(prev);
+  else if (dx > 0 && next) switchZone(next);
+}
+document.addEventListener('touchstart', (event) => {
+  if (!event.touches || !event.touches.length) return;
+  const t = event.touches[0];
+  beginSwipe(t.clientX, t.clientY, t.target);
+}, { passive: true });
+document.addEventListener('touchend', (event) => {
+  if (!event.changedTouches || !event.changedTouches.length) return;
+  const t = event.changedTouches[0];
+  endSwipe(t.clientX, t.clientY);
+}, { passive: true });
+document.addEventListener('pointerdown', (event) => {
+  if (event.pointerType === 'mouse') beginSwipe(event.clientX, event.clientY, event.target);
+});
+document.addEventListener('pointerup', (event) => {
+  if (event.pointerType === 'mouse') endSwipe(event.clientX, event.clientY);
 });
 
 setInterval(tickTimers, 500);

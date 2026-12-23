@@ -117,6 +117,12 @@ const apiAdapter = {
       history,
       ledger,
       summary,
+      flowerRules,
+      flowerInventory,
+      flowerMarket,
+      giftReceived,
+      giftSent,
+      announcements,
     ] = await Promise.all([
       this.request('GET', '/economy/wallet'),
       this.request('GET', '/garden'),
@@ -139,6 +145,12 @@ const apiAdapter = {
       this.request('GET', '/orders/history?limit=20'),
       this.request('GET', '/economy/ledger?limit=50'),
       this.request('GET', '/economy/ledger/summary'),
+      this.request('GET', '/flowers/rules').catch(() => null),
+      this.request('GET', '/flowers/inventory').catch(() => null),
+      this.request('GET', '/flowers/market').catch(() => null),
+      this.request('GET', '/flowers/gifts?box=received').catch(() => null),
+      this.request('GET', '/flowers/gifts?box=sent').catch(() => null),
+      this.request('GET', '/flowers/announcements').catch(() => null),
     ]);
 
     const w = walletRes.wallet;
@@ -162,6 +174,8 @@ const apiAdapter = {
         flowers: garden.flowers,
         decorations: garden.decorations || [],
         decorationSlots: garden.decorationSlots ?? 3,
+        world: garden.world || null,
+        weather: garden.weather || null,
       },
       codex,
       achievements,
@@ -187,6 +201,16 @@ const apiAdapter = {
         entries: ledger.entries || [],
         summary,
       },
+      flowers: {
+        rules: flowerRules,
+        inventory: flowerInventory,
+        market: flowerMarket,
+        gifts: {
+          received: giftReceived,
+          sent: giftSent,
+        },
+        announcements: announcements?.announcements || [],
+      },
     };
   },
 
@@ -195,7 +219,7 @@ const apiAdapter = {
   },
 
   async harvest(index) {
-    await this.request('POST', `/garden/plots/${index}/harvest`);
+    return this.request('POST', `/garden/plots/${index}/harvest`);
   },
 
   async buy(itemKey, quantity) {
@@ -214,11 +238,70 @@ const apiAdapter = {
     );
   },
 
-  async cross(parentAKey, parentBKey) {
-    await this.request('POST', '/breeding/cross', {
-      parentAKey,
-      parentBKey,
-    });
+  async cross(parentAKey, parentBKey, options = {}) {
+    const body = { parentAKey, parentBKey };
+    if (options.parentCKey) body.parentCKey = options.parentCKey;
+    if (options.parentASpecimenId) body.parentASpecimenId = options.parentASpecimenId;
+    if (options.parentBSpecimenId) body.parentBSpecimenId = options.parentBSpecimenId;
+    if (options.parentCSpecimenId) body.parentCSpecimenId = options.parentCSpecimenId;
+    if (Array.isArray(options.items) && options.items.length) body.items = options.items;
+    return this.request('POST', '/breeding/cross', body);
+  },
+
+  async claimBreedingJob(id) {
+    return this.request('POST', `/breeding/jobs/${encodeURIComponent(id)}/claim`, {});
+  },
+
+  async speedUpBreedingJob(id) {
+    return this.request('POST', `/breeding/jobs/${encodeURIComponent(id)}/speedup`, {});
+  },
+
+  async sellFlower(flowerKey, grade, quantity) {
+    return this.request('POST', '/flowers/sell', { flowerKey, grade, quantity });
+  },
+
+  async decomposeFlower(flowerKey, grade, quantity) {
+    return this.request('POST', '/flowers/decompose', { flowerKey, grade, quantity });
+  },
+
+  async sellBatch(items) {
+    return this.request('POST', '/flowers/sell-batch', { items });
+  },
+
+  async createListing(input) {
+    return this.request('POST', '/flowers/market/listings', input);
+  },
+
+  async buyListing(id) {
+    return this.request('POST', `/flowers/market/listings/${encodeURIComponent(id)}/buy`, {});
+  },
+
+  async cancelListing(id) {
+    return this.request('POST', `/flowers/market/listings/${encodeURIComponent(id)}/cancel`, {});
+  },
+
+  async createAuction(input) {
+    return this.request('POST', '/flowers/auctions', input);
+  },
+
+  async bidAuction(id, amount) {
+    return this.request('POST', `/flowers/auctions/${encodeURIComponent(id)}/bid`, { amount });
+  },
+
+  async cancelAuction(id) {
+    return this.request('POST', `/flowers/auctions/${encodeURIComponent(id)}/cancel`, {});
+  },
+
+  async sendGift(input) {
+    return this.request('POST', '/flowers/gifts', input);
+  },
+
+  async claimGift(id) {
+    return this.request('POST', `/flowers/gifts/${encodeURIComponent(id)}/claim`, {});
+  },
+
+  async loadGifts(box) {
+    return this.request('GET', `/flowers/gifts?box=${encodeURIComponent(box)}`);
   },
 
   async completeOrder(id) {
@@ -288,18 +371,18 @@ const apiAdapter = {
     );
   },
 
-  async placeDecoration(slot, decorationKey) {
+  async placeDecoration(slot, decorationKey, zone = 'main') {
     await this.request(
       'POST',
       `/garden/decorations/${encodeURIComponent(slot)}`,
-      { decorationKey },
+      { decorationKey, zone },
     );
   },
 
-  async removeDecoration(slot) {
+  async removeDecoration(slot, zone = 'main') {
     await this.request(
       'DELETE',
-      `/garden/decorations/${encodeURIComponent(slot)}`,
+      `/garden/decorations/${encodeURIComponent(slot)}?zone=${encodeURIComponent(zone)}`,
     );
   },
 
