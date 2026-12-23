@@ -25,6 +25,7 @@ function renderWallet(wallet) {
 
 if (typeof window !== 'undefined') {
   if (window.selectedPlotIndex === undefined) window.selectedPlotIndex = null;
+  if (window.pendingSpot === undefined) window.pendingSpot = null;
   if (!window.selectedFlowerKey) window.selectedFlowerKey = '';
 }
 
@@ -84,34 +85,42 @@ function renderGarden(view, mode) {
     .filter((plot) => (plot.zone || zoneForPlotIndex(plot.index)) === zone)
     .map((plot) => {
       const index = plot.index;
-      const pos = gardenPlotPosition(index);
+      if (!plot.job) return '';
+      const pos = plotNormalizedPosition(plot);
+      const point = lawnPointPercent(zone, pos.nx, pos.ny);
+      const depth = 0.92 + (1 - pos.ny) * 0.14;
       const selected = window.selectedPlotIndex === index;
-      const style = `left:${pos.left}%;top:${pos.top}%`;
-      if (!plot.job) {
-        return `<button class="garden-plot empty${selected ? ' selected' : ''}" style="${style}" data-action="select-plot" data-plot="${index}" aria-label="地块 ${index + 1} 空地">
-          <img class="garden-bed" src="./assets/garden-bed.png" alt="" draggable="false">
-          <span class="plot-plus">+</span>
-          <span class="plot-badge">空地</span>
-        </button>`;
-      }
+      const style = `left:${point.left.toFixed(2)}%;top:${point.top.toFixed(2)}%;--depth:${depth.toFixed(3)}`;
       const job = plot.job;
       const { started, finishes, remaining, percent, ready, stage } = gardenStageForJob(job, now);
       const grade = ready ? (job.grade || job.seedGrade || null) : (job.seedGrade || null);
-      return `<button class="garden-plot${selected ? ' selected' : ''}${ready ? ' ready' : ''}" style="${style}" data-action="select-plot" data-plot="${index}" data-job-started="${started}" data-job-finishes="${finishes}" data-flower-key="${esc(job.flowerKey)}" data-flower-grade="${esc(grade || '')}" aria-label="地块 ${index + 1} ${esc(job.flowerName || flowerName(job.flowerKey))}">
-        <img class="garden-bed" src="./assets/garden-bed.png" alt="" draggable="false">
+      const rarity = flowerByKey(job.flowerKey).rarity || 'COMMON';
+      return `<button class="garden-plot${selected ? ' selected' : ''}${ready ? ' ready' : ''}" style="${style}" data-action="select-plot" data-plot="${index}" data-pos-x="${pos.nx}" data-pos-y="${pos.ny}" data-job-started="${started}" data-job-finishes="${finishes}" data-flower-key="${esc(job.flowerKey)}" data-flower-grade="${esc(grade || '')}" aria-label="花盆 ${index + 1} ${esc(job.flowerName || flowerName(job.flowerKey))}">
+        <span class="plot-pot"><img src="${potImageForRarity(rarity)}" alt="" draggable="false"></span>
         <span class="plot-flower-holder">${flowerSvg(job.flowerKey, { stage, progress: percent / 100, grade, traits: job.traits || null })}</span>
         <span class="plot-badge${ready ? ' ready' : ''}">${ready ? '可收获' : `生长中 ${formatRemaining(remaining)}`}</span>
       </button>`;
     })
+    .filter(Boolean)
     .join('');
+
+  const pending = window.pendingSpot;
+  let pendingHtml = '';
+  if (pending && pending.zone === zone && window.selectedPlotIndex === pending.index) {
+    const p = lawnPointPercent(zone, pending.nx, pending.ny);
+    pendingHtml = `<span class="scene-pending" style="left:${p.left.toFixed(2)}%;top:${p.top.toFixed(2)}%"><span class="plot-plus">+</span></span>`;
+  }
 
   const zoneDecorations = (view.garden.decorations || []).filter(
     (item) => (item.zone || 'main') === zone,
   );
   const stageDecos = zoneDecorations
-    .map(
-      (deco) => `<span class="scene-deco deco-slot-${esc(deco.slot)}" title="${esc(deco.name)}">${decorationSvg(deco.decorationKey)}<em>${esc(deco.name)}</em></span>`,
-    )
+    .map((deco) => {
+      const pos = decorationNormalizedPosition(deco);
+      const point = lawnPointPercent(zone, pos.nx, pos.ny);
+      const depth = 0.92 + (1 - pos.ny) * 0.14;
+      return `<span class="scene-deco" style="left:${point.left.toFixed(2)}%;top:${point.top.toFixed(2)}%;--depth:${depth.toFixed(3)}" data-deco-slot="${esc(deco.slot)}" data-deco-key="${esc(deco.decorationKey || '')}" data-zone="${esc(zone)}" title="${esc(deco.name)}">${decorationSvg(deco.decorationKey)}<em>${esc(deco.name)}</em></span>`;
+    })
     .join('');
 
   const fertilizerItems = (view.inventory?.items || []).filter(
@@ -140,9 +149,10 @@ function renderGarden(view, mode) {
     const index = selectedPlot.index;
     if (!selectedPlot.job) {
       const chosen = flowers.find((f) => f.key === window.selectedFlowerKey) || flowers[0];
+      const pendingHere = window.pendingSpot && window.pendingSpot.zone === zone && window.pendingSpot.index === index;
       panel = `<div class="garden-panel app-panel">
         <div class="garden-panel-head">
-          <strong>🌱 ${esc(SCENE_ZONE_TITLES[zone])} · 地块 ${index + 1} · 选择花种</strong>
+          <strong>🌱 ${esc(SCENE_ZONE_TITLES[zone])} · ${pendingHere ? '在这里种一盆花' : `地块 ${index + 1}`} · 选择花种</strong>
           <button class="panel-close" data-action="select-plot" data-plot="-1" aria-label="关闭">✕</button>
         </div>
         <div class="flower-picker">${flowerPicker}</div>
@@ -239,13 +249,14 @@ function renderGarden(view, mode) {
       </div>
       <div class="scene-stage" id="scene-stage">
         ${stageDecos}
+        ${pendingHtml}
         ${zonePlots}
         <button class="scene-arrow left" data-action="switch-zone" data-zone="${prev || ''}" ${prev ? '' : 'disabled'} aria-label="上一个场景">‹</button>
         <button class="scene-arrow right" data-action="switch-zone" data-zone="${next || ''}" ${next ? '' : 'disabled'} aria-label="下一个场景">›</button>
       </div>
       <div class="scene-hero-foot">
         <span class="scene-hint">${esc(zoneMeta.tagline)}</span>
-        <span class="scene-hint swipe-hint">左右滑动切换场景</span>
+        <span class="scene-hint swipe-hint">轻点草坪空地播种 · 长按花盆 2 秒拖动 · 左右滑动切换场景</span>
       </div>
     </div>
     <div class="garden-quickbar app-quickbar">

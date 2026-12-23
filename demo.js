@@ -832,6 +832,8 @@ function buildDemoView(state, options) {
             name: item.name,
             description: item.description,
             placedAt: placed.placedAt || iso,
+            posX: Number.isFinite(Number(placed.posX)) && placed.posX !== null ? Number(placed.posX) : null,
+            posY: Number.isFinite(Number(placed.posY)) && placed.posY !== null ? Number(placed.posY) : null,
           }
         : null;
     })
@@ -840,13 +842,17 @@ function buildDemoView(state, options) {
   const garden = {
     plots: state.plots.map((plot, index) => {
       const zone = zoneForPlotIndex(index);
-      if (!plot.job) return { index, zone, job: null };
+      const posX = Number.isFinite(Number(plot.posX)) && plot.posX !== null ? Number(plot.posX) : null;
+      const posY = Number.isFinite(Number(plot.posY)) && plot.posY !== null ? Number(plot.posY) : null;
+      if (!plot.job) return { index, zone, posX, posY, job: null };
       const job = plot.job;
       const flower = flowerByKey(job.flowerKey);
       const finishes = new Date(job.finishesAt).getTime();
       return {
         index,
         zone,
+        posX,
+        posY,
         job: {
           ...job,
           flowerName: flower.name,
@@ -1321,8 +1327,20 @@ const demoActions = {
       rewardCoins: flower.yieldCoins,
       rewardPetals: flower.yieldPetals,
     };
+    if (Number.isFinite(Number(input.posX)) && Number.isFinite(Number(input.posY))) {
+      plot.posX = clamp01(input.posX);
+      plot.posY = clamp01(input.posY);
+    }
     demoState.stats.plantCount += 1;
     discoverDemo(demoState, flowerKey, 'PLANT');
+    saveDemoState(demoState);
+  },
+
+  movePlot(index, posX, posY) {
+    const plot = demoState.plots[index];
+    if (!plot) throw new Error('花盆不存在');
+    plot.posX = clamp01(posX);
+    plot.posY = clamp01(posY);
     saveDemoState(demoState);
   },
 
@@ -1747,7 +1765,7 @@ const demoActions = {
     saveDemoState(demoState);
   },
 
-  placeDecoration(slot, decorationKey, zone = 'main') {
+  placeDecoration(slot, decorationKey, zone = 'main', posX = null, posY = null) {
     const item = SHOP_ITEMS.find(
       (entry) => entry.key === decorationKey && entry.itemType === 'DECORATION',
     );
@@ -1763,6 +1781,9 @@ const demoActions = {
       zone: safeZone,
       decorationKey,
       placedAt: new Date().toISOString(),
+      ...(Number.isFinite(Number(posX)) && Number.isFinite(Number(posY)) && posX !== null && posY !== null
+        ? { posX: clamp01(posX), posY: clamp01(posY) }
+        : {}),
     });
     saveDemoState(demoState);
   },

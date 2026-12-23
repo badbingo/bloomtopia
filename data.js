@@ -1245,6 +1245,97 @@ function sceneBackgroundUrl(zone, tier) {
   return `./assets/scenes/${safeZone}_t${safeTier}.jpg`;
 }
 
+// ---- 花园自由摆放（与 App 草坪区域、默认位置、花盆稀有度保持一致） ----
+// 各场景可摆放草坪范围（归一化：x 自左向右，y 自上向下）
+const SCENE_LAWN_BOUNDS = {
+  main: { minX: 0.14, maxX: 0.84, minY: 0.34, maxY: 0.76 },
+  greenhouse: { minX: 0.16, maxX: 0.86, minY: 0.54, maxY: 0.80 },
+  pond: { minX: 0.08, maxX: 0.92, minY: 0.34, maxY: 0.82 },
+};
+
+function sceneLawnBounds(zone) {
+  return SCENE_LAWN_BOUNDS[zone] || SCENE_LAWN_BOUNDS.main;
+}
+
+function clamp01(value) {
+  return Math.min(1, Math.max(0, Number(value)));
+}
+
+/// 草坪归一化坐标 -> 场景舞台百分比坐标
+function lawnPointPercent(zone, nx, ny) {
+  const b = sceneLawnBounds(zone);
+  const x = clamp01(nx);
+  const y = clamp01(ny);
+  return {
+    left: (b.minX + x * (b.maxX - b.minX)) * 100,
+    top: (b.minY + y * (b.maxY - b.minY)) * 100,
+  };
+}
+
+/// 场景舞台百分比坐标 -> 草坪归一化坐标（不在草坪内返回 null）
+function lawnNormalizedFromPoint(zone, leftPct, topPct) {
+  const b = sceneLawnBounds(zone);
+  const xPct = Number(leftPct);
+  const yPct = Number(topPct);
+  if (!Number.isFinite(xPct) || !Number.isFinite(yPct)) return null;
+  if (xPct < b.minX * 100 || xPct > b.maxX * 100 || yPct < b.minY * 100 || yPct > b.maxY * 100) return null;
+  return {
+    nx: clamp01((xPct / 100 - b.minX) / (b.maxX - b.minX)),
+    ny: clamp01((yPct / 100 - b.minY) / (b.maxY - b.minY)),
+  };
+}
+
+/// 场景舞台百分比坐标 -> 草坪归一化坐标（超出范围自动夹取到草坪边缘）
+function lawnNormalizedFromPointClamped(zone, leftPct, topPct) {
+  const b = sceneLawnBounds(zone);
+  const xPct = Number(leftPct);
+  const yPct = Number(topPct);
+  if (!Number.isFinite(xPct) || !Number.isFinite(yPct)) return { nx: 0.5, ny: 0.5 };
+  return {
+    nx: clamp01((xPct / 100 - b.minX) / (b.maxX - b.minX)),
+    ny: clamp01((yPct / 100 - b.minY) / (b.maxY - b.minY)),
+  };
+}
+
+/// 旧数据没有坐标时的默认位置（区域内 3 列 × 2 行错落分布）
+function defaultPlotPosition(index) {
+  const local = ((Number(index) % PLOTS_PER_ZONE) + PLOTS_PER_ZONE) % PLOTS_PER_ZONE;
+  const col = local % 3;
+  const row = Math.floor(local / 3);
+  const nx = 0.20 + col * 0.30 + (row === 1 ? 0.06 : 0);
+  const ny = row === 0 ? 0.486 : 0.80;
+  return { nx: Math.min(nx, 0.86), ny };
+}
+
+function plotNormalizedPosition(plot) {
+  if (plot && Number.isFinite(Number(plot.posX)) && Number.isFinite(Number(plot.posY)) && plot.posX !== null && plot.posY !== null) {
+    return { nx: clamp01(plot.posX), ny: clamp01(plot.posY) };
+  }
+  return defaultPlotPosition(plot?.index ?? 0);
+}
+
+function defaultDecorationPosition(slot) {
+  if (Number(slot) === 0) return { nx: 0.08, ny: 0.37 };
+  if (Number(slot) === 1) return { nx: 0.92, ny: 0.39 };
+  return { nx: 0.50, ny: 0.93 };
+}
+
+function decorationNormalizedPosition(deco) {
+  if (deco && Number.isFinite(Number(deco.posX)) && Number.isFinite(Number(deco.posY)) && deco.posX !== null && deco.posY !== null) {
+    return { nx: clamp01(deco.posX), ny: clamp01(deco.posY) };
+  }
+  return defaultDecorationPosition(deco?.slot ?? 0);
+}
+
+function potImageForRarity(rarity) {
+  switch (rarity) {
+    case 'LEGENDARY': return './assets/pots/pot_legendary.png';
+    case 'RARE': return './assets/pots/pot_rare.png';
+    case 'UNCOMMON': return './assets/pots/pot_uncommon.png';
+    default: return './assets/pots/pot_common.png';
+  }
+}
+
 function sceneEffectsFor(zone) {
   return (SCENE_EFFECTS[zone] || SCENE_EFFECTS.main).effects || [];
 }

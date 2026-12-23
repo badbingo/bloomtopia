@@ -218,6 +218,10 @@ const apiAdapter = {
     await this.request('POST', `/garden/plots/${index}/plant`, input);
   },
 
+  async movePlot(index, posX, posY) {
+    return this.request('PATCH', `/garden/plots/${index}/position`, { posX, posY });
+  },
+
   async harvest(index) {
     return this.request('POST', `/garden/plots/${index}/harvest`);
   },
@@ -371,11 +375,16 @@ const apiAdapter = {
     );
   },
 
-  async placeDecoration(slot, decorationKey, zone = 'main') {
+  async placeDecoration(slot, decorationKey, zone = 'main', posX = null, posY = null) {
+    const body = { decorationKey, zone };
+    if (Number.isFinite(Number(posX)) && Number.isFinite(Number(posY)) && posX !== null && posY !== null) {
+      body.posX = clamp01(posX);
+      body.posY = clamp01(posY);
+    }
     await this.request(
       'POST',
       `/garden/decorations/${encodeURIComponent(slot)}`,
-      { decorationKey, zone },
+      body,
     );
   },
 

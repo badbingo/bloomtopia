@@ -14,10 +14,12 @@ let adminError = null;
 let adminQuery = '';
 let socialMessages = {};
 let audioCtx = null;
+let suppressSceneClickUntil = 0;
 
 // App 风格前端状态（与 render.js 中的弹层/标签共享）
 if (typeof window !== 'undefined') {
   if (!window.currentZone || !SCENE_ZONES.includes(window.currentZone)) window.currentZone = 'main';
+  if (window.pendingSpot === undefined) window.pendingSpot = null;
   if (!window.marketTab) window.marketTab = 'inventory';
   if (!window.gradeFilter) window.gradeFilter = 'ALL';
   if (!window.giftBox) window.giftBox = 'received';
@@ -41,7 +43,35 @@ function switchZone(zone) {
   if (window.currentZone === zone) return;
   window.currentZone = zone;
   window.selectedPlotIndex = null;
+  window.pendingSpot = null;
   window.sceneDetailOpen = false;
+  renderContent();
+}
+
+/// 点击草坪空地：选一个空闲花盆位，在该位置出现待播种标记
+function selectEmptySpot(nx, ny) {
+  if (!view) return;
+  const zone = window.currentZone || 'main';
+  const plots = view.garden?.plots || [];
+  const occupied = new Set(
+    plots
+      .filter((plot) => (plot.zone || zoneForPlotIndex(plot.index)) === zone && plot.job)
+      .map((plot) => plot.index),
+  );
+  const base = zone === 'greenhouse' ? 6 : zone === 'pond' ? 12 : 0;
+  let freeIndex = -1;
+  for (let i = base; i < base + PLOTS_PER_ZONE; i += 1) {
+    if (!occupied.has(i)) {
+      freeIndex = i;
+      break;
+    }
+  }
+  if (freeIndex < 0) {
+    toast('这片草坪已经摆满花盆啦', true);
+    return;
+  }
+  window.selectedPlotIndex = freeIndex;
+  window.pendingSpot = { index: freeIndex, zone, nx: clamp01(nx), ny: clamp01(ny) };
   renderContent();
 }
 
@@ -414,8 +444,30 @@ document.addEventListener('click', async (event) => {
     render();
     return;
   }
+  if (Date.now() < suppressSceneClickUntil) {
+    event.preventDefault();
+    event.stopPropagation();
+    return;
+  }
   const btn = event.target.closest('[data-action]');
-  if (!btn || busy) return;
+  if (!btn || busy) {
+    if (!btn && !busy && activeTab === 'garden' && view) {
+      const stage = event.target.closest && event.target.closest('.scene-stage');
+      if (stage && !(event.target.closest && event.target.closest('.scene-arrow, .scene-deco'))) {
+        const rect = stage.getBoundingClientRect();
+        if (rect.width > 0 && rect.height > 0) {
+          const leftPct = ((event.clientX - rect.left) / rect.width) * 100;
+          const topPct = ((event.clientY - rect.top) / rect.height) * 100;
+          const norm = lawnNormalizedFromPoint(window.currentZone || 'main', leftPct, topPct);
+          if (norm) {
+            event.preventDefault();
+            selectEmptySpot(norm.nx, norm.ny);
+          }
+        }
+      }
+    }
+    return;
+  }
   const action = btn.dataset.action;
 
   try {
@@ -665,7 +717,13 @@ document.addEventListener('click', async (event) => {
 
     if (action === 'select-plot') {
       const index = Number(btn.dataset.plot);
-      window.selectedPlotIndex = index >= 0 ? index : null;
+      if (index < 0) {
+        window.selectedPlotIndex = null;
+        window.pendingSpot = null;
+      } else {
+        window.selectedPlotIndex = index;
+        if (!window.pendingSpot || window.pendingSpot.index !== index) window.pendingSpot = null;
+      }
       renderContent();
       return;
     }
@@ -692,11 +750,18 @@ document.addEventListener('click', async (event) => {
       const select = document.querySelector(`select[data-plot-flower="${index}"]`);
       const flowerKey = window.selectedFlowerKey || (select ? select.value : '');
       if (!flowerKey) throw new Error('请选择花种');
+      const pending = window.pendingSpot && window.pendingSpot.index === index ? window.pendingSpot : null;
+      const plantInput = { flowerKey };
+      if (pending) {
+        plantInput.posX = pending.nx;
+        plantInput.posY = pending.ny;
+      }
       window.selectedPlotIndex = null;
+      window.pendingSpot = null;
       playChime('bloom');
       await runAction(async () => {
-        if (mode === 'demo') demoActions.plant(index, { flowerKey });
-        else await apiAdapter.plant(index, { flowerKey });
+        if (mode === 'demo') demoActions.plant(index, plantInput);
+        else await apiAdapter.plant(index, plantInput);
       }, '播种成功');
       return;
     }
@@ -1143,6 +1208,120 @@ document.addEventListener('pointerdown', (event) => {
 document.addEventListener('pointerup', (event) => {
   if (event.pointerType === 'mouse') endSwipe(event.clientX, event.clientY);
 });
+
+// 长按 2 秒后拖动花盆 / 装饰（与 App 一致）
+let pressState = null;
+
+function stagePointFromEvent(event) {
+  const stage = document.querySelector('.scene-stage');
+  if (!stage) return null;
+  const rect = stage.getBoundingClientRect();
+  if (rect.width <= 0 || rect.height <= 0) return null;
+  return {
+    leftPct: ((event.clientX - rect.left) / rect.width) * 100,
+    topPct: ((event.clientY - rect.top) / rect.height) * 100,
+  };
+}
+
+function clearPressState() {
+  if (pressState?.timer) clearTimeout(pressState.timer);
+  pressState = null;
+}
+
+function beginLongPressDrag(event) {
+  if (activeTab !== 'garden' || !view) return;
+  if (event.button !== undefined && event.button !== 0) return;
+  const target = event.target?.closest?.('.garden-plot, .scene-deco');
+  if (!target) return;
+  const zone = window.currentZone || 'main';
+  const isPlot = target.classList.contains('garden-plot');
+  const index = isPlot ? Number(target.dataset.plot) : null;
+  const slot = !isPlot ? Number(target.dataset.decoSlot) : null;
+  const key = !isPlot ? target.dataset.decoKey || '' : '';
+  if (isPlot && (!Number.isInteger(index) || !target.dataset.flowerKey)) return;
+  if (!isPlot && (!Number.isInteger(slot) || !key)) return;
+  clearPressState();
+  const state = {
+    node: target,
+    kind: isPlot ? 'plot' : 'deco',
+    index,
+    slot,
+    key,
+    zone,
+    pointerId: event.pointerId,
+    startX: event.clientX,
+    startY: event.clientY,
+    dragging: false,
+    nx: 0.5,
+    ny: 0.5,
+    timer: null,
+  };
+  state.timer = setTimeout(() => {
+    if (pressState !== state) return;
+    state.dragging = true;
+    swipeStart = null;
+    state.node.classList.add('dragging');
+    try { state.node.setPointerCapture?.(state.pointerId); } catch (err) { /* 忽略 */ }
+  }, 2000);
+  pressState = state;
+}
+
+document.addEventListener('pointerdown', (event) => {
+  beginLongPressDrag(event);
+});
+
+document.addEventListener('pointermove', (event) => {
+  if (!pressState) return;
+  if (pressState.pointerId !== undefined && event.pointerId !== undefined && event.pointerId !== pressState.pointerId) return;
+  if (!pressState.dragging) {
+    const dx = event.clientX - pressState.startX;
+    const dy = event.clientY - pressState.startY;
+    if (Math.hypot(dx, dy) > 10) clearPressState();
+    return;
+  }
+  const point = stagePointFromEvent(event);
+  if (!point) return;
+  const norm = lawnNormalizedFromPointClamped(pressState.zone, point.leftPct, point.topPct);
+  pressState.nx = norm.nx;
+  pressState.ny = norm.ny;
+  const mapped = lawnPointPercent(pressState.zone, norm.nx, norm.ny);
+  const depth = 0.92 + (1 - norm.ny) * 0.14;
+  pressState.node.style.left = `${mapped.left.toFixed(2)}%`;
+  pressState.node.style.top = `${mapped.top.toFixed(2)}%`;
+  pressState.node.style.setProperty('--depth', depth.toFixed(3));
+  pressState.node.style.zIndex = '20';
+  event.preventDefault?.();
+}, { passive: false });
+
+document.addEventListener('touchmove', (event) => {
+  if (pressState && pressState.dragging) event.preventDefault();
+}, { passive: false });
+
+function finishLongPressDrag(event) {
+  if (!pressState) return;
+  if (event && pressState.pointerId !== undefined && event.pointerId !== undefined && event.pointerId !== pressState.pointerId) return;
+  const state = pressState;
+  if (state.timer) clearTimeout(state.timer);
+  pressState = null;
+  if (!state.dragging) return;
+  state.node.classList.remove('dragging');
+  state.node.style.zIndex = '';
+  suppressSceneClickUntil = Date.now() + 450;
+  const { kind, index, slot, key, zone, nx, ny } = state;
+  runAction(async () => {
+    if (kind === 'plot') {
+      if (mode === 'demo') demoActions.movePlot(index, nx, ny);
+      else await apiAdapter.movePlot(index, nx, ny);
+    } else if (mode === 'demo') {
+      demoActions.placeDecoration(slot, key, zone, nx, ny);
+    } else {
+      await apiAdapter.placeDecoration(slot, key, zone, nx, ny);
+    }
+  }, '已调整位置');
+}
+
+document.addEventListener('pointerup', (event) => finishLongPressDrag(event));
+document.addEventListener('pointercancel', (event) => finishLongPressDrag(event));
 
 setInterval(tickTimers, 500);
 
