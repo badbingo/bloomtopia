@@ -1557,6 +1557,8 @@ select, input[type="text"], input[type="number"] {
   background: linear-gradient(135deg, #fff4cc, #ffe09a);
   color: #6b4a10;
   border-color: #e2b455;
+  pointer-events: auto;
+  cursor: pointer;
 }
 
 .garden-quickbar {
