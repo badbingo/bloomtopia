@@ -256,7 +256,7 @@ function renderGarden(view, mode) {
       </div>
       <div class="scene-hero-foot">
         <span class="scene-hint">${esc(zoneMeta.tagline)}</span>
-        <span class="scene-hint swipe-hint">轻点草坪空地播种 · 长按花盆 2 秒拖动 · 左右滑动切换场景</span>
+        <span class="scene-hint swipe-hint">轻点草坪空地播种 · 长按花盆 1 秒拖动 · 左右滑动切换场景</span>
       </div>
     </div>
     <div class="garden-quickbar app-quickbar">

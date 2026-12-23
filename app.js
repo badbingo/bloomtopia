@@ -1209,7 +1209,7 @@ document.addEventListener('pointerup', (event) => {
   if (event.pointerType === 'mouse') endSwipe(event.clientX, event.clientY);
 });
 
-// 长按 2 秒后拖动花盆 / 装饰（与 App 一致）
+// 长按 1 秒后拖动花盆 / 装饰（与 App 一致）
 let pressState = null;
 
 function stagePointFromEvent(event) {
@@ -1240,6 +1240,9 @@ function beginLongPressDrag(event) {
   const key = !isPlot ? target.dataset.decoKey || '' : '';
   if (isPlot && (!Number.isInteger(index) || !target.dataset.flowerKey)) return;
   if (!isPlot && (!Number.isInteger(slot) || !key)) return;
+  const startPoint = stagePointFromEvent(event);
+  const plotStartLeftPct = parseFloat(target.style.left);
+  const plotStartTopPct = parseFloat(target.style.top);
   clearPressState();
   const state = {
     node: target,
@@ -1251,6 +1254,10 @@ function beginLongPressDrag(event) {
     pointerId: event.pointerId,
     startX: event.clientX,
     startY: event.clientY,
+    pointerStartLeftPct: startPoint ? startPoint.leftPct : 0,
+    pointerStartTopPct: startPoint ? startPoint.topPct : 0,
+    plotStartLeftPct: Number.isFinite(plotStartLeftPct) ? plotStartLeftPct : 0,
+    plotStartTopPct: Number.isFinite(plotStartTopPct) ? plotStartTopPct : 0,
     dragging: false,
     nx: 0.5,
     ny: 0.5,
@@ -1262,7 +1269,7 @@ function beginLongPressDrag(event) {
     swipeStart = null;
     state.node.classList.add('dragging');
     try { state.node.setPointerCapture?.(state.pointerId); } catch (err) { /* 忽略 */ }
-  }, 2000);
+  }, 1000);
   pressState = state;
 }
 
@@ -1281,7 +1288,10 @@ document.addEventListener('pointermove', (event) => {
   }
   const point = stagePointFromEvent(event);
   if (!point) return;
-  const norm = lawnNormalizedFromPointClamped(pressState.zone, point.leftPct, point.topPct);
+  // 保持按下时手指与花盆的相对位置，避免花盆跳到手指中心
+  const nextLeftPct = pressState.plotStartLeftPct + (point.leftPct - pressState.pointerStartLeftPct);
+  const nextTopPct = pressState.plotStartTopPct + (point.topPct - pressState.pointerStartTopPct);
+  const norm = lawnNormalizedFromPointClamped(pressState.zone, nextLeftPct, nextTopPct);
   pressState.nx = norm.nx;
   pressState.ny = norm.ny;
   const mapped = lawnPointPercent(pressState.zone, norm.nx, norm.ny);
