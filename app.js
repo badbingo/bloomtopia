@@ -1,5 +1,6 @@
 // 页面状态、事件与操作
 let mode = localStorage.getItem('bloomtopia-mode') === 'api' ? 'api' : 'demo';
+window.BloomGuides?.applyDebugParams?.();
 let demoState = mode === 'demo' ? loadDemoState() : null;
 let view = null;
 let activeTab = 'garden';
@@ -36,6 +37,9 @@ function closeAllModals() {
   window.harvestReveal = null;
   window.bloomActionItem = null;
   window.bloomActionTab = null;
+  window.shopConfirmItem = null;
+  window.labClaimResult = null;
+  window.labHelpOpen = false;
 }
 
 function switchZone(zone) {
@@ -228,6 +232,7 @@ function renderContent() {
   const modalRoot = document.getElementById('modal-root');
   if (modalRoot) modalRoot.innerHTML = renderModals(view);
   if (activeTab === 'garden' || activeTab === 'lab' || activeTab === 'breeding') tickTimers();
+  window.BloomGuides?.onRender?.();
 }
 
 function render() {
@@ -244,6 +249,13 @@ function render() {
   const moreTab = document.querySelector('#bottom-nav .bottom-tab[data-tab="more"]');
   if (moreTab) {
     moreTab.classList.toggle('has-dot', unreadCount > 0);
+  }
+  const labTab = document.querySelector('#bottom-nav .bottom-tab[data-tab="lab"]');
+  if (labTab) {
+    const labReady = (view?.breeding?.jobs || []).some(
+      (job) => job.status === 'READY' || currentNow() >= new Date(job.finishesAt).getTime(),
+    );
+    labTab.classList.toggle('has-dot', labReady);
   }
   const brandSub = document.getElementById('brand-sub');
   if (brandSub && view) {
@@ -308,6 +320,7 @@ function tickTimers() {
         }
       }
       if (!wasReady) {
+        window.BloomGuides?.onGardenReady?.(el.dataset.plot);
         el.classList.add('just-bloomed');
         const holder = el.querySelector('.plot-flower-holder, .plot-flower');
         if (holder && el.dataset.flowerKey) {
@@ -324,7 +337,7 @@ function tickTimers() {
 }
 
 async function runAction(fn, successMessage) {
-  if (busy) return;
+  if (busy) return false;
   busy = true;
   try {
     await fn();
@@ -335,12 +348,14 @@ async function runAction(fn, successMessage) {
     }
     render();
     if (successMessage) toast(successMessage);
+    return true;
   } catch (err) {
     toast(err.message || '操作失败', true);
     if (mode === 'demo') {
       view = buildDemoView(demoState);
       render();
     }
+    return false;
   } finally {
     busy = false;
   }
@@ -434,8 +449,19 @@ document.getElementById('btn-reset-demo').addEventListener('click', () => {
   demoState = createDemoState();
   saveDemoState(demoState);
   view = buildDemoView(demoState);
+  window.BloomGuides?.resetDemoGuides?.();
   render();
   toast('演示数据已重置');
+});
+
+document.addEventListener('keydown', (event) => {
+  if (event.key !== 'Enter') return;
+  const target = event.target;
+  if (!target || target.id !== 'shop-search') return;
+  event.preventDefault();
+  window.shopSearch = target.value || '';
+  renderContent();
+  window.BloomGuides?.onRender?.();
 });
 
 document.addEventListener('click', async (event) => {
@@ -489,6 +515,7 @@ document.addEventListener('click', async (event) => {
       demoState = createDemoState();
       saveDemoState(demoState);
       view = buildDemoView(demoState);
+      window.BloomGuides?.resetDemoGuides?.();
       render();
       toast('演示数据已重置');
       return;
@@ -686,14 +713,19 @@ document.addEventListener('click', async (event) => {
 
     if (action === 'claim-breeding-job') {
       const jobId = btn.dataset.job;
-      await runAction(async () => {
+      let claimResult = null;
+      const ok = await runAction(async () => {
         if (mode === 'demo') {
-          const result = demoActions.claimBreedingJob(jobId);
-          if (result.result === 'FAIL') toast(result.message || '杂交失败，下次成功率会更高', true);
+          claimResult = demoActions.claimBreedingJob(jobId);
         } else {
-          await apiAdapter.claimBreedingJob(jobId);
+          claimResult = await apiAdapter.claimBreedingJob(jobId);
         }
       }, '已领取培育结果');
+      if (ok && claimResult) {
+        window.labClaimResult = claimResult;
+        window.BloomGuides?.finishLabGuide?.();
+        render();
+      }
       return;
     }
 
@@ -759,10 +791,16 @@ document.addEventListener('click', async (event) => {
       window.selectedPlotIndex = null;
       window.pendingSpot = null;
       playChime('bloom');
-      await runAction(async () => {
+      const ok = await runAction(async () => {
         if (mode === 'demo') demoActions.plant(index, plantInput);
         else await apiAdapter.plant(index, plantInput);
       }, '播种成功');
+      if (ok) window.BloomGuides?.onGardenPlanted?.(index);
+      return;
+    }
+
+    if (action === 'story-sprout') {
+      window.BloomGuides?.onSproutTap?.();
       return;
     }
 
@@ -772,7 +810,7 @@ document.addEventListener('click', async (event) => {
       const flowerKey = holder?.dataset.flowerKey || '';
       window.selectedPlotIndex = null;
       let reveal = null;
-      await runAction(async () => {
+      const ok = await runAction(async () => {
         let res;
         if (mode === 'demo') res = demoActions.harvest(index);
         else res = await apiAdapter.harvest(index);
@@ -801,10 +839,22 @@ document.addEventListener('click', async (event) => {
         }
         playChime(reveal.grade === 'LEGENDARY' ? 'legendary' : reveal.grade === 'RARE' ? 'rare' : 'harvest');
       }, '收获成功，奖励已入账');
+      if (!ok) return;
+      window.BloomGuides?.onGardenHarvested?.(index, reveal);
       if (reveal) {
         window.harvestReveal = reveal;
         render();
       }
+      return;
+    }
+
+    if (action === 'water') {
+      const index = Number(btn.dataset.plot);
+      const ok = await runAction(async () => {
+        if (mode === 'demo') demoActions.water(index);
+        else await apiAdapter.water(index);
+      }, '浇水完成，水分 +10');
+      if (ok) window.BloomGuides?.onGardenAction?.('water', index);
       return;
     }
 
@@ -813,10 +863,12 @@ document.addEventListener('click', async (event) => {
       const select = document.querySelector(`select[data-plot-fertilizer="${index}"]`);
       const itemKey = select ? select.value : '';
       if (!itemKey) throw new Error('请先购买肥料');
-      await runAction(async () => {
+      const isBasic = itemKey === 'basic_fertilizer';
+      const ok = await runAction(async () => {
         if (mode === 'demo') demoActions.fertilize(index, itemKey);
         else await apiAdapter.fertilize(index, itemKey);
-      }, '施肥成功，生长时间已缩短');
+      }, isBasic ? '施肥成功，养分 +15' : '施肥成功，生长时间已缩短');
+      if (ok) window.BloomGuides?.onGardenAction?.('fertilize', index);
       return;
     }
 
@@ -824,10 +876,70 @@ document.addEventListener('click', async (event) => {
       const itemKey = btn.dataset.item;
       const input = document.querySelector(`input[data-buy-qty="${itemKey}"]`);
       const quantity = Math.max(1, Math.min(99, Number(input ? input.value : 1)));
-      await runAction(async () => {
+      window.shopConfirmItem = { key: itemKey, quantity };
+      render();
+      return;
+    }
+
+    if (action === 'confirm-buy') {
+      const confirm = window.shopConfirmItem;
+      if (!confirm) return;
+      const itemKey = confirm.key;
+      const quantity = Math.max(1, Math.min(99, Number(confirm.quantity) || 1));
+      const ok = await runAction(async () => {
         if (mode === 'demo') demoActions.buy(itemKey, quantity);
         else await apiAdapter.buy(itemKey, quantity);
       }, '购买成功');
+      if (!ok) return;
+      window.shopConfirmItem = null;
+      window.BloomGuides?.finishShopGuide?.();
+      render();
+      return;
+    }
+
+    if (action === 'shop-filter') {
+      window.shopTypeFilter = btn.dataset.type || 'ALL';
+      renderContent();
+      window.BloomGuides?.onRender?.();
+      return;
+    }
+
+    if (action === 'shop-search') {
+      const input = document.getElementById('shop-search');
+      window.shopSearch = input ? input.value : '';
+      renderContent();
+      window.BloomGuides?.onRender?.();
+      return;
+    }
+
+    if (action === 'focus-ready-job') {
+      const readyJob = document.querySelector('[data-ready-job="1"]');
+      if (readyJob && readyJob.scrollIntoView) {
+        readyJob.scrollIntoView({ block: 'center', behavior: 'smooth' });
+      }
+      return;
+    }
+
+    if (action === 'open-lab-help') {
+      window.labHelpOpen = true;
+      render();
+      return;
+    }
+
+    if (action === 'replay-lab-guide') {
+      window.labHelpOpen = false;
+      window.BloomGuides?.resetGuideFor?.('lab');
+      render();
+      return;
+    }
+
+    if (action === 'lab-view-seeds') {
+      closeAllModals();
+      render();
+      const seeds = document.querySelector('[data-guide="lab-seeds"]');
+      if (seeds && seeds.scrollIntoView) {
+        seeds.scrollIntoView({ block: 'center', behavior: 'smooth' });
+      }
       return;
     }
 
@@ -846,10 +958,12 @@ document.addEventListener('click', async (event) => {
         parentBSpecimenId: document.getElementById('cross-b-specimen')?.value || undefined,
         parentCSpecimenId: document.getElementById('cross-c-specimen')?.value || undefined,
       };
-      await runAction(async () => {
+      window.BloomGuides?.requestNotifyPermission?.();
+      const ok = await runAction(async () => {
         if (mode === 'demo') demoActions.cross(a, b, options);
         else await apiAdapter.cross(a, b, options);
       }, '已送入遗传实验室，培育完成后领取种子');
+      if (ok) window.BloomGuides?.onLabCrossed?.();
       return;
     }
 
@@ -1336,11 +1450,13 @@ document.addEventListener('pointercancel', (event) => finishLongPressDrag(event)
 setInterval(tickTimers, 500);
 
 (async function init() {
+  window.BloomGuides?.applyDebugParams?.();
   if (mode === 'demo' && !demoState) {
     demoState = loadDemoState();
   }
   await reload();
   render();
+  window.BloomGuides?.init?.();
   if (mode === 'api' && !view) {
     openApiModal();
   }

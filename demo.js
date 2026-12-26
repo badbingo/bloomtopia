@@ -1314,7 +1314,8 @@ const demoActions = {
     }
     const flower = flowerByKey(flowerKey);
     const now = Date.now();
-    const growSeconds = demoGrowSeconds(flower);
+    const isFirstPlant = Number(demoState.stats?.plantCount || 0) === 0;
+    const growSeconds = isFirstPlant ? 25 : demoGrowSeconds(flower);
     plot.job = {
       id: uid(),
       flowerKey,
@@ -1341,6 +1342,15 @@ const demoActions = {
     if (!plot) throw new Error('花盆不存在');
     plot.posX = clamp01(posX);
     plot.posY = clamp01(posY);
+    saveDemoState(demoState);
+  },
+
+  water(index) {
+    const plot = demoState.plots[index];
+    if (!plot || !plot.job) throw new Error('这块地没有可浇水的花');
+    if (Date.now() >= new Date(plot.job.finishesAt).getTime()) throw new Error('已经成熟了，直接收获吧');
+    plot.job.wateredAt = new Date().toISOString();
+    plot.job.moisture = Math.min(100, Number(plot.job.moisture ?? 55) + 10);
     saveDemoState(demoState);
   },
 
@@ -1441,6 +1451,15 @@ const demoActions = {
   fertilize(index, itemKey) {
     const plot = demoState.plots[index];
     if (!plot || !plot.job) throw new Error('这块地没有可施肥的作物');
+    if (itemKey === 'basic_fertilizer') {
+      if ((Number(demoState.wallet.coins) || 0) < 15) throw new Error('金币不足（基础施肥需要 15 金币）');
+      demoState.wallet.coins -= 15;
+      plot.job.fertilizedAt = new Date().toISOString();
+      plot.job.nutrients = Math.min(100, Number(plot.job.nutrients ?? 60) + 15);
+      demoState.ledger.push(makeLedger('coins', -15, 'FERTILIZE_BASIC', 'growth_job', plot.job.id));
+      saveDemoState(demoState);
+      return;
+    }
     const item = SHOP_ITEMS.find((entry) => entry.key === itemKey);
     if (!item || item.itemType !== 'FERTILIZER' || !item.effectSeconds) throw new Error('肥料不存在');
     demoState.items = demoState.items || {};

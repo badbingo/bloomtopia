@@ -226,6 +226,10 @@ const apiAdapter = {
     return this.request('POST', `/garden/plots/${index}/harvest`);
   },
 
+  async water(index) {
+    await this.request('POST', `/garden/plots/${encodeURIComponent(index)}/water`, {});
+  },
+
   async buy(itemKey, quantity) {
     await this.request(
       'POST',
