@@ -1,6 +1,23 @@
-// API 模式：只通过 HTTP 调用本地/远程后端，不包含任何后端源码
+// API 模式：只通过 HTTP 调用远程后端，不包含任何后端源码
+const BLOOM_DEFAULT_API_BASE = 'https://bloom-api.bloomtopia.online/v1';
+function resolveBloomApiBase() {
+  let saved = '';
+  try {
+    saved = (localStorage.getItem('bloomtopia-api-base') || '').trim();
+  } catch (err) {
+    saved = '';
+  }
+  if (!saved) return BLOOM_DEFAULT_API_BASE;
+  // 线上站点兼容旧版本保存的本机/局域网联调地址，自动改用正式后台
+  const localPage = /^(localhost|127\.0\.0\.1|0\.0\.0\.0)$/i.test(window.location.hostname || '');
+  if (!localPage && /^https?:\/\/(localhost|127\.0\.0\.1|0\.0\.0\.0|192\.168\.\d+\.\d+|10\.\d+\.\d+\.\d+)(:\d+)?(\/|$)/i.test(saved)) {
+    return BLOOM_DEFAULT_API_BASE;
+  }
+  return saved;
+}
+
 const apiAdapter = {
-  base: localStorage.getItem('bloomtopia-api-base') || 'http://localhost:3000/v1',
+  base: resolveBloomApiBase(),
   token: sessionStorage.getItem('bloomtopia-token') || null,
   deviceId:
     localStorage.getItem('bloomtopia-device-id') ||

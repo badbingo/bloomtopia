@@ -1,5 +1,5 @@
 // 页面状态、事件与操作
-let mode = localStorage.getItem('bloomtopia-mode') === 'api' ? 'api' : 'demo';
+let mode = localStorage.getItem('bloomtopia-mode') === 'demo' ? 'demo' : 'api';
 window.BloomGuides?.applyDebugParams?.();
 let demoState = mode === 'demo' ? loadDemoState() : null;
 let view = null;
@@ -171,18 +171,29 @@ async function reload() {
     return;
   }
 
-  if (!apiAdapter.token) {
-    view = null;
-    apiError = '请先连接后端（游客登录）';
-    return;
-  }
-
+  const options = { leaderboardType, leaderboardScope };
   try {
-    view = await apiAdapter.loadAll({ leaderboardType, leaderboardScope });
+    // 自动游客登录：同一设备自动复用后台账号，无需用户手动配置
+    if (!apiAdapter.token) {
+      await apiAdapter.login();
+    }
+    try {
+      view = await apiAdapter.loadAll(options);
+    } catch (err) {
+      const msg = err.message || '';
+      if (msg.includes('登录已过期') || msg.includes('未授权') || msg.includes('请先连接后端')) {
+        apiAdapter.token = null;
+        sessionStorage.removeItem('bloomtopia-token');
+        await apiAdapter.login();
+        view = await apiAdapter.loadAll(options);
+      } else {
+        throw err;
+      }
+    }
     apiError = null;
   } catch (err) {
     view = null;
-    apiError = err.message || '加载失败';
+    apiError = err.message || '自动连接后台失败';
     if (apiError.includes('登录已过期') || apiError.includes('未授权')) {
       apiAdapter.token = null;
       sessionStorage.removeItem('bloomtopia-token');
@@ -194,10 +205,14 @@ function renderContent() {
   const content = document.getElementById('content');
   if (!view) {
     content.innerHTML = `<div class="card" style="max-width:560px;margin:30px auto;text-align:center">
-      <h2 style="margin-bottom:8px">连接后端 API</h2>
-      <p class="muted">当前处于 API 模式。填写后端地址并游客登录后即可测试真实接口；演示模式无需后端。</p>
+      <h2 style="margin-bottom:8px">正在连接后台</h2>
+      <p class="muted">${mode === 'api' ? '网站会自动连接 Bloomtopia 后台并完成游客登录，通常无需手动设置。' : '演示模式无需后台。'}</p>
+      <p class="muted tiny" style="margin-top:6px">当前后台：${esc(apiAdapter.base)}</p>
       ${apiError ? `<p class="api-status">${esc(apiError)}</p>` : ''}
-      <button class="primary-btn" data-action="open-api">配置并连接</button>
+      <div class="row" style="justify-content:center;gap:8px;flex-wrap:wrap;margin-top:12px">
+        <button class="primary-btn" data-action="retry-api">重新连接</button>
+        <button class="ghost-btn" data-action="open-api">配置后端</button>
+      </div>
     </div>`;
     return;
   }
@@ -362,15 +377,18 @@ async function runAction(fn, successMessage) {
 }
 
 async function switchMode(nextMode) {
-  if (mode === nextMode) return;
+  if (mode === nextMode && view) return;
   mode = nextMode;
   localStorage.setItem('bloomtopia-mode', mode);
   if (mode === 'demo' && !demoState) {
     demoState = loadDemoState();
   }
+  apiError = null;
   await reload();
   render();
-  if (mode === 'api' && !view) openApiModal();
+  if (mode === 'api' && !view && apiError) {
+    toast(apiError, true);
+  }
 }
 
 function openApiModal() {
@@ -499,6 +517,15 @@ document.addEventListener('click', async (event) => {
   try {
     if (action === 'open-api') {
       openApiModal();
+      return;
+    }
+
+    if (action === 'retry-api') {
+      toast('正在连接后台...');
+      await reload();
+      render();
+      if (view) toast('已自动连接后台');
+      else if (apiError) toast(apiError, true);
       return;
     }
 
@@ -1458,6 +1485,12 @@ setInterval(tickTimers, 500);
   render();
   window.BloomGuides?.init?.();
   if (mode === 'api' && !view) {
-    openApiModal();
+    // 首次自动连接失败时再静默重试一次
+    setTimeout(async () => {
+      if (mode !== 'api' || view) return;
+      await reload();
+      render();
+      if (view) toast('已自动连接后台');
+    }, 3000);
   }
 })();
