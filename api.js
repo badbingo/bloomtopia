@@ -195,7 +195,7 @@ const apiAdapter = {
     return this.request('POST', '/auth/email/send-code', {
       email,
       purpose,
-      language: 'zh',
+      language: window.BloomI18n ? window.BloomI18n.getLang() : 'zh',
     });
   },
 
@@ -205,7 +205,7 @@ const apiAdapter = {
       email: input.email,
       password: input.password,
       code: input.code,
-      language: 'zh',
+      language: window.BloomI18n ? window.BloomI18n.getLang() : 'zh',
     });
     this.applyAuth(data);
     return data;
@@ -234,7 +234,7 @@ const apiAdapter = {
       email: input.email,
       password: input.password,
       code: input.code,
-      language: 'zh',
+      language: window.BloomI18n ? window.BloomI18n.getLang() : 'zh',
     });
     this.applyAuth(data);
     return data;

@@ -676,6 +676,47 @@
     return `<div class="bloom-cine-host" data-bloom-cine></div>`;
   }
 
+  async function handleCinePrologueFinish(result) {
+    const info = result || {};
+    const state = loadStory() || { phase: 'intro', plotIndex: null, watered: false, fertilized: false, epilogueSeen: false };
+    if (info.skippedBeforePlant) {
+      state.phase = 'skipped';
+      state.plotIndex = null;
+      state.epilogueSeen = true;
+    } else {
+      state.phase = 'completed';
+      if (info.plotIndex !== null && info.plotIndex !== undefined) state.plotIndex = Number(info.plotIndex);
+      state.watered = true;
+      state.epilogueSeen = true;
+    }
+    saveStory(state);
+    writeJSON('bloom.guestNudgeUntil', Date.now() + 30 * 60 * 1000);
+    overlaySig = '';
+    refreshOverlay();
+    try {
+      if (typeof reload === 'function') await reload();
+      if (typeof render === 'function') render();
+      if (typeof renderContent === 'function') renderContent();
+    } catch (err) { /* 忽略局部刷新失败 */ }
+    overlaySig = '';
+    refreshOverlay();
+  }
+
+  window.BloomStoryGuards = {
+    canShowGuestBanner() {
+      try {
+        if (typeof view === 'undefined' || !view || !view.account || !view.account.isGuest) return false;
+        const state = loadStory();
+        // 第一朵花与序章惊喜完成前，绝不展示注册横幅
+        if (!state || (state.phase !== 'completed' && state.phase !== 'skipped')) return false;
+        const until = Number(readJSON('bloom.guestNudgeUntil', 0) || 0);
+        return Date.now() >= until;
+      } catch (err) {
+        return false;
+      }
+    },
+  };
+
   function epilogueHtml(state) {
     const key = state.flowerKey || 'stardust_pea';
     const isGuest = typeof view !== 'undefined' && view?.account?.isGuest;
@@ -776,8 +817,9 @@
       root.innerHTML = overlay.html;
       if (overlay.kind === 'intro' && window.BloomCinematic) {
         window.BloomCinematic.mount(root.querySelector('[data-bloom-cine]'), {
-          onStart: () => handleGuideAction('story-start'),
-          onSkip: () => handleGuideAction('story-skip'),
+          onFinish: (result) => handleCinePrologueFinish(result),
+          onStart: () => handleCinePrologueFinish({ plotIndex: null, completed: true }),
+          onSkip: () => handleCinePrologueFinish({ skippedBeforePlant: true, completed: false }),
         });
       }
       const cfg = overlay.cfg;
@@ -1158,6 +1200,9 @@
 
   // 语言切换时重新渲染当前引导层
   window.addEventListener('bloom-lang-change', () => {
+    const st = loadStory();
+    // 序章内部自行无损切换中英文字，不重置当前幕或正在生长的花
+    if (st && st.phase === 'intro') return;
     overlaySig = '';
     refreshOverlay();
   });

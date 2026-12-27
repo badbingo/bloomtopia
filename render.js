@@ -244,7 +244,8 @@ function renderGarden(view, mode) {
   const isNight = sceneIsNight(view);
   const sceneUrl = sceneBackgroundUrl(zone, tier, isNight);
   const isGuest = Boolean(view.account?.isGuest);
-  const guestBanner = isGuest
+  const canShowGuestBanner = !window.BloomStoryGuards || window.BloomStoryGuards.canShowGuestBanner();
+  const guestBanner = isGuest && canShowGuestBanner
     ? `<div class="guest-reminder-card" data-guide="guest-reminder">
         <span class="guest-reminder-icon">🌱</span>
         <div class="guest-reminder-text">
