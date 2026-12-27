@@ -16,9 +16,28 @@ function resolveBloomApiBase() {
   return saved;
 }
 
+function readBloomJson(key, fallback = null) {
+  try {
+    const raw = localStorage.getItem(key);
+    return raw ? JSON.parse(raw) : fallback;
+  } catch (err) {
+    return fallback;
+  }
+}
+
+const AUTH_PRESERVED_CODES = new Set([
+  'INVALID_CREDENTIALS',
+  'ACCOUNT_DISABLED',
+  'USER_NOT_FOUND',
+  'INVALID_REFRESH_TOKEN',
+  'REFRESH_TOKEN_ALREADY_USED',
+]);
+
 const apiAdapter = {
   base: resolveBloomApiBase(),
   token: sessionStorage.getItem('bloomtopia-token') || null,
+  refreshToken: localStorage.getItem('bloomtopia-refresh-token') || null,
+  user: readBloomJson('bloomtopia-user', null),
   deviceId:
     localStorage.getItem('bloomtopia-device-id') ||
     `web-${Math.random().toString(36).slice(2, 10)}`,
@@ -83,10 +102,14 @@ const apiAdapter = {
     }
 
     if (!res.ok) {
+      const message = data?.message;
+      const code = Array.isArray(message) ? message[0] : message;
+      if (res.status === 401 && AUTH_PRESERVED_CODES.has(code)) {
+        throw new Error(code);
+      }
       if (res.status === 401) {
         throw new Error('登录已过期或未授权，请重新连接后端');
       }
-      const message = data?.message;
       const text = Array.isArray(message)
         ? message.join('；')
         : message || `请求失败（${res.status}）`;
@@ -99,13 +122,108 @@ const apiAdapter = {
     return data;
   },
 
+  applyAuth(data = {}) {
+    if (data.accessToken) {
+      this.token = data.accessToken;
+      sessionStorage.setItem('bloomtopia-token', this.token);
+    }
+    if (data.refreshToken) {
+      this.refreshToken = data.refreshToken;
+      localStorage.setItem('bloomtopia-refresh-token', this.refreshToken);
+    }
+    if (data.user) {
+      this.user = data.user;
+      localStorage.setItem('bloomtopia-user', JSON.stringify(this.user));
+    }
+  },
+
+  clearAuth() {
+    this.token = null;
+    this.refreshToken = null;
+    this.user = null;
+    sessionStorage.removeItem('bloomtopia-token');
+    localStorage.removeItem('bloomtopia-refresh-token');
+    localStorage.removeItem('bloomtopia-user');
+  },
+
   async login() {
     const data = await this.request('POST', '/auth/guest', {
       deviceId: this.deviceId,
+      language: 'zh',
     });
-    this.token = data.accessToken;
-    sessionStorage.setItem('bloomtopia-token', this.token);
+    this.applyAuth(data);
     return data;
+  },
+
+  async refreshSession() {
+    const refreshToken = this.refreshToken || localStorage.getItem('bloomtopia-refresh-token');
+    if (!refreshToken) throw new Error('INVALID_REFRESH_TOKEN');
+    const data = await this.request('POST', '/auth/refresh', { refreshToken });
+    this.applyAuth(data);
+    return data;
+  },
+
+  async sendEmailCode(email, purpose = 'REGISTER') {
+    return this.request('POST', '/auth/email/send-code', {
+      email,
+      purpose,
+      language: 'zh',
+    });
+  },
+
+  async register(input) {
+    const data = await this.request('POST', '/auth/register', {
+      username: input.username,
+      email: input.email,
+      password: input.password,
+      code: input.code,
+      language: 'zh',
+    });
+    this.applyAuth(data);
+    return data;
+  },
+
+  async loginAccount(account, password) {
+    const data = await this.request('POST', '/auth/login', {
+      account,
+      password,
+    });
+    this.applyAuth(data);
+    return data;
+  },
+
+  async resetPassword(email, code, password) {
+    return this.request('POST', '/auth/password/reset', {
+      email,
+      code,
+      password,
+    });
+  },
+
+  async bindAccount(input) {
+    const data = await this.request('POST', '/auth/bind', {
+      username: input.username,
+      email: input.email,
+      password: input.password,
+      code: input.code,
+      language: 'zh',
+    });
+    this.applyAuth(data);
+    return data;
+  },
+
+  async logoutAccount() {
+    const refreshToken = this.refreshToken;
+    try {
+      if (refreshToken) {
+        await this.request('POST', '/auth/logout', { refreshToken });
+      }
+    } catch (err) {
+      // 退出登录时即使服务端令牌已失效也继续清理本地会话
+    }
+    this.clearAuth();
+    this.deviceId = `web-${Math.random().toString(36).slice(2, 10)}`;
+    localStorage.setItem('bloomtopia-device-id', this.deviceId);
   },
 
   async loadAll(options = {}) {
@@ -116,6 +234,7 @@ const apiAdapter = {
     const lbScope = options.leaderboardScope || 'global';
 
     const [
+      meRes,
       walletRes,
       garden,
       codex,
@@ -141,6 +260,7 @@ const apiAdapter = {
       giftSent,
       announcements,
     ] = await Promise.all([
+      this.request('GET', '/auth/me').catch(() => null),
       this.request('GET', '/economy/wallet'),
       this.request('GET', '/garden'),
       this.request('GET', '/codex'),
@@ -178,7 +298,24 @@ const apiAdapter = {
         `/social/friends/${encodeURIComponent(social.profile.playerId)}/messages?limit=20`,
       ),
     ]);
+    const meUser = meRes?.user || this.user || null;
+    if (meUser) {
+      this.user = meUser;
+      localStorage.setItem('bloomtopia-user', JSON.stringify(meUser));
+    }
+    const account = {
+      kind: meUser?.kind || 'GUEST',
+      isGuest: (meUser?.kind || 'GUEST') === 'GUEST',
+      userId: meUser?.id || null,
+      username: meUser?.username || null,
+      email: meUser?.email || null,
+      emailVerified: Boolean(meUser?.emailVerified),
+      nickname: social.profile?.nickname || meUser?.username || '花匠',
+      playerId: social.profile?.playerId || null,
+      friendCode: social.profile?.friendCode || null,
+    };
     return {
+      account,
       serverTime: new Date().toISOString(),
       wallet: {
         coins: Number(w.coins),

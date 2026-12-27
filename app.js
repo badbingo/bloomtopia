@@ -40,6 +40,88 @@ function closeAllModals() {
   window.shopConfirmItem = null;
   window.labClaimResult = null;
   window.labHelpOpen = false;
+  window.authModal = null;
+  stopAuthResendTimer();
+}
+
+const AUTH_ERROR_MESSAGES = {
+  USERNAME_INVALID: '用户名需为 3-20 位字母、数字或下划线',
+  EMAIL_INVALID: '请输入正确的邮箱地址',
+  PASSWORD_INVALID: '密码长度需为 8-64 位',
+  CODE_INVALID: '验证码不正确，请重新输入',
+  CODE_EXPIRED: '验证码已过期，请重新获取',
+  CODE_ATTEMPTS_EXCEEDED: '验证码尝试次数过多，请重新获取',
+  CODE_SEND_TOO_FREQUENT: '发送过于频繁，请稍后再试',
+  CODE_SEND_LIMIT_REACHED: '今日验证码发送次数已达上限',
+  USERNAME_TAKEN: '该用户名已被使用，请换一个试试',
+  EMAIL_ALREADY_REGISTERED: '该邮箱已注册，请直接登录或找回密码',
+  EMAIL_NOT_REGISTERED: '该邮箱尚未注册正式账号',
+  INVALID_CREDENTIALS: '账号或密码错误',
+  ACCOUNT_DISABLED: '账号已被停用，请联系管理员',
+  ACCOUNT_ALREADY_BOUND: '当前账号已绑定，无需重复绑定',
+  USER_NOT_FOUND: '登录状态已失效，请重新登录',
+  INVALID_REFRESH_TOKEN: '登录已过期，请重新登录',
+  MAIL_NOT_CONFIGURED: '服务器尚未配置发信服务，暂时无法发送验证码',
+  MAIL_SEND_FAILED: '验证码邮件发送失败，请稍后重试',
+};
+
+let authResendTimer = null;
+function stopAuthResendTimer() {
+  if (authResendTimer) {
+    clearInterval(authResendTimer);
+    authResendTimer = null;
+  }
+}
+
+function authErrorMessage(err) {
+  const raw = String(err?.message || err || '').trim();
+  return AUTH_ERROR_MESSAGES[raw] || raw || '操作失败，请稍后重试';
+}
+
+function setAuthMessage(text, type) {
+  const el = document.getElementById('auth-message');
+  if (!el) return;
+  el.className = `auth-message${type ? ` ${type}` : ''}`;
+  el.textContent = text || '';
+}
+
+function setAuthBusy(busy) {
+  const btn = document.querySelector('[data-action="auth-submit"]');
+  if (!btn) return;
+  const tab = window.authModal?.tab || 'login';
+  const labels = { login: '登录', register: '注册并登录', bind: '绑定并保留当前进度', reset: '重置密码' };
+  btn.disabled = busy;
+  btn.textContent = busy ? '处理中...' : labels[tab] || '提交';
+}
+
+function startAuthResendTimer(until) {
+  stopAuthResendTimer();
+  const tick = () => {
+    const btn = document.getElementById('auth-send-code-btn');
+    if (!btn || !window.authModal) {
+      stopAuthResendTimer();
+      return;
+    }
+    const remain = Math.max(0, Math.ceil((until - Date.now()) / 1000));
+    if (remain <= 0) {
+      btn.disabled = false;
+      btn.textContent = '发送验证码';
+      if (window.authModal) window.authModal.resendUntil = 0;
+      stopAuthResendTimer();
+      return;
+    }
+    btn.disabled = true;
+    btn.textContent = `${remain}s 后重发`;
+  };
+  tick();
+  authResendTimer = setInterval(tick, 500);
+}
+
+function openAuthModal(tab) {
+  if (!view) return;
+  stopAuthResendTimer();
+  window.authModal = { tab: tab || 'account', error: '', info: '', resendUntil: 0 };
+  render();
 }
 
 function switchZone(zone) {
@@ -172,19 +254,39 @@ async function reload() {
   }
 
   const options = { leaderboardType, leaderboardScope };
+  const recoverSession = async () => {
+    apiAdapter.token = null;
+    sessionStorage.removeItem('bloomtopia-token');
+    if (apiAdapter.refreshToken) {
+      try {
+        await apiAdapter.refreshSession();
+        return;
+      } catch (err) {
+        apiAdapter.clearAuth();
+      }
+    }
+    await apiAdapter.login();
+  };
   try {
-    // 自动游客登录：同一设备自动复用后台账号，无需用户手动配置
+    // 自动恢复登录态：优先刷新令牌，其次自动游客登录（同一设备复用后台账号）
     if (!apiAdapter.token) {
-      await apiAdapter.login();
+      if (apiAdapter.refreshToken) {
+        try {
+          await apiAdapter.refreshSession();
+        } catch (err) {
+          apiAdapter.clearAuth();
+        }
+      }
+      if (!apiAdapter.token) {
+        await apiAdapter.login();
+      }
     }
     try {
       view = await apiAdapter.loadAll(options);
     } catch (err) {
       const msg = err.message || '';
       if (msg.includes('登录已过期') || msg.includes('未授权') || msg.includes('请先连接后端')) {
-        apiAdapter.token = null;
-        sessionStorage.removeItem('bloomtopia-token');
-        await apiAdapter.login();
+        await recoverSession();
         view = await apiAdapter.loadAll(options);
       } else {
         throw err;
@@ -281,6 +383,35 @@ function render() {
       // 忽略等级显示异常
     }
   }
+  const accountBtn = document.getElementById('btn-account');
+  const accountName = document.getElementById('account-name');
+  const accountRole = document.getElementById('account-role');
+  const accountAvatar = document.querySelector('#btn-account .account-avatar');
+  if (accountBtn && accountName && accountRole) {
+    const acc = view ? accountInfo(view) : null;
+    accountBtn.classList.remove('is-guest', 'is-demo', 'is-member', 'is-offline');
+    if (!acc) {
+      accountName.textContent = '连接中';
+      accountRole.textContent = mode === 'api' ? '正在连接后台' : '演示模式';
+      if (accountAvatar) accountAvatar.textContent = '⏳';
+      accountBtn.classList.add('is-offline');
+    } else if (acc.isDemo) {
+      accountName.textContent = acc.nickname || '演示花匠';
+      accountRole.textContent = '演示模式 · 点击登录';
+      if (accountAvatar) accountAvatar.textContent = '🧪';
+      accountBtn.classList.add('is-demo');
+    } else if (acc.isGuest) {
+      accountName.textContent = acc.nickname || '游客花匠';
+      accountRole.textContent = '游客账号 · 点击登录';
+      if (accountAvatar) accountAvatar.textContent = '🌱';
+      accountBtn.classList.add('is-guest');
+    } else {
+      accountName.textContent = acc.username || acc.nickname || '我的账号';
+      accountRole.textContent = '正式账号 · 已同步';
+      if (accountAvatar) accountAvatar.textContent = '🌸';
+      accountBtn.classList.add('is-member');
+    }
+  }
   const modalRoot = document.getElementById('modal-root');
   if (modalRoot) modalRoot.innerHTML = view ? renderModals(view) : '';
   renderContent();
@@ -306,7 +437,7 @@ function tickTimers() {
       const speed = el.querySelector('[data-action="speedup-breeding-job"]');
       const badge = el.querySelector('.badge');
       if (claim) claim.disabled = remaining > 0;
-      if (speed) speed.disabled = remaining <= 0;
+      if (speed) speed.disabled = remaining <= 0 || speed.dataset.needsItem === '1';
       if (remaining <= 0 && badge) {
         badge.textContent = '可领取';
         badge.className = 'badge gold';
@@ -365,7 +496,19 @@ async function runAction(fn, successMessage) {
     if (successMessage) toast(successMessage);
     return true;
   } catch (err) {
-    toast(err.message || '操作失败', true);
+    const rawMessage = String(err?.message || '操作失败');
+    const friendly = {
+      ITEM_NOT_OWNED: '缺少所需道具（速生花露可在商店购买）',
+      INSUFFICIENT_COINS: '金币不足',
+      INSUFFICIENT_PETALS: '花瓣不足',
+      INSUFFICIENT_DEW: '露水不足',
+      INSUFFICIENT_STARDUST: '星尘不足',
+      PLOT_NOT_EMPTY: '这块地已经有花了',
+      FLOWER_NOT_READY: '花朵还没成熟',
+      JOB_NOT_RUNNING: '培育任务已结束',
+      BREEDING_JOB_NOT_FOUND: '培育任务不存在',
+    }[rawMessage];
+    toast(friendly || rawMessage, true);
     if (mode === 'demo') {
       view = buildDemoView(demoState);
       render();
@@ -417,8 +560,7 @@ async function connectApi() {
 
   apiAdapter.base = base;
   apiAdapter.deviceId = device;
-  apiAdapter.token = null;
-  sessionStorage.removeItem('bloomtopia-token');
+  apiAdapter.clearAuth();
   localStorage.setItem('bloomtopia-api-base', base);
   localStorage.setItem('bloomtopia-device-id', device);
   status.textContent = '正在连接...';
@@ -447,6 +589,7 @@ document.getElementById('bottom-nav').addEventListener('click', (event) => {
 
 document.getElementById('btn-mode-demo').addEventListener('click', () => switchMode('demo'));
 document.getElementById('btn-mode-api').addEventListener('click', () => switchMode('api'));
+document.getElementById('btn-account').addEventListener('click', () => openAuthModal('account'));
 document.getElementById('btn-settings').addEventListener('click', openApiModal);
 document.getElementById('btn-api-close').addEventListener('click', closeApiModal);
 document.getElementById('btn-api-connect').addEventListener('click', connectApi);
@@ -526,6 +669,169 @@ document.addEventListener('click', async (event) => {
       render();
       if (view) toast('已自动连接后台');
       else if (apiError) toast(apiError, true);
+      return;
+    }
+
+    if (action === 'open-auth') {
+      openAuthModal('account');
+      return;
+    }
+
+    if (action === 'auth-tab') {
+      if (!window.authModal) return;
+      stopAuthResendTimer();
+      window.authModal = {
+        tab: btn.dataset.tab || 'login',
+        error: '',
+        info: '',
+        resendUntil: 0,
+      };
+      render();
+      return;
+    }
+
+    if (action === 'auth-switch-api') {
+      closeAllModals();
+      await switchMode('api');
+      render();
+      return;
+    }
+
+    if (action === 'auth-send-code') {
+      if (mode !== 'api') {
+        setAuthMessage('演示模式无需验证码，请先切换到正式服', 'error');
+        return;
+      }
+      const purpose = btn.dataset.purpose || 'REGISTER';
+      const emailInput = document.getElementById('auth-email');
+      const email = String(emailInput?.value || '').trim();
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+        setAuthMessage('请输入正确的邮箱地址', 'error');
+        return;
+      }
+      btn.disabled = true;
+      btn.textContent = '发送中...';
+      try {
+        const res = await apiAdapter.sendEmailCode(email, purpose);
+        const minutes = Math.max(1, Math.round((Number(res?.expiresIn) || 600) / 60));
+        const baseInfo = `验证码已发送至 ${email}，${minutes} 分钟内有效`;
+        setAuthMessage(res?.devCode ? `${baseInfo}（开发验证码：${res.devCode}）` : baseInfo, 'success');
+        const resendAfter = Math.max(30, Number(res?.resendAfter) || 60);
+        if (window.authModal) window.authModal.resendUntil = Date.now() + resendAfter * 1000;
+        startAuthResendTimer(Date.now() + resendAfter * 1000);
+      } catch (err) {
+        btn.disabled = false;
+        btn.textContent = '发送验证码';
+        setAuthMessage(authErrorMessage(err), 'error');
+      }
+      return;
+    }
+
+    if (action === 'auth-submit') {
+      if (!window.authModal) return;
+      if (mode !== 'api') {
+        setAuthMessage('演示模式无需登录，请先切换到正式服', 'error');
+        return;
+      }
+      const tab = window.authModal.tab || 'login';
+      const valueOf = (id) => String(document.getElementById(id)?.value || '').trim();
+      const emailValid = (email) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email);
+      const usernameValid = (username) => /^[A-Za-z0-9_]{3,20}$/.test(username);
+      const codeValid = (code) => /^\d{6}$/.test(code);
+      const passwordValid = (password) => password.length >= 8 && password.length <= 64;
+      const account = valueOf('auth-account');
+      const username = valueOf('auth-username');
+      const email = valueOf('auth-email');
+      const code = valueOf('auth-code');
+      const passwordRaw = String(document.getElementById('auth-password')?.value || '');
+
+      if (tab === 'login') {
+        if (!account || !passwordRaw) {
+          setAuthMessage('请输入用户名/邮箱和密码', 'error');
+          return;
+        }
+      } else if (tab === 'register' || tab === 'bind') {
+        if (!usernameValid(username)) {
+          setAuthMessage(AUTH_ERROR_MESSAGES.USERNAME_INVALID, 'error');
+          return;
+        }
+        if (!emailValid(email)) {
+          setAuthMessage(AUTH_ERROR_MESSAGES.EMAIL_INVALID, 'error');
+          return;
+        }
+        if (!codeValid(code)) {
+          setAuthMessage('请输入 6 位邮箱验证码', 'error');
+          return;
+        }
+        if (!passwordValid(passwordRaw)) {
+          setAuthMessage(AUTH_ERROR_MESSAGES.PASSWORD_INVALID, 'error');
+          return;
+        }
+      } else if (tab === 'reset') {
+        if (!emailValid(email)) {
+          setAuthMessage(AUTH_ERROR_MESSAGES.EMAIL_INVALID, 'error');
+          return;
+        }
+        if (!codeValid(code)) {
+          setAuthMessage('请输入 6 位邮箱验证码', 'error');
+          return;
+        }
+        if (!passwordValid(passwordRaw)) {
+          setAuthMessage(AUTH_ERROR_MESSAGES.PASSWORD_INVALID, 'error');
+          return;
+        }
+      }
+
+      setAuthMessage('', '');
+      setAuthBusy(true);
+      try {
+        if (tab === 'login') {
+          await apiAdapter.loginAccount(account, passwordRaw);
+          closeAllModals();
+          await reload();
+          render();
+          toast(view ? '登录成功，欢迎回来' : apiError || '登录成功，但数据加载失败', !view);
+        } else if (tab === 'register') {
+          await apiAdapter.register({ username, email, password: passwordRaw, code });
+          closeAllModals();
+          await reload();
+          render();
+          toast(view ? '注册成功，已自动登录' : apiError || '注册成功，但数据加载失败', !view);
+        } else if (tab === 'bind') {
+          await apiAdapter.bindAccount({ username, email, password: passwordRaw, code });
+          closeAllModals();
+          await reload();
+          render();
+          toast(view ? '绑定成功，当前花园进度已保留' : apiError || '绑定成功，但数据加载失败', !view);
+        } else if (tab === 'reset') {
+          await apiAdapter.resetPassword(email, code, passwordRaw);
+          stopAuthResendTimer();
+          window.authModal = {
+            tab: 'login',
+            error: '',
+            info: '密码已重置，请使用新密码登录',
+            resendUntil: 0,
+          };
+          render();
+          const accountInput = document.getElementById('auth-account');
+          if (accountInput) accountInput.value = email;
+          toast('密码已重置，请重新登录');
+        }
+      } catch (err) {
+        setAuthBusy(false);
+        setAuthMessage(authErrorMessage(err), 'error');
+      }
+      return;
+    }
+
+    if (action === 'auth-logout') {
+      if (mode !== 'api') return;
+      if (!window.confirm('确定退出登录吗？退出后会切换到新的游客账号，正式账号数据仍会保留在后台。')) return;
+      await apiAdapter.logoutAccount();
+      closeAllModals();
+      await reload();
+      render();
+      toast('已退出登录');
       return;
     }
 

@@ -733,9 +733,10 @@ function esc(value) {
 }
 
 function phenotypeOf(genes) {
+  const safeGenes = genes && typeof genes === 'object' ? genes : {};
   const pick = (locus) => {
-    const order = DOMINANCE[locus];
-    const pair = genes[locus] || [];
+    const order = DOMINANCE[locus] || [];
+    const pair = Array.isArray(safeGenes[locus]) ? safeGenes[locus] : [];
     const a = order.indexOf(pair[0]);
     const b = order.indexOf(pair[1]);
     if (a === -1 && b === -1) return '-';
@@ -1161,12 +1162,13 @@ function rewardChips(rewards) {
 }
 
 function geneTags(genes, phenotype) {
-  if (!genes) return '';
+  if (!genes || typeof genes !== 'object') return '';
   const phen = phenotype || phenotypeOf(genes);
+  const pairText = (locus) => (Array.isArray(genes[locus]) ? genes[locus].join('/') : '-');
   return `<div class="gene-tags">
-    <span class="gene-tag">颜色·${esc(ALLELE_NAMES.color[phen.color] || phen.color)}（${esc(genes.color.join('/'))}）</span>
-    <span class="gene-tag">花形·${esc(ALLELE_NAMES.shape[phen.shape] || phen.shape)}（${esc(genes.shape.join('/'))}）</span>
-    <span class="gene-tag">香气·${esc(ALLELE_NAMES.scent[phen.scent] || phen.scent)}（${esc(genes.scent.join('/'))}）</span>
+    <span class="gene-tag">颜色·${esc(ALLELE_NAMES.color[phen.color] || phen.color)}（${esc(pairText('color'))}）</span>
+    <span class="gene-tag">花形·${esc(ALLELE_NAMES.shape[phen.shape] || phen.shape)}（${esc(pairText('shape'))}）</span>
+    <span class="gene-tag">香气·${esc(ALLELE_NAMES.scent[phen.scent] || phen.scent)}（${esc(pairText('scent'))}）</span>
   </div>`;
 }
 

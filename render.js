@@ -906,7 +906,8 @@ function renderBreeding(view) {
   const recipes = breeding.recipes || [];
   const jobs = breeding.jobs || [];
   const specimens = breeding.specimens || [];
-  const items = breeding.items || [];
+  const allBreedingItems = breeding.breedingItems || breeding.items || [];
+  const items = allBreedingItems.filter((item) => Number(item.owned ?? item.quantity ?? 0) > 0);
   const readyJobs = jobs.filter((job) => job.status === 'READY' || currentNow() >= new Date(job.finishesAt).getTime());
   const readyBannerHtml = readyJobs.length
     ? `<div class="lab-ready-banner" data-guide="lab-ready-banner">
@@ -953,6 +954,15 @@ function renderBreeding(view) {
     )
     .join('');
 
+  const isDemoMode = typeof mode !== 'undefined' && mode === 'demo';
+  const boosterItem = allBreedingItems.find((entry) => entry.key === 'breeding_booster');
+  const boosterQty = Number(boosterItem?.owned ?? boosterItem?.quantity ?? 0);
+  const speedupLabel = isDemoMode
+    ? '加速 (5 金币)'
+    : boosterQty > 0
+      ? `加速（速生花露 ${boosterQty}）`
+      : '加速（需速生花露）';
+  const speedupDisabledByItem = !isDemoMode && boosterQty <= 0;
   const jobCards = jobs.length
     ? jobs
         .map((job) => {
@@ -971,7 +981,7 @@ function renderBreeding(view) {
             <div class="row between" style="margin-top:8px;flex-wrap:wrap;gap:8px">
               <span class="countdown muted tiny">${ready ? '胚珠已成熟，可以领取' : formatRemaining(Math.max(0, finishes - currentNow()))}</span>
               <div class="row">
-                <button class="ghost-btn small-btn" data-action="speedup-breeding-job" data-job="${esc(job.id)}" ${ready ? 'disabled' : ''}>加速 (5 金币)</button>
+                <button class="ghost-btn small-btn" data-action="speedup-breeding-job" data-job="${esc(job.id)}" data-needs-item="${speedupDisabledByItem ? '1' : '0'}" ${ready || speedupDisabledByItem ? 'disabled' : ''}>${speedupLabel}</button>
                 <button class="primary-btn small-btn" data-action="claim-breeding-job" data-job="${esc(job.id)}" ${ready ? '' : 'disabled'}>领取种子</button>
               </div>
             </div>
@@ -983,14 +993,18 @@ function renderBreeding(view) {
   const seedHtml = seeds.length
     ? `<div class="grid grid-2" data-guide="lab-seeds">${seeds
         .map((seed) => {
-          const phenotype = seed.phenotype || phenotypeOf(seed.genes);
+          const fallbackFlower = flowerByKey(seed.speciesKey);
+          const seedGenes = seed.genes || fallbackFlower.genes || null;
+          const phenotype = seed.phenotype || phenotypeOf(seedGenes);
           const grade = seed.grade || 'COMMON';
+          const parentALabel = seed.parentAName || flowerName(seed.parentAKey || seed.speciesKey);
+          const parentBLabel = seed.parentBName || flowerName(seed.parentBKey || seed.speciesKey);
           return `<div class="card">
             <div class="row between">
-              <div class="flower-head">${avatarHtml(seed.speciesKey)}<div><strong>${esc(seed.speciesName)}</strong><div class="muted tiny">${esc(seed.parentAKey)} × ${esc(seed.parentBKey)}${seed.parentCKey ? ` × ${esc(seed.parentCKey)}` : ''} · 第 ${esc(seed.generation || 1)} 代</div></div></div>
+              <div class="flower-head">${avatarHtml(seed.speciesKey)}<div><strong>${esc(seed.speciesName || flowerName(seed.speciesKey))}</strong><div class="muted tiny">${esc(parentALabel)} × ${esc(parentBLabel)}${seed.parentCKey ? ` × ${esc(seed.parentCName || seed.parentCKey)}` : ''} · 第 ${esc(seed.generation || 1)} 代</div></div></div>
               <div class="row" style="gap:6px;flex-wrap:wrap">${gradeBadgeHtml(grade)}<span class="badge ${seed.source === 'BREEDING' ? 'gold' : 'blue'}">${esc(SOURCE_LABELS[seed.source] || seed.source)}</span></div>
             </div>
-            ${geneTags(seed.genes, phenotype)}
+            ${geneTags(seedGenes, phenotype)}
             <div class="row between" style="margin-top:10px">
               <span class="muted tiny">获得于 ${esc(formatTime(seed.createdAt))}</span>
               <button class="primary-btn small-btn" data-action="plant-seed" data-seed="${esc(seed.id)}">播种到空地</button>
@@ -1003,7 +1017,7 @@ function renderBreeding(view) {
   const itemChecks = items.length
     ? `<div class="lab-items">${items
         .map(
-          (item) => `<label class="lab-item-check"><input type="checkbox" data-cross-item="${esc(item.key)}" /> <span><strong>${esc(item.name)}</strong> <em class="muted tiny">×${esc(item.quantity)}</em><br><span class="muted tiny">${esc(item.description || '')}</span></span></label>`,
+          (item) => `<label class="lab-item-check"><input type="checkbox" data-cross-item="${esc(item.key)}" /> <span><strong>${esc(item.name)}</strong> <em class="muted tiny">×${esc(item.owned ?? item.quantity ?? 0)}</em><br><span class="muted tiny">${esc(item.description || '')}</span></span></label>`,
         )
         .join('')}</div>`
     : '<div class="muted tiny">还没有杂交道具，可在商店购买花粉稳定剂、基因催化剂、星辉稳定剂或月华营养液。</div>';
@@ -1571,8 +1585,28 @@ function renderFlowerMarket(view) {
 
 // ================= 更多 =================
 
+function accountInfo(view) {
+  const acc = view?.account || null;
+  const profile = view?.social?.profile || {};
+  const isDemo = typeof mode !== 'undefined' && mode === 'demo';
+  const kind = isDemo ? 'DEMO' : acc?.kind || 'GUEST';
+  const isGuest = isDemo || kind === 'GUEST';
+  return {
+    isDemo,
+    isGuest,
+    kind,
+    username: acc?.username || null,
+    email: acc?.email || null,
+    nickname: profile.nickname || acc?.nickname || acc?.username || (isDemo ? '演示花匠' : '游客花匠'),
+    friendCode: profile.friendCode || acc?.friendCode || '',
+    playerId: profile.playerId || acc?.playerId || '',
+    level: profile.level || 1,
+  };
+}
+
 function renderMore(view) {
   const profile = view.social?.profile || {};
+  const account = accountInfo(view);
   const unread = Number(view.notifications?.unreadCount || 0);
   const links = [
     ['market', '💰', '花市与赠礼', '出售、分解、挂单、拍卖与好友赠花'],
@@ -1595,14 +1629,33 @@ function renderMore(view) {
       </button>`,
     )
     .join('');
+  const accountBadge = account.isDemo
+    ? '<span class="badge gray">演示模式</span>'
+    : account.isGuest
+      ? '<span class="badge gold">游客账号</span>'
+      : '<span class="badge green">正式账号</span>';
+  const accountDetail = account.isDemo
+    ? '当前使用本地演示数据，切换到正式服后可登录或注册账号'
+    : account.isGuest
+      ? '游客进度仅保存在本设备，绑定账号后可跨设备登录并保留花园进度'
+      : `${account.username ? `@${esc(account.username)}` : '已登录'}${account.email ? ` · ${esc(account.email)}` : ''}`;
   return `<div class="app-page more-page">
-    <div class="card more-profile">
-      <div class="row between" style="flex-wrap:wrap;gap:8px">
-        <div>
-          <strong>${esc(profile.nickname || '花匠')}</strong> <span class="badge blue">Lv.${esc(profile.level || 1)}</span>
-          <div class="muted tiny">好友码 ${esc(profile.friendCode || '-')} · ${esc(profile.title || '花园新手')}</div>
+    <div class="card more-profile account-hero-card">
+      <div class="account-hero-main">
+        <div class="account-avatar lg">${account.isGuest ? '🌱' : '🌸'}</div>
+        <div style="flex:1;min-width:0">
+          <div class="row" style="gap:6px;flex-wrap:wrap;align-items:center">
+            <strong style="font-size:16px">${esc(account.nickname)}</strong>
+            <span class="badge blue">Lv.${esc(account.level)}</span>
+            ${accountBadge}
+          </div>
+          <div class="muted tiny" style="margin-top:4px">${accountDetail}</div>
+          <div class="muted tiny" style="margin-top:2px">好友码 ${esc(account.friendCode || profile.friendCode || '-')} · ${esc(profile.title || '花园新手')}</div>
         </div>
-        <button class="ghost-btn small-btn" data-action="goto-tab" data-tab="social">好友</button>
+      </div>
+      <div class="row" style="flex-wrap:wrap;gap:8px;margin-top:12px">
+        <button class="primary-btn small-btn" data-action="open-auth">${account.isDemo ? '登录 / 注册' : account.isGuest ? '登录 / 注册 / 绑定' : '账号中心'}</button>
+        <button class="ghost-btn small-btn" data-action="goto-tab" data-tab="social">我的好友</button>
       </div>
     </div>
     <div class="card more-list">${linkRows}</div>
@@ -1619,12 +1672,173 @@ function renderMore(view) {
   </div>`;
 }
 
-// ================= 弹层：场景详情 / 场景图鉴 / 收获揭示 / 花库操作 =================
+// ================= 弹层：账号 / 场景详情 / 场景图鉴 / 收获揭示 / 花库操作 =================
+
+function authResendLabel(modal) {
+  const remain = modal?.resendUntil ? Math.ceil((modal.resendUntil - Date.now()) / 1000) : 0;
+  return remain > 0 ? `${remain}s 后重发` : '发送验证码';
+}
+
+function renderAuthModal(view) {
+  const modal = window.authModal;
+  if (!modal) return '';
+  const acc = accountInfo(view);
+  const tab = modal.tab || 'account';
+  const resendRemain = modal.resendUntil ? Math.ceil((modal.resendUntil - Date.now()) / 1000) : 0;
+  const titles = {
+    account: ['账号中心', '管理登录状态与账号绑定'],
+    login: ['登录账号', '使用用户名或邮箱登录，跨设备同步花园进度'],
+    register: ['注册新账号', '验证邮箱后即可创建正式账号'],
+    bind: ['绑定当前游客账号', '绑定后保留当前花园进度，并可在其他设备登录'],
+    reset: ['重置密码', '通过邮箱验证码设置新密码'],
+  };
+  const icons = { account: '👤', login: '🔑', register: '✨', bind: '🔗', reset: '📮' };
+  const [title, subtitle] = titles[tab] || titles.account;
+  const messageHtml = modal.error
+    ? `<div class="auth-message error" id="auth-message">${esc(modal.error)}</div>`
+    : modal.info
+      ? `<div class="auth-message success" id="auth-message">${esc(modal.info)}</div>`
+      : '<div class="auth-message" id="auth-message"></div>';
+  const tabsBar = tab === 'account'
+    ? ''
+    : `<div class="auth-tabs">
+        <button class="auth-tab${tab === 'login' ? ' active' : ''}" data-action="auth-tab" data-tab="login">登录</button>
+        <button class="auth-tab${tab === 'register' ? ' active' : ''}" data-action="auth-tab" data-tab="register">注册</button>
+        <button class="auth-tab${tab === 'bind' ? ' active' : ''}" data-action="auth-tab" data-tab="bind">绑定游客</button>
+      </div>`;
+  const codeRow = (purpose) => `<div class="auth-code-row">
+      <input id="auth-code" class="auth-input" type="text" inputmode="numeric" maxlength="6" autocomplete="one-time-code" placeholder="6 位邮箱验证码" />
+      <button type="button" class="ghost-btn small-btn auth-code-btn" id="auth-send-code-btn" data-action="auth-send-code" data-purpose="${purpose}"${resendRemain > 0 ? ' disabled' : ''}>${resendRemain > 0 ? `${resendRemain}s 后重发` : '发送验证码'}</button>
+    </div>`;
+
+  let body = '';
+  if (tab === 'account') {
+    const statusRows = acc.isDemo
+      ? '<div class="auth-info-row"><span>当前模式</span><strong>演示模式（本地数据）</strong></div>'
+      : acc.isGuest
+        ? `<div class="auth-info-row"><span>账号类型</span><strong>游客账号（仅本设备）</strong></div>
+           <div class="auth-info-row"><span>好友码</span><strong>${esc(acc.friendCode || '-')}</strong></div>`
+        : `<div class="auth-info-row"><span>账号类型</span><strong>正式账号</strong></div>
+           <div class="auth-info-row"><span>用户名</span><strong>${esc(acc.username || '-')}</strong></div>
+           <div class="auth-info-row"><span>邮箱</span><strong>${esc(acc.email || '-')}</strong></div>
+           <div class="auth-info-row"><span>好友码</span><strong>${esc(acc.friendCode || '-')}</strong></div>`;
+    const actions = acc.isDemo
+      ? `<div class="auth-tip">演示模式的数据只保存在本机浏览器中。切换到正式服后，可以自动连接后台并登录或注册账号。</div>
+         <button class="primary-btn auth-submit-btn" data-action="auth-switch-api">切换到正式服</button>
+         <button class="ghost-btn auth-secondary-btn" data-action="close-modal">继续体验演示</button>`
+      : acc.isGuest
+        ? `<div class="auth-tip">当前是游客账号，进度只保存在这台设备的浏览器里。绑定账号后，进度会永久保留并可跨设备登录。</div>
+         <button class="primary-btn auth-submit-btn" data-action="auth-tab" data-tab="bind">绑定当前游客账号（保留进度）</button>
+         <div class="auth-split-actions">
+           <button class="ghost-btn small-btn" data-action="auth-tab" data-tab="login">登录已有账号</button>
+           <button class="ghost-btn small-btn" data-action="auth-tab" data-tab="register">注册新账号</button>
+         </div>`
+        : `<div class="auth-tip">当前已登录正式账号，花园进度会自动同步到后台。</div>
+         <button class="primary-btn auth-submit-btn" data-action="close-modal">继续游戏</button>
+         <div class="auth-split-actions">
+           <button class="ghost-btn small-btn" data-action="auth-tab" data-tab="login">切换账号</button>
+           <button class="ghost-btn small-btn danger-btn" data-action="auth-logout">退出登录</button>
+         </div>`;
+    body = `<div class="auth-account-card">
+        <div class="account-avatar lg">${acc.isGuest ? '🌱' : '🌸'}</div>
+        <div style="flex:1;min-width:0">
+          <div class="row" style="gap:6px;flex-wrap:wrap;align-items:center">
+            <strong style="font-size:16px">${esc(acc.nickname)}</strong>
+            <span class="badge ${acc.isDemo ? 'gray' : acc.isGuest ? 'gold' : 'green'}">${acc.isDemo ? '演示模式' : acc.isGuest ? '游客账号' : '正式账号'}</span>
+          </div>
+          <div class="auth-info-list">${statusRows}</div>
+        </div>
+      </div>
+      ${actions}`;
+  } else if (tab === 'login') {
+    body = `<form class="auth-form" onsubmit="return false">
+        <label class="auth-field"><span>用户名或邮箱</span>
+          <input id="auth-account" class="auth-input" type="text" autocomplete="username" placeholder="输入用户名或邮箱" />
+        </label>
+        <label class="auth-field"><span>密码</span>
+          <input id="auth-password" class="auth-input" type="password" autocomplete="current-password" placeholder="输入登录密码" />
+        </label>
+        <div class="auth-form-row"><button type="button" class="auth-link" data-action="auth-tab" data-tab="reset">忘记密码？</button></div>
+        ${messageHtml}
+        <button type="button" class="primary-btn auth-submit-btn" data-action="auth-submit">登录</button>
+        <div class="auth-foot">还没有正式账号？<button type="button" class="auth-link" data-action="auth-tab" data-tab="register">立即注册</button>${acc.isGuest ? '，或<button type="button" class="auth-link" data-action="auth-tab" data-tab="bind">绑定当前游客</button>' : ''}</div>
+      </form>`;
+  } else if (tab === 'register') {
+    body = `<form class="auth-form" onsubmit="return false">
+        <label class="auth-field"><span>用户名</span>
+          <input id="auth-username" class="auth-input" type="text" autocomplete="username" maxlength="20" placeholder="3-20 位字母、数字或下划线" />
+        </label>
+        <label class="auth-field"><span>邮箱</span>
+          <input id="auth-email" class="auth-input" type="email" autocomplete="email" placeholder="用于接收验证码和找回密码" />
+        </label>
+        <div class="auth-field"><span>邮箱验证码</span>${codeRow('REGISTER')}</div>
+        <label class="auth-field"><span>设置密码</span>
+          <input id="auth-password" class="auth-input" type="password" autocomplete="new-password" placeholder="8-64 位密码" />
+        </label>
+        ${messageHtml}
+        <button type="button" class="primary-btn auth-submit-btn" data-action="auth-submit">注册并登录</button>
+        <div class="auth-foot">已有账号？<button type="button" class="auth-link" data-action="auth-tab" data-tab="login">去登录</button></div>
+        ${acc.isGuest ? '<div class="auth-tip small">注册新账号会创建新的花园进度；如果想保留当前游客进度，请使用「绑定游客」。</div>' : ''}
+      </form>`;
+  } else if (tab === 'bind') {
+    body = acc.isDemo
+      ? `<div class="auth-tip">演示模式无需绑定账号，请先切换到正式服。</div><button class="primary-btn auth-submit-btn" data-action="auth-switch-api">切换到正式服</button>`
+      : !acc.isGuest
+        ? `<div class="auth-tip">当前已是正式账号，无需重复绑定。</div><button class="primary-btn auth-submit-btn" data-action="close-modal">返回花园</button>`
+        : `<form class="auth-form" onsubmit="return false">
+        <label class="auth-field"><span>用户名</span>
+          <input id="auth-username" class="auth-input" type="text" autocomplete="username" maxlength="20" placeholder="3-20 位字母、数字或下划线" />
+        </label>
+        <label class="auth-field"><span>邮箱</span>
+          <input id="auth-email" class="auth-input" type="email" autocomplete="email" placeholder="用于接收验证码和登录" />
+        </label>
+        <div class="auth-field"><span>邮箱验证码</span>${codeRow('BIND')}</div>
+        <label class="auth-field"><span>设置密码</span>
+          <input id="auth-password" class="auth-input" type="password" autocomplete="new-password" placeholder="8-64 位密码" />
+        </label>
+        ${messageHtml}
+        <button type="button" class="primary-btn auth-submit-btn" data-action="auth-submit">绑定并保留当前进度</button>
+        <div class="auth-tip small">绑定后，当前游客账号的花园、花朵与仓库进度都会保留，并可用用户名或邮箱在其他设备登录。</div>
+      </form>`;
+  } else if (tab === 'reset') {
+    body = `<form class="auth-form" onsubmit="return false">
+        <label class="auth-field"><span>注册邮箱</span>
+          <input id="auth-email" class="auth-input" type="email" autocomplete="email" placeholder="输入注册时使用的邮箱" />
+        </label>
+        <div class="auth-field"><span>邮箱验证码</span>${codeRow('RESET')}</div>
+        <label class="auth-field"><span>新密码</span>
+          <input id="auth-password" class="auth-input" type="password" autocomplete="new-password" placeholder="8-64 位新密码" />
+        </label>
+        ${messageHtml}
+        <button type="button" class="primary-btn auth-submit-btn" data-action="auth-submit">重置密码</button>
+        <div class="auth-foot"><button type="button" class="auth-link" data-action="auth-tab" data-tab="login">‹ 返回登录</button></div>
+      </form>`;
+  }
+
+  return `<div class="modal app-modal auth-modal" data-modal="auth">
+    <div class="modal-card auth-modal-card">
+      <div class="auth-head">
+        <div class="auth-head-icon">${icons[tab] || '👤'}</div>
+        <div style="flex:1;min-width:0">
+          <h3 class="auth-title">${title}</h3>
+          <p class="auth-subtitle">${subtitle}</p>
+        </div>
+        <button class="panel-close" data-action="close-modal" aria-label="关闭">✕</button>
+      </div>
+      ${tabsBar}
+      <div class="auth-body">${body}</div>
+    </div>
+  </div>`;
+}
 
 function renderModals(view) {
   let html = '';
   const zone = window.currentZone || 'main';
   const { level, tier, tierInfo } = sceneWorldInfo(view);
+
+  if (window.authModal) {
+    html += renderAuthModal(view);
+  }
 
   if (window.shopConfirmItem) {
     const confirm = window.shopConfirmItem;
@@ -1697,7 +1911,7 @@ function renderModals(view) {
           <div class="lab-help-card"><h4>④ 常见问题</h4><ul>
             <li>培育完成会有待领取横幅与红点提醒。</li>
             <li>领取成功会弹出庆祝提示，种子进入「我的种子」。</li>
-            <li>加速需要 5 金币，可直接点击培育中的任务加速。</li>
+            <li>正式服加速消耗道具「速生花露」（商店购买）；演示模式为 5 金币。</li>
           </ul></div>
         </div>
         <div class="row" style="margin-top:14px;justify-content:flex-end;gap:8px;flex-wrap:wrap">

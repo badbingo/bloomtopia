@@ -812,6 +812,13 @@
     }
 
     const cfg = overlay.cfg;
+    const cardEl = root.querySelector('.guide-card');
+    if (cardEl) {
+      const barEl = document.querySelector('.app-topbar');
+      const barH = barEl ? barEl.getBoundingClientRect().height : 0;
+      const cardTop = Math.max(Number(cfg.cardTop) || 76, barH + 8);
+      cardEl.style.top = `${cardTop}px`;
+    }
     const spotlight = root.querySelector('[data-guide-spot]');
     const ring = root.querySelector('[data-guide-ring]');
     const blockers = root.querySelector('[data-guide-blockers]');

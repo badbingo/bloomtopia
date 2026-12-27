@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <meta name="description" content="Bloomtopia 花园世界网页版：与 App 同步的花园、场景、遗传实验室、商店、图鉴、好友与花市赠礼" />
   <title>Bloomtopia 花园世界</title>
-  <link rel="stylesheet" href="./style.css?v=20261227a" />
+  <link rel="stylesheet" href="./style.css?v=20261227b" />
 </head>
 <body>
   <div class="bg-blob bg-blob-1"></div>
@@ -20,6 +20,10 @@
       </div>
     </div>
     <div class="wallet" id="wallet"></div>
+    <button id="btn-account" class="account-chip" aria-label="账号中心">
+      <span class="account-avatar">👤</span>
+      <span class="account-text"><strong id="account-name">游客</strong><em id="account-role">连接中</em></span>
+    </button>
     <div class="top-actions">
       <div class="mode-switch">
         <button id="btn-mode-demo" class="mode-btn">演示</button>
@@ -59,16 +63,16 @@
       <p id="api-status" class="api-status"></p>
       <div class="modal-actions">
         <button class="ghost-btn" id="btn-api-close">关闭</button>
-        <button class="primary-btn" id="btn-api-connect">游客登录并连接</button>
+        <button class="primary-btn" id="btn-api-connect">保存并重新连接</button>
       </div>
     </div>
   </div>
 
-  <script src="./data.js?v=20261227a"></script>
-  <script src="./demo.js?v=20261227a"></script>
-  <script src="./api.js?v=20261227a"></script>
-  <script src="./render.js?v=20261227a"></script>
-  <script src="./guides.js?v=20261227a"></script>
-  <script src="./app.js?v=20261227a"></script>
+  <script src="./data.js?v=20261227b"></script>
+  <script src="./demo.js?v=20261227b"></script>
+  <script src="./api.js?v=20261227b"></script>
+  <script src="./render.js?v=20261227b"></script>
+  <script src="./guides.js?v=20261227b"></script>
+  <script src="./app.js?v=20261227b"></script>
 </body>
 </html>
