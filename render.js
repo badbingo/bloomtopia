@@ -105,6 +105,7 @@ function renderGarden(view, mode) {
       const isDiamond = flowerIsDiamondSpecies(job.flowerKey, job.traits);
       const potRarity = isDiamond ? 'LEGENDARY' : (flowerSpeciesRarity(job.flowerKey, rarity, job.traits) === 'RARE' ? 'RARE' : rarity);
       return `<button class="garden-plot${selected ? ' selected' : ''}${ready ? ' ready' : ''}" style="${style}" data-action="select-plot" data-plot="${index}" data-pos-x="${pos.nx}" data-pos-y="${pos.ny}" data-job-started="${started}" data-job-finishes="${finishes}" data-flower-key="${esc(job.flowerKey)}" data-flower-grade="${esc(grade || '')}" aria-label="花盆 ${index + 1} ${esc(job.flowerName || flowerName(job.flowerKey))}">
+        <span class="plot-ground-shadow"></span>
         <span class="plot-pot"><img src="${potImageForRarity(potRarity)}" alt="" draggable="false"></span>
         <span class="plot-flower-holder">${flowerSvg(job.flowerKey, { stage, progress: percent / 100, grade, traits: job.traits || null, rarity })}</span>
         <span class="plot-badge${ready ? ' ready' : ''}">${ready ? `可收获${grade ? `·${gradeShortStars(grade)}` : ''}` : `生长中 ${formatRemaining(remaining)}`}</span>
@@ -128,7 +129,7 @@ function renderGarden(view, mode) {
       const pos = decorationNormalizedPosition(deco);
       const point = lawnPointPercent(zone, pos.nx, pos.ny);
       const depth = 0.92 + (1 - pos.ny) * 0.14;
-      return `<span class="scene-deco" style="left:${point.left.toFixed(2)}%;top:${point.top.toFixed(2)}%;--depth:${depth.toFixed(3)}" data-deco-slot="${esc(deco.slot)}" data-deco-key="${esc(deco.decorationKey || '')}" data-zone="${esc(zone)}" title="${esc(deco.name)}">${decorationSvg(deco.decorationKey)}<em>${esc(deco.name)}</em></span>`;
+      return `<span class="scene-deco" style="left:${point.left.toFixed(2)}%;top:${point.top.toFixed(2)}%;--depth:${depth.toFixed(3)}" data-deco-slot="${esc(deco.slot)}" data-deco-key="${esc(deco.decorationKey || '')}" data-zone="${esc(zone)}" title="${esc(deco.name)}"><span class="deco-ground-shadow"></span>${decorationSvg(deco.decorationKey)}<em>${esc(deco.name)}</em></span>`;
     })
     .join('');
 

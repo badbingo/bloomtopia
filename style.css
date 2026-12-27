@@ -4171,3 +4171,37 @@ td { border-bottom: 1px solid rgba(255, 220, 150, 0.08); }
 @media (max-width: 600px) {
   .cine2-pill { max-width: 63vw; }
 }
+
+/* 花盆与花园摆件双层接地阴影：与 iOS 一致，内芯压实 + 外圈柔光暗晕 */
+.garden-plot .plot-ground-shadow {
+  position: absolute;
+  left: 50%;
+  bottom: -5px;
+  width: 88%;
+  height: 22px;
+  transform: translateX(-50%);
+  border-radius: 50%;
+  background: radial-gradient(ellipse at center, rgba(10, 28, 15, 0.42) 0%, rgba(10, 28, 15, 0.24) 42%, rgba(10, 28, 15, 0) 78%);
+  filter: blur(1px);
+  pointer-events: none;
+  z-index: 0;
+}
+.plot-pot { z-index: 2; }
+.scene-deco .deco-ground-shadow {
+  position: absolute;
+  left: 50%;
+  bottom: -4px;
+  width: 86%;
+  height: 18px;
+  transform: translateX(-50%);
+  border-radius: 50%;
+  background: radial-gradient(ellipse at center, rgba(10, 26, 14, 0.44) 0%, rgba(10, 26, 14, 0.24) 45%, rgba(10, 26, 14, 0) 80%);
+  filter: blur(1.5px);
+  pointer-events: none;
+  z-index: -1;
+}
+.scene-deco[data-deco-key="decor_wind_chime"] .deco-ground-shadow,
+.scene-deco[data-deco-key="decor_scarecrow"] .deco-ground-shadow {
+  width: 56%;
+  height: 14px;
+}
