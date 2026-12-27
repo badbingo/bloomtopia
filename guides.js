@@ -2,7 +2,9 @@
  * 说明：本文件仅包含 Web 前端引导逻辑与 UI，不包含任何 App 源代码。
  */
 (function () {
-  const STORY_PREFIX = 'bloomtopia-garden-story-v1:';
+  const T = (zh, vars) => (window.BloomI18n ? window.BloomI18n.t(zh, vars) : zh);
+  const LANG = () => (window.BloomI18n ? window.BloomI18n.getLang() : 'zh');
+  const STORY_PREFIX = 'bloomtopia-garden-story-v2:';
   const SHOP_SEEN_PREFIX = 'bloomtopia-shop-guide-seen-v1:';
   const LAB_SEEN_PREFIX = 'bloomtopia-lab-guide-seen-v1:';
   const NOTIFIED_PREFIX = 'bloomtopia-notified-jobs-v1:';
@@ -320,8 +322,8 @@
             changed = true;
             if (wasWaiting) {
               if (typeof activeTab !== 'undefined' && activeTab !== 'garden') {
-                safeToast('花开了！回花园收获第一朵花吧');
-                showBrowserNotification('花开了！', '你在院子里种下的花成熟了，快回花园收获第一朵花吧。');
+                safeToast(T('花开了！回花园收获第一朵花吧'));
+                showBrowserNotification(T('花开了！'), T('你在院子里种下的花成熟了，快回花园收获第一朵花吧。'));
               }
             }
           }
@@ -397,8 +399,8 @@
         return {
           stepText: '1/5',
           icon: '🌱',
-          title: '把嫩芽移栽到花圃',
-          detail: '选一颗花种，再点击「播种」，把这株发芽的种子种进花圃。',
+          title: T('把生命种子种进花圃'),
+          detail: T('花圃已经准备好啦！确认花种是「星尘豌豆」，再点击下方金色的「种下生命种子」按钮。'),
           anchor: '[data-guide="garden-sow"]',
           primaryTitle: null,
           primaryAction: null,
@@ -409,8 +411,8 @@
       return {
         stepText: '1/5',
         icon: '👆',
-        title: '院子里，种子发芽了',
-        detail: '点一下发着微光的嫩芽，把它移栽到花圃里，开始你的第一朵花。',
+        title: T('花屿的草坪上，生命种子在发光'),
+        detail: T('点一下草坪上发着微光的种子，把它种进花圃，开始你的第一朵花。'),
         anchor: '[data-guide="garden-sprout"]',
         primaryTitle: null,
         primaryAction: null,
@@ -426,8 +428,8 @@
           return {
             stepText: '2/5',
             icon: '💧',
-            title: '给小芽浇水',
-            detail: '点击「浇水」，让土壤保持湿润，小芽才会健康长大。',
+            title: T('给生命种子浇水'),
+            detail: T('点击「浇水」，让土壤保持湿润，小芽才会健康长大。'),
             anchor: '[data-guide="garden-water"]',
             primaryTitle: null,
             primaryAction: null,
@@ -438,10 +440,10 @@
         return {
           stepText: '2/5',
           icon: '👆',
-          title: '照料你的小芽',
-          detail: '点一下花圃里的小芽，打开照料面板。',
+          title: T('照料你的生命种子'),
+          detail: T('点一下花圃里的小芽，打开照料面板。'),
           anchor: null,
-          primaryTitle: '打开照料面板',
+          primaryTitle: T('打开照料面板'),
           primaryAction: 'story-open-plot',
           skipAction: 'story-skip',
         };
@@ -451,8 +453,8 @@
           return {
             stepText: '3/5',
             icon: '🌿',
-            title: '给小芽施肥',
-            detail: '点击「施肥」，补充养分，小芽会长得更壮。',
+            title: T('给小芽施肥'),
+            detail: T('点击「施肥」，补充养分，小芽会长得更壮。'),
             anchor: '[data-guide="garden-fertilize"]',
             primaryTitle: null,
             primaryAction: null,
@@ -463,10 +465,10 @@
         return {
           stepText: '3/5',
           icon: '👆',
-          title: '继续照料小芽',
-          detail: '点一下花圃里的小芽，打开照料面板。',
+          title: T('继续照料小芽'),
+          detail: T('点一下花圃里的小芽，打开照料面板。'),
           anchor: null,
-          primaryTitle: '打开照料面板',
+          primaryTitle: T('打开照料面板'),
           primaryAction: 'story-open-plot',
           skipAction: 'story-skip',
         };
@@ -479,10 +481,10 @@
         return {
           stepText: '4/5',
           icon: '⏳',
-          title: '小芽正在成长',
-          detail: '浇水和施肥都完成啦！接下来只要耐心等待。成熟后我会提醒你回来收获。',
+          title: T('生命种子正在苏醒'),
+          detail: T('浇水和施肥都完成啦！晚星留下的生命种子只需要大约 5 分钟就会盛开，成熟后我会提醒你回来收获。'),
           anchor: null,
-          primaryTitle: '知道了',
+          primaryTitle: T('知道了'),
           primaryAction: 'story-waiting-dismiss',
           skipAction: 'story-skip',
           dim: false,
@@ -504,8 +506,8 @@
         return {
           stepText: '5/5',
           icon: '✨',
-          title: '花开了！',
-          detail: '点击「收获」，收下你亲手种出的第一朵花。',
+          title: T('花开了！'),
+          detail: T('点击「收获」，收下你亲手种出的第一朵花。'),
           anchor: '[data-guide="garden-harvest"]',
           primaryTitle: null,
           primaryAction: null,
@@ -516,10 +518,10 @@
       return {
         stepText: '5/5',
         icon: '👆',
-        title: '第一朵花开了！',
-        detail: '点击花圃里盛开的花，把它收获下来吧。',
+        title: T('第一朵花开了！'),
+        detail: T('点击花圃里盛开的花，把它收获下来吧。'),
         anchor: null,
-        primaryTitle: '去收获',
+        primaryTitle: T('去收获'),
         primaryAction: 'story-open-plot',
         skipAction: 'story-skip',
       };
@@ -532,10 +534,10 @@
       return {
         stepText: '1/3',
         icon: '🪙',
-        title: '钱包与货币',
-        detail: '这里显示你拥有的金币与星辰。商品会标价其中一种货币，余额不足时无法购买。',
+        title: T('钱包与货币'),
+        detail: T('这里显示你拥有的金币与星辰。商品会标价其中一种货币，余额不足时无法购买。'),
         anchor: '#wallet',
-        primaryTitle: '下一步',
+        primaryTitle: T('下一步'),
         primaryAction: 'shop-next',
         skipAction: 'shop-skip',
         cardTop: 76,
@@ -545,10 +547,10 @@
       return {
         stepText: '2/3',
         icon: '🔍',
-        title: '搜索与分类',
-        detail: '按「花朵 / 种子 / 肥料 / 装饰」快速筛选，也可以在上方搜索框直接搜索想要的商品。',
+        title: T('搜索与分类'),
+        detail: T('按「花朵 / 种子 / 肥料 / 装饰」快速筛选，也可以在上方搜索框直接搜索想要的商品。'),
         anchor: '[data-guide="shop-filter"]',
-        primaryTitle: '下一步',
+        primaryTitle: T('下一步'),
         primaryAction: 'shop-next',
         skipAction: 'shop-skip',
         cardTop: 76,
@@ -558,10 +560,10 @@
       return {
         stepText: '3/3',
         icon: '🛍',
-        title: '购买前先确认',
-        detail: '商品会标明价格与效果，点击「购买」后会先弹出确认。种子购买后可在花园播种。',
+        title: T('购买前先确认'),
+        detail: T('商品会标明价格与效果，点击「购买」后会先弹出确认。种子购买后可在花园播种。'),
         anchor: '[data-guide="shop-item"]',
-        primaryTitle: '开始购物',
+        primaryTitle: T('开始购物'),
         primaryAction: 'shop-next',
         skipAction: 'shop-skip',
         cardTop: 76,
@@ -576,10 +578,10 @@
       return {
         stepText: '1/4',
         icon: '🌿',
-        title: '第 1 步：选择母本和父本',
-        detail: '在亲本 A / 亲本 B 中各选一朵花，亲本 C 可选（三亲杂交）。母本决定株型和主色，父本影响副色和瓣形。',
+        title: T('第 1 步：选择母本和父本'),
+        detail: T('在亲本 A / 亲本 B 中各选一朵花，亲本 C 可选（三亲杂交）。母本决定株型和主色，父本影响副色和瓣形。'),
         anchor: '[data-guide="lab-parents"]',
-        primaryTitle: '下一步',
+        primaryTitle: T('下一步'),
         primaryAction: 'lab-next',
         skipAction: 'lab-skip',
         cardTop: 76,
@@ -590,10 +592,10 @@
       return {
         stepText: '2/4',
         icon: '🧪',
-        title: '第 2 步：选择杂交道具',
-        detail: '可选花粉稳定剂、基因催化剂等道具，提高成功率或稀有品级概率；没有道具也可以直接培育。',
+        title: T('第 2 步：选择杂交道具'),
+        detail: T('可选花粉稳定剂、基因催化剂等道具，提高成功率或稀有品级概率；没有道具也可以直接培育。'),
         anchor: '[data-guide="lab-items"]',
-        primaryTitle: '下一步',
+        primaryTitle: T('下一步'),
         primaryAction: 'lab-next',
         skipAction: 'lab-skip',
         cardTop: 76,
@@ -604,10 +606,10 @@
       return {
         stepText: '3/4',
         icon: '⚡',
-        title: '第 3 步：开始培育',
-        detail: '确认亲本与道具后点击「开始培育」。培育会消耗金币，完成后回到「培育中的胚珠」领取种子。',
+        title: T('第 3 步：开始培育'),
+        detail: T('确认亲本与道具后点击「开始培育」。培育会消耗金币，完成后回到「培育中的胚珠」领取种子。'),
         anchor: '[data-guide="lab-cross"]',
-        primaryTitle: '下一步',
+        primaryTitle: T('下一步'),
         primaryAction: 'lab-next',
         skipAction: 'lab-skip',
         cardTop: 76,
@@ -618,10 +620,10 @@
       return {
         stepText: '4/4',
         icon: '🎁',
-        title: '第 4 步：领取培育结果',
-        detail: '到点后点击「领取种子」，成功会弹出庆祝提示并进入我的种子；失败会累积保底，提高下次成功率。',
+        title: T('第 4 步：领取培育结果'),
+        detail: T('到点后点击「领取种子」，成功会弹出庆祝提示并进入我的种子；失败会累积保底，提高下次成功率。'),
         anchor: '[data-guide="lab-jobs"]',
-        primaryTitle: '知道了',
+        primaryTitle: T('知道了'),
         primaryAction: 'lab-next',
         skipAction: 'lab-skip',
         cardTop: 76,
@@ -663,7 +665,7 @@
         </div>
         <p class="guide-detail">${esc(cfg.detail)}</p>
         <div class="guide-actions">
-          <button class="guide-skip" data-guide-action="${esc(cfg.skipAction || 'skip')}">跳过引导</button>
+          <button class="guide-skip" data-guide-action="${esc(cfg.skipAction || 'skip')}">${esc(T('跳过引导'))}</button>
           <span class="guide-spacer"></span>
           ${primary}
         </div>
@@ -671,46 +673,45 @@
   }
 
   function introHtml() {
-    return `
-      <div class="guide-fullscreen" data-guide-fullscreen>
-        <div class="guide-story-card" role="dialog" aria-modal="true" aria-label="院子里，种子发芽了">
-          <div class="guide-eyebrow">序章 · 第二天清晨</div>
-          <div class="guide-story-art">
-            <span class="guide-story-glow"></span>
-            <span class="guide-story-sprout">${flowerSvg('stardust_pea', { stage: 'sprout' })}</span>
-          </div>
-          <h2 class="guide-story-title">院子里，种子发芽了</h2>
-          <p class="guide-story-text">第二天清晨，你推开院门，发现昨晚种下的种子已经冒出了嫩绿的新芽。<br><br>奶奶留下的笔记里写着：先把它移栽到花圃，记得浇水、施肥，等花开了就能收获第一份礼物。</p>
-          <div class="guide-story-actions">
-            <button class="guide-skip" data-guide-action="story-skip">跳过引导</button>
-            <button class="guide-primary" data-guide-action="story-start">开始照料 →</button>
-          </div>
-        </div>
-      </div>`;
+    return `<div class="bloom-cine-host" data-bloom-cine></div>`;
   }
 
   function epilogueHtml(state) {
     const key = state.flowerKey || 'stardust_pea';
+    const isGuest = typeof view !== 'undefined' && view?.account?.isGuest;
+    const actions = isGuest
+      ? `<button class="guide-skip" data-guide-action="story-epilogue-close">${esc(T('先逛逛'))}</button>
+         <span class="guide-spacer"></span>
+         <button class="guide-primary" data-guide-action="story-open-bind">${esc(T('注册领奖励 →'))}</button>`
+      : `<span class="guide-spacer"></span>
+         <button class="guide-primary" data-guide-action="story-epilogue-close">${esc(T('继续探索花园'))}</button>`;
+    const guestBlock = isGuest
+      ? `<div class="epilogue-reward">
+           <div class="epilogue-reward-title">${esc(T('🎁 注册正式账号 · 正式玩家注册礼'))}</div>
+           <div class="epilogue-reward-chips">
+             <span>${esc(T('🪙 金币 +300'))}</span><span>${esc(T('✨ 星辰 +30'))}</span><span>${esc(T('🌱 种子 ×3'))}</span>
+           </div>
+           <div class="epilogue-reward-note">${esc(T('保留当前花园进度，恢复满速生长，正式成为注册玩家。'))}</div>
+         </div>`
+      : '';
     return `
       <div class="guide-fullscreen" data-guide-fullscreen>
-        <div class="guide-story-card" role="dialog" aria-modal="true" aria-label="第一朵花，收成了！">
-          <div class="guide-eyebrow">序章 · 完</div>
+        <div class="guide-story-card" role="dialog" aria-modal="true" aria-label="${esc(T('第一朵花，收成了！'))}">
+          <div class="guide-eyebrow">${esc(T('序章 · 花开'))}</div>
           <div class="guide-story-art">
             <span class="guide-story-glow"></span>
             <span class="guide-story-sprout">${flowerSvg(key, { stage: 'bloom' })}</span>
           </div>
-          <h2 class="guide-story-title">第一朵花，收成了！</h2>
-          <p class="guide-story-text">你收下了亲手种出的第一朵花。奶奶说得对：只要记得浇水、施肥，耐心等待，每一颗种子都会开花。<br><br>现在，这座院子真正属于你了。</p>
-          <div class="guide-story-actions">
-            <span class="guide-spacer"></span>
-            <button class="guide-primary" data-guide-action="story-epilogue-close">继续探索花园</button>
-          </div>
+          <h2 class="guide-story-title">${esc(T('第一朵花，收成了！'))}</h2>
+          <p class="guide-story-text">${esc(T('你亲手把来自花屿的生命种子，养成了一盆美丽的花。晚星的第一句回声，已经顺着花香传进你心里。'))}<br><br>${isGuest ? esc(T('花屿还有更多花与记忆等你唤醒。注册正式账号，就能正式成为花屿的注册花匠。')) : esc(T('继续去种下更多花，把晚星的故事一段一段找回来吧。'))}</p>
+          ${guestBlock}
+          <div class="guide-story-actions">${actions}</div>
         </div>
       </div>`;
   }
 
   function waitingPillHtml() {
-    return `<button class="garden-story-pill" data-guide-action="story-open-plot">🌱 故事嫩芽成长中 · <span data-guide-pill-time>--:--</span> ›</button>`;
+    return `<button class="garden-story-pill" data-guide-action="story-open-plot">🌱 ${esc(T('生命种子成长中 ·'))} <span data-guide-pill-time>--:--</span> ›</button>`;
   }
 
   function computeOverlay() {
@@ -725,29 +726,29 @@
       }
       if (state.phase === 'skipped') return null;
       if (state.phase === 'completed') {
-        const hasModal = !!(window.harvestReveal || window.bloomActionItem || window.sceneDetailOpen || window.sceneGalleryOpen || window.labClaimResult || window.shopConfirmItem);
+        const hasModal = !!(window.harvestReveal || window.bloomActionItem || window.sceneDetailOpen || window.sceneGalleryOpen || window.labClaimResult || window.shopConfirmItem || window.authModal || window.rewardReveal);
         if (state.epilogueSeen || hasModal) return null;
-        return { kind: 'epilogue', sig: `epilogue:${state.flowerKey || 'stardust_pea'}`, html: epilogueHtml(state) };
+        return { kind: 'epilogue', sig: `epilogue:${state.flowerKey || 'stardust_pea'}:${view?.account?.isGuest ? 'guest' : 'member'}:${LANG()}`, html: epilogueHtml(state) };
       }
       const hint = storyHint(state);
       if (!hint) return null;
       if (hint.type === 'pill') {
-        return { kind: 'pill', sig: `pill:${state.plotIndex}`, html: waitingPillHtml(), state };
+        return { kind: 'pill', sig: `pill:${state.plotIndex}:${LANG()}`, html: waitingPillHtml(), state };
       }
-      const sig = `coach:${state.phase}:${hint.stepText}:${hint.title}:${hint.anchor || ''}:${hint.primaryTitle || ''}`;
+      const sig = `coach:${state.phase}:${hint.stepText}:${hint.title}:${hint.anchor || ''}:${hint.primaryTitle || ''}:${LANG()}`;
       return { kind: 'coach', cfg: hint, sig, html: coachHtml(hint), state };
     }
 
     if (tab === 'shop' && shopGuideStep > 0) {
       const hint = shopHint(shopGuideStep);
       if (!hint) return null;
-      return { kind: 'coach', cfg: hint, sig: `shop:${shopGuideStep}:${hint.anchor}`, html: coachHtml(hint) };
+      return { kind: 'coach', cfg: hint, sig: `shop:${shopGuideStep}:${hint.anchor}:${LANG()}`, html: coachHtml(hint) };
     }
 
     if ((tab === 'lab' || tab === 'breeding') && labGuideStep > 0) {
       const hint = labHint(labGuideStep);
       if (!hint) return null;
-      return { kind: 'coach', cfg: hint, sig: `lab:${labGuideStep}:${hint.anchor}`, html: coachHtml(hint) };
+      return { kind: 'coach', cfg: hint, sig: `lab:${labGuideStep}:${hint.anchor}:${LANG()}`, html: coachHtml(hint) };
     }
 
     return null;
@@ -773,6 +774,12 @@
     if (overlay.sig !== overlaySig) {
       overlaySig = overlay.sig;
       root.innerHTML = overlay.html;
+      if (overlay.kind === 'intro' && window.BloomCinematic) {
+        window.BloomCinematic.mount(root.querySelector('[data-bloom-cine]'), {
+          onStart: () => handleGuideAction('story-start'),
+          onSkip: () => handleGuideAction('story-skip'),
+        });
+      }
       const cfg = overlay.cfg;
       if (cfg && cfg.scrollAnchor) {
         const scrollKey = overlay.sig;
@@ -952,6 +959,16 @@
       refreshOverlay();
       return;
     }
+    if (action === 'story-open-bind') {
+      try {
+        if (typeof openAuthModal === 'function') openAuthModal('bind');
+      } catch (err) {
+        /* 忽略 */
+      }
+      overlaySig = '';
+      refreshOverlay();
+      return;
+    }
     if (action === 'shop-next') {
       if (shopGuideStep < 3) {
         if (shopGuideStep === 2) {
@@ -1071,6 +1088,18 @@
     }
   }
 
+  /// 游客绑定正式账号成功：结束序章引导，避免关闭注册礼弹层后再弹一遍尾声
+  function onAccountBound() {
+    const state = loadStory();
+    if (state) {
+      state.phase = 'completed';
+      state.epilogueSeen = true;
+      saveStory(state);
+    }
+    overlaySig = '';
+    refreshOverlay();
+  }
+
   // ---------- 实验室：就绪提醒 ----------
   function updateLabDot() {
     if (typeof view === 'undefined' || !view) return;
@@ -1103,8 +1132,8 @@
       writeJSON(notifiedKey(), Array.from(all));
       const tab = typeof activeTab !== 'undefined' ? activeTab : '';
       if (tab !== 'lab' && tab !== 'breeding') {
-        safeToast('培育完成！去实验室领取种子吧');
-        showBrowserNotification('培育完成', '遗传实验室有新的种子可以领取了。');
+        safeToast(T('培育完成！去实验室领取种子吧'));
+        showBrowserNotification(T('培育完成'), T('遗传实验室有新的种子可以领取了。'));
       } else if (typeof render === 'function') {
         setTimeout(() => {
           if (typeof view !== 'undefined' && view) render();
@@ -1120,12 +1149,18 @@
     if (!state || state.phase !== 'plant') return '';
     if (window.selectedPlotIndex !== null && window.selectedPlotIndex !== undefined) return '';
     const point = lawnPointPercent('main', SPRout_NX, SPROUT_NY);
-    return `<button class="scene-story-sprout" style="left:${point.left.toFixed(2)}%;top:${point.top.toFixed(2)}%" data-action="story-sprout" data-guide="garden-sprout" aria-label="昨晚的种子发芽了">
+    return `<button class="scene-story-sprout" style="left:${point.left.toFixed(2)}%;top:${point.top.toFixed(2)}%" data-action="story-sprout" data-guide="garden-sprout" aria-label="${esc(T('生命种子正在发光'))}">
       <span class="sprout-glow"></span>
       <span class="sprout-art">${flowerSvg('stardust_pea', { stage: 'sprout' })}</span>
-      <em>种子发芽了</em>
+      <em>${esc(T('点我种下生命种子'))}</em>
     </button>`;
   };
+
+  // 语言切换时重新渲染当前引导层
+  window.addEventListener('bloom-lang-change', () => {
+    overlaySig = '';
+    refreshOverlay();
+  });
 
   window.BloomGuides = {
     applyDebugParams,
@@ -1163,6 +1198,7 @@
     onGardenHarvested,
     onGardenReady,
     onLabCrossed,
+    onAccountBound,
     getShopGuideItemKey,
     finishShopGuide,
     finishLabGuide,

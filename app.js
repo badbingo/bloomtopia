@@ -41,6 +41,7 @@ function closeAllModals() {
   window.shopConfirmItem = null;
   window.labClaimResult = null;
   window.labHelpOpen = false;
+  window.rewardReveal = null;
   window.authModal = null;
   stopAuthResendTimer();
 }
@@ -393,18 +394,18 @@ function render() {
     const acc = view ? accountInfo(view) : null;
     accountBtn.classList.remove('is-guest', 'is-demo', 'is-member', 'is-offline');
     if (!acc) {
-      accountName.textContent = '连接中';
-      accountRole.textContent = '正在连接后台';
+      accountName.textContent = tr('连接中');
+      accountRole.textContent = tr('正在连接后台');
       if (accountAvatar) accountAvatar.textContent = '⏳';
       accountBtn.classList.add('is-offline');
     } else if (acc.isGuest) {
-      accountName.textContent = acc.nickname || '游客花匠';
-      accountRole.textContent = '游客账号 · 点击登录';
+      accountName.textContent = acc.nickname || tr('游客花匠');
+      accountRole.textContent = tr('游客账号 · 注册领奖励');
       if (accountAvatar) accountAvatar.textContent = '🌱';
       accountBtn.classList.add('is-guest');
     } else {
-      accountName.textContent = acc.username || acc.nickname || '我的账号';
-      accountRole.textContent = '正式账号 · 已同步';
+      accountName.textContent = acc.username || acc.nickname || tr('我的账号');
+      accountRole.textContent = tr('正式账号 · 已同步');
       if (accountAvatar) accountAvatar.textContent = '🌸';
       accountBtn.classList.add('is-member');
     }
@@ -499,9 +500,15 @@ async function runAction(fn, successMessage) {
       INSUFFICIENT_COINS: '金币不足',
       INSUFFICIENT_STARDUST: '星辰不足',
       PLOT_NOT_EMPTY: '这块地已经有花了',
+      PLOT_OCCUPIED: '这块地已经有花了',
       FLOWER_NOT_READY: '花朵还没成熟',
+      FLOWER_POT_REQUIRED: '请先为地块选择一只花盆',
+      FLOWER_POT_NOT_OWNED: '该花盆样式尚未解锁',
       JOB_NOT_RUNNING: '培育任务已结束',
       BREEDING_JOB_NOT_FOUND: '培育任务不存在',
+      SEED_NOT_FOUND: '找不到这颗种子',
+      SEED_ALREADY_USED: '这颗种子已经种下啦',
+      NO_ACTIVE_JOB: '这块地还没有花',
     }[rawMessage];
     toast(friendly || rawMessage, true);
     if (mode === 'demo') {
@@ -532,6 +539,18 @@ document.getElementById('bottom-nav').addEventListener('click', (event) => {
 });
 
 document.getElementById('btn-account').addEventListener('click', () => openAuthModal('account'));
+document.getElementById('btn-lang')?.addEventListener('click', () => {
+  window.BloomI18n?.toggle?.();
+});
+window.addEventListener('bloom-lang-change', async () => {
+  try {
+    if (typeof reload === 'function') await reload();
+  } catch (err) {
+    /* 忽略语言切换时的网络错误 */
+  }
+  render();
+  window.BloomGuides?.onRender?.();
+});
 
 document.addEventListener('keydown', (event) => {
   if (event.key !== 'Enter') return;
@@ -587,6 +606,17 @@ document.addEventListener('click', async (event) => {
 
     if (action === 'open-auth') {
       openAuthModal('account');
+      return;
+    }
+
+    if (action === 'open-bind') {
+      openAuthModal('bind');
+      return;
+    }
+
+    if (action === 'close-reward') {
+      window.rewardReveal = null;
+      render();
       return;
     }
 
@@ -701,13 +731,20 @@ document.addEventListener('click', async (event) => {
           closeAllModals();
           await reload();
           render();
-          toast(view ? '注册成功，已自动登录' : apiError || '注册成功，但数据加载失败', !view);
+          window.BloomGuides?.onAccountBound?.();
+          toast(view ? '注册成功，已赠送 3 颗新手种子，正式开启花屿之旅' : apiError || '注册成功，但数据加载失败', !view);
         } else if (tab === 'bind') {
-          await apiAdapter.bindAccount({ username, email, password: passwordRaw, code });
+          const bindRes = await apiAdapter.bindAccount({ username, email, password: passwordRaw, code });
           closeAllModals();
           await reload();
           render();
-          toast(view ? '绑定成功，当前花园进度已保留' : apiError || '绑定成功，但数据加载失败', !view);
+          if (view && bindRes?.reward) {
+            window.rewardReveal = bindRes.reward;
+            window.BloomGuides?.onAccountBound?.();
+            render();
+          } else {
+            toast(view ? '绑定成功，已升级为正式账号，当前花园进度已保留' : apiError || '绑定成功，但数据加载失败', !view);
+          }
         } else if (tab === 'reset') {
           await apiAdapter.resetPassword(email, code, passwordRaw);
           stopAuthResendTimer();
@@ -1009,19 +1046,24 @@ document.addEventListener('click', async (event) => {
       const flowerKey = window.selectedFlowerKey || (select ? select.value : '');
       if (!flowerKey) throw new Error('请选择花种');
       const pending = window.pendingSpot && window.pendingSpot.index === index ? window.pendingSpot : null;
+      const plot = (view?.garden?.plots || []).find((p) => Number(p.index) === index);
       const plantInput = { flowerKey };
+      // 后台要求非钻石花卉入盆：地块无花盆时默认使用新号赠送的「粗陶素盆」
+      if (!plot?.placedPotKey) plantInput.potKey = 'pot_clay_basic';
       if (pending) {
         plantInput.posX = pending.nx;
         plantInput.posY = pending.ny;
       }
-      window.selectedPlotIndex = null;
-      window.pendingSpot = null;
       playChime('bloom');
       const ok = await runAction(async () => {
         if (mode === 'demo') demoActions.plant(index, plantInput);
         else await apiAdapter.plant(index, plantInput);
       }, '播种成功');
-      if (ok) window.BloomGuides?.onGardenPlanted?.(index);
+      if (ok) {
+        window.selectedPlotIndex = null;
+        window.pendingSpot = null;
+        window.BloomGuides?.onGardenPlanted?.(index);
+      }
       return;
     }
 
@@ -1197,9 +1239,11 @@ document.addEventListener('click', async (event) => {
       const seedId = btn.dataset.seed;
       const emptyPlot = (view?.garden?.plots || []).find((plot) => !plot.job);
       if (!emptyPlot) throw new Error('没有空地块，请先收获成熟的花');
+      const seedPlantInput = { seedId };
+      if (!emptyPlot.placedPotKey) seedPlantInput.potKey = 'pot_clay_basic';
       await runAction(async () => {
-        if (mode === 'demo') demoActions.plant(emptyPlot.index, { seedId });
-        else await apiAdapter.plant(emptyPlot.index, { seedId });
+        if (mode === 'demo') demoActions.plant(emptyPlot.index, seedPlantInput);
+        else await apiAdapter.plant(emptyPlot.index, seedPlantInput);
       }, '种子已播种');
       return;
     }
@@ -1676,6 +1720,7 @@ document.addEventListener('pointercancel', (event) => finishLongPressDrag(event)
 setInterval(tickTimers, 500);
 
 (async function init() {
+  window.BloomI18n?.applyStaticDom?.();
   window.BloomGuides?.applyDebugParams?.();
   await reload();
   render();

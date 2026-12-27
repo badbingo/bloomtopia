@@ -1483,11 +1483,12 @@ function formatTime(iso) {
 }
 
 function rewardChips(rewards) {
+  const _t = (s) => (window.BloomI18n ? window.BloomI18n.t(s) : s);
   const parts = [];
-  if (Number(rewards?.xp) > 0) parts.push(`<span class="badge green">经验 ${esc(rewards.xp)}</span>`);
-  if (Number(rewards?.coins) > 0) parts.push(`<span class="badge gold">金币 ${esc(rewards.coins)}</span>`);
-  if (Number(rewards?.stardust) > 0) parts.push(`<span class="badge blue">星辰 ${esc(rewards.stardust)}</span>`);
-  if (!parts.length) parts.push('<span class="badge gray">无奖励</span>');
+  if (Number(rewards?.xp) > 0) parts.push(`<span class="badge green">${_t('经验')} ${esc(rewards.xp)}</span>`);
+  if (Number(rewards?.coins) > 0) parts.push(`<span class="badge gold">${_t('金币')} ${esc(rewards.coins)}</span>`);
+  if (Number(rewards?.stardust) > 0) parts.push(`<span class="badge blue">${_t('星辰')} ${esc(rewards.stardust)}</span>`);
+  if (!parts.length) parts.push(`<span class="badge gray">${_t('无奖励')}</span>`);
   return `<div class="reward-list">${parts.join('')}</div>`;
 }
 

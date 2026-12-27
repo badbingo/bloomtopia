@@ -1,6 +1,22 @@
 // API 模式：只通过 HTTP 调用远程后端，不包含任何后端源码
 const BLOOM_DEFAULT_API_BASE = 'https://bloom-api.bloomtopia.online/v1';
+function resolveBloomLocalApiOverride() {
+  try {
+    const localPage = /^(localhost|127\.0\.0\.1|0\.0\.0\.0)$/i.test(window.location.hostname || '');
+    if (!localPage) return '';
+    const fromQuery = (new URLSearchParams(window.location.search).get('apiBase') || '').trim();
+    if (fromQuery && /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?\/v1\/?$/i.test(fromQuery)) {
+      localStorage.setItem('bloomtopia-api-base', fromQuery);
+      return fromQuery;
+    }
+  } catch (err) {
+    /* 忽略 */
+  }
+  return '';
+}
 function resolveBloomApiBase() {
+  const override = resolveBloomLocalApiOverride();
+  if (override) return override;
   let saved = '';
   try {
     saved = (localStorage.getItem('bloomtopia-api-base') || '').trim();
@@ -38,9 +54,19 @@ const apiAdapter = {
   token: sessionStorage.getItem('bloomtopia-token') || null,
   refreshToken: localStorage.getItem('bloomtopia-refresh-token') || null,
   user: readBloomJson('bloomtopia-user', null),
-  deviceId:
-    localStorage.getItem('bloomtopia-device-id') ||
-    `web-${Math.random().toString(36).slice(2, 10)}`,
+  deviceId: (() => {
+    let saved = '';
+    try {
+      saved = localStorage.getItem('bloomtopia-device-id') || '';
+      if (!saved) {
+        saved = `web-${Math.random().toString(36).slice(2, 10)}`;
+        localStorage.setItem('bloomtopia-device-id', saved);
+      }
+    } catch (err) {
+      saved = `web-${Math.random().toString(36).slice(2, 10)}`;
+    }
+    return saved;
+  })(),
   serverOffset: 0,
   adminToken: localStorage.getItem('bloomtopia-admin-token') || '',
 
@@ -53,6 +79,7 @@ const apiAdapter = {
         headers: {
           ...(body ? { 'content-type': 'application/json' } : {}),
           'x-admin-token': this.adminToken || '',
+          'x-lang': window.BloomI18n ? window.BloomI18n.getLang() : 'zh',
         },
         body: body ? JSON.stringify(body) : undefined,
       });
@@ -87,6 +114,7 @@ const apiAdapter = {
         headers: {
           ...(body ? { 'content-type': 'application/json' } : {}),
           ...(this.token ? { authorization: `Bearer ${this.token}` } : {}),
+          'x-lang': window.BloomI18n ? window.BloomI18n.getLang() : 'zh',
         },
         body: body ? JSON.stringify(body) : undefined,
       });
