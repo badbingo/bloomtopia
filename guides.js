@@ -805,6 +805,11 @@
     }
 
     const overlay = computeOverlay();
+    if (overlay && window.BloomModernGuide && overlay.kind !== 'intro' && overlay.kind !== 'epilogue') {
+      if (root.innerHTML !== '') root.innerHTML = '';
+      overlaySig = '';
+      return;
+    }
     if (!overlay) {
       if (root.innerHTML !== '') root.innerHTML = '';
       overlaySig = '';
@@ -1230,7 +1235,7 @@
     },
     onRender() {
       reconcileStory();
-      if (typeof activeTab !== 'undefined') {
+      if (typeof activeTab !== 'undefined' && !window.BloomModernGuide) {
         if (activeTab === 'shop') startShopGuideIfNeeded();
         if (activeTab === 'lab' || activeTab === 'breeding') startLabGuideIfNeeded();
       }

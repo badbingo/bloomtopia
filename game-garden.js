@@ -1,0 +1,1343 @@
+// Bloomtopia Web — Garden Stage & Home Experience (App-synced mechanics)
+(function () {
+  const BT = window.BT;
+  const t = BT.t;
+  const esc = BT.esc;
+
+  const STAGE_FACTOR = { seed: 0.42, sprout: 0.66, bud: 0.92, bloom: 1.15 };
+
+  // Shared uniform stage scale (--u in px) measured by ResizeObserver from the real stage box.
+  // Every pot, soil offset, plant and badge multiplies by the SAME factor -> zero distortion.
+  function cq(basePx) {
+    return `calc(${Number(basePx).toFixed(2)} * var(--u, 1.5px))`;
+  }
+  function updateStageScale() {
+    const stage = document.getElementById('bt-stage');
+    if (!stage) return;
+    const w = stage.clientWidth || 390;
+    const h = stage.clientHeight || 335;
+    const s = Math.max(0.55, Math.min(w / 390, h / 430));
+    stage.style.setProperty('--u', s.toFixed(4) + 'px');
+  }
+  let _stageRO = null;
+  let _observedStageEl = null;
+  function ensureStageScale() {
+    const stage = document.getElementById('bt-stage');
+    if (!stage) return;
+    updateStageScale();
+    if (typeof ResizeObserver !== 'undefined' && stage !== _observedStageEl) {
+      if (_stageRO) _stageRO.disconnect();
+      _observedStageEl = stage;
+      _stageRO = new ResizeObserver(() => updateStageScale());
+      _stageRO.observe(stage);
+    }
+  }
+
+  function isNight() {
+    const world = BT.core.world || (view && view.garden && view.garden.world) || {};
+    const key = String(world.timeOfDay?.key || '').toLowerCase();
+    if (key) return key === 'night' || !!world.timeOfDay?.isNight;
+    return sceneIsNight(view);
+  }
+
+  function jobInfo(plot) {
+    const job = plot.job;
+    if (!job) return null;
+    const now = BT.now();
+    const started = new Date(job.startedAt).getTime();
+    const finish = new Date(job.finishesAt).getTime();
+    const remaining = finish - now;
+    const pct = Math.min(100, Math.max(0, ((now - started) / Math.max(1, finish - started)) * 100));
+    const dead = !!(job.deadAt || job.state === 'DEAD');
+    const ready = !dead && (job.state === 'READY' || remaining <= 0);
+    const stage = dead ? 'sprout' : ready || pct >= 86 ? 'bloom' : pct >= 45 ? 'bud' : pct >= 12 ? 'sprout' : 'seed';
+    const diamond = flowerIsDiamondSpecies(job.flowerKey, job.traits) || job.seedGrade === 'LEGENDARY' || (job.traits && job.traits.rarity === 'LEGENDARY' && flowerSpeciesRarity(job.flowerKey) === 'LEGENDARY');
+    return { job, started, finish, remaining, pct, ready, dead, stage, diamond };
+  }
+
+  function seedDescriptorLabel(d) {
+    if (!d) return '';
+    const name = BT.flowerTitle(d.flowerKey, d.name);
+    return d.grade ? `${name} · ${BT.gradeName(d.grade)}` : name;
+  }
+
+  function isDiamondSeed(d) {
+    return !!(d && (d.grade === 'LEGENDARY' || flowerIsDiamondSpecies(d.flowerKey, d.traits || null)));
+  }
+
+  // ---------- Actions ----------
+  BT.placePotAt = async function (nx, ny, potKey, opts) {
+    opts = opts || {};
+    const zone = BT.state.zone;
+    const pot = BT.potEntry(potKey || BT.state.selectedPotKey);
+    if (!BT.potUnlocked(pot.key)) {
+      toast(t('该花盆尚未解锁，可在商店永久解锁'), true);
+      BT.openModal({ type: 'unlockPot', potKey: pot.key });
+      return false;
+    }
+    const plots = (view.garden?.plots || []).filter((p) => (p.zone || 'main') === zone);
+    const free = plots.filter((p) => p.unlocked && !p.job && !p.placedPotKey);
+    if (!free.length) {
+      toast(t('该区域的花盆位已经放满啦，可以先收回空盆或切换场景'), true);
+      return false;
+    }
+    const plot = free[0];
+    nx = Math.max(0.08, Math.min(0.92, Number(nx) || 0.5));
+    ny = Math.max(0.48, Math.min(0.95, Number(ny) || 0.6));
+    BT.state.selectedPotKey = pot.key;
+    BT.state.selectedPlotIndex = plot.index;
+    window.selectedPlotIndex = plot.index;
+    return BT.act(
+      () => BT.api('POST', `/garden/plots/${plot.index}/place-pot`, { potKey: pot.key, posX: nx, posY: ny }),
+      null,
+      {
+        skipExtras: false,
+        after: async () => {
+          window.BloomGuides?.onGardenPlanted?.(plot.index);
+        },
+      }
+    );
+  };
+
+  BT.plantSeedIntoPlot = async function (plotIndex, seedOpt) {
+    const seed = seedOpt || BT.state.armedSeed;
+    if (!seed) {
+      BT.openModal({ type: 'seedPicker', plotIndex });
+      return false;
+    }
+    const plot = (view.garden?.plots || []).find((p) => Number(p.index) === Number(plotIndex));
+    if (!plot) return false;
+    if (plot.job) {
+      toast(t('这个花盆里已经种着花啦'), true);
+      return false;
+    }
+    const zone = plot.zone || 'main';
+    const diamond = isDiamondSeed(seed);
+    const body = {};
+    if (seed.seedId) body.seedId = seed.seedId;
+    else body.flowerKey = seed.flowerKey;
+
+    if (diamond) {
+      if (zone !== 'greenhouse') {
+        toast(t('钻石级花卉只能种在温室花房，已为你切换场景'), true);
+        BT.switchZone('greenhouse');
+        return false;
+      }
+      if (plot.placedPotKey) {
+        toast(t('钻石级花卉无需花盆，请先点击「收回花盆」再播种'), true);
+        BT.state.selectedPlotIndex = plotIndex;
+        BT.renderContent();
+        return false;
+      }
+    } else {
+      if (!plot.placedPotKey) {
+        body.potKey = BT.potEntry(seed.potKey || BT.state.selectedPotKey).key;
+      }
+    }
+
+    const ok = await BT.act(
+      () => BT.api('POST', `/garden/plots/${plot.index}/plant`, body),
+      (res) => t('已播下「{0}」', [seedDescriptorLabel(seed)]),
+      {
+        keepModal: false,
+        after: async () => {
+          BT.state.armedSeed = null;
+          BT.state.selectedPlotIndex = plot.index;
+          window.selectedPlotIndex = plot.index;
+          if (window.BTGuide) BTGuide.notify('planted');
+          window.BloomGuides?.onGardenPlanted?.(plot.index);
+          // Pot item creation / seed consumption updates inventory & breeding seeds — reload already refreshed view
+        },
+      }
+    );
+    return ok;
+  };
+
+  BT.switchZone = function (zone) {
+    if (!SCENE_ZONES.includes(zone)) return;
+    BT.state.zone = zone;
+    window.currentZone = zone;
+    BT.state.selectedPlotIndex = null;
+    window.selectedPlotIndex = null;
+    BT.renderContent();
+  };
+
+  BT.carePlot = async function (index, kind, itemKey) {
+    const idx = Number(index);
+    const urlMap = { water: 'water', fertilize: 'fertilize', pest: 'pest', clear: 'clear', harvest: 'harvest' };
+    const url = urlMap[kind];
+    if (!url) return false;
+    if (kind === 'harvest') return BT.harvestPlot(idx);
+    return BT.act(
+      () => BT.api('POST', `/garden/plots/${idx}/${url}`, kind === 'fertilize' ? { itemKey: itemKey || 'basic_fertilizer' } : {}),
+      { water: t('浇水完成，水分增加'), fertilize: t('施肥完成，花儿更有精神了'), pest: t('已除虫，继续观察植株健康'), clear: t('已清理枯萎植株') }[kind],
+      {
+        after: async () => {
+          window.BloomGuides?.onGardenAction?.(kind, idx);
+          if (window.BTGuide) BTGuide.notify(kind);
+        },
+      }
+    );
+  };
+
+  BT.harvestPlot = async function (index, opts) {
+    opts = opts || {};
+    return BT.act(
+      async () => {
+        const res = await BT.api('POST', `/garden/plots/${Number(index)}/harvest`);
+        const h = res && res.harvested;
+        if (h) {
+          setTimeout(() => {
+            BT.openModal({ type: 'harvest', data: h, plotIndex: Number(index) });
+          }, 40);
+        }
+        if (window.playChime) { try { playChime('harvest'); } catch (e) {} }
+        window.BloomGuides?.onGardenHarvested?.(h || {});
+        if (window.BTGuide) BTGuide.notify('harvest');
+        return h;
+      },
+      null,
+      { skipExtras: false }
+    );
+  };
+
+  BT.harvestAll = async function () {
+    const ready = (view.garden?.plots || []).filter((p) => p.job && (p.job.state === 'READY' || new Date(p.job.finishesAt).getTime() <= BT.now()) && !p.job.deadAt);
+    if (!ready.length) {
+      toast(t('还没有成熟可收获的花哦'));
+      return;
+    }
+    await BT.act(
+      async () => {
+        let coins = 0, count = 0, lastH = null;
+        for (const p of ready) {
+          try {
+            const r = await BT.api('POST', `/garden/plots/${p.index}/harvest`);
+            const h = r?.harvested;
+            if (h) { count++; coins += Number(h.coins || 0); lastH = h; }
+          } catch (e) { /* skip already harvested */ }
+        }
+        if (lastH) setTimeout(() => BT.openModal({ type: 'harvest', data: lastH, batchCount: count, batchCoins: coins, plotIndex: lastH.index }), 40);
+        return { count, coins };
+      },
+      (r) => t('一键收获 {0} 朵花，金币 +{1}', [r ? r.count : 0, r ? r.coins : 0]),
+      { after: async () => { window.BloomGuides?.onGardenHarvested?.({}); } }
+    );
+  };
+
+  BT.waterAll = async function () {
+    const targets = (view.garden?.plots || []).filter((p) => p.job && !p.job.deadAt && Number(p.job.moisture ?? 100) < 98 && p.job.state !== 'READY');
+    if (!targets.length) {
+      toast(t('没有需要浇水的花（土壤水分都很充足）'));
+      return;
+    }
+    await BT.act(
+      async () => {
+        let n = 0;
+        for (const p of targets) {
+          try { await BT.api('POST', `/garden/plots/${p.index}/water`, {}); n++; } catch (e) {}
+        }
+        return n;
+      },
+      (n) => t('已为 {0} 盆花浇水', [n])
+    );
+  };
+
+  BT.bloomBurst = async function () {
+    if (BT.core.burst && !BT.core.burst.available) {
+      toast(t('今日花潮已使用，明天再来吧'), true);
+      return;
+    }
+    await BT.act(
+      async () => {
+        const r = await BT.api('POST', '/garden/bloom-burst', {});
+        playChimeSafe('burst');
+        BT.openModal({ type: 'burstResult', count: r?.affectedCount || 0 });
+        return r;
+      },
+      null,
+      { skipExtras: false }
+    );
+  };
+
+  function playChimeSafe(kind) {
+    try { if (typeof playChime === 'function') playChime(kind); } catch (e) {}
+  }
+
+  // ---------- Render helpers ----------
+  function renderPlotNode(plot) {
+    const zone = BT.state.zone;
+    const pos = plotNormalizedPosition(plot);
+    const point = lawnPointPercent(zone, pos.nx, pos.ny);
+    const depthOrder = Math.round(pos.ny * 100);
+    const selected = Number(BT.state.selectedPlotIndex) === Number(plot.index);
+    const potKey = plot.placedPotKey;
+    const pot = potKey ? BT.potEntry(potKey) : null;
+    const info = jobInfo(plot);
+    const job = info ? info.job : null;
+
+    // Bare unlocked slot without pot & job: subtle lawn placement ring
+    if (!pot && !job) {
+      return `<div class="bt-plot-node bt-bare-slot ${selected ? 'selected' : ''}" data-plot-idx="${plot.index}" data-plot-zone="${esc(plot.zone || zone)}" style="left:${point.left.toFixed(2)}%;top:${point.top.toFixed(2)}%;z-index:${10 + depthOrder}">
+        <div class="bt-bare-marker">
+          <span class="bt-bare-plus">+</span>
+        </div>
+        <span class="bt-bare-label">${t('空位 · 放花盆')}</span>
+      </div>`;
+    }
+
+    let potPart = '';
+    let plantPart = '';
+    let badgePart = '';
+    let frontPart = '';
+    let soilOffsetBase = 0;
+    let potW = '0px';
+    let potH = '0px';
+    let potHNum = 0;
+
+    if (pot) {
+      const sPot = pot.displayH / pot.ah;
+      potHNum = pot.displayH;
+      potW = cq(pot.aw * sPot);
+      potH = cq(pot.ah * sPot);
+      soilOffsetBase = (pot.soilAbove - 0.08 * pot.ry) * sPot;
+      potPart = `<img class="bt-pot-back" src="${BT.potImg(pot.key)}" style="bottom:0;left:0;width:${potW};height:${potH};transform:translateX(-50%);z-index:2" alt="${esc(BT.potName(pot.key))}" draggable="false" />`;
+    }
+
+    if (job && info) {
+      const refH = pot ? pot.bloomTarget : 104;
+      const factor = STAGE_FACTOR[info.stage] || 1.2;
+      const artHpx = refH * factor * (info.diamond ? 1.08 : 1);
+      const artH = cq(artHpx);
+      const artW = cq(artHpx * 1.05);
+      // Plant SVG ground line sits ~7% above box bottom -> sink box by 7% so stems root into soil surface
+      const boxBottomBase = pot ? soilOffsetBase - artHpx * 0.07 : artHpx * 0.02;
+      const bottomCss = cq(boxBottomBase);
+      const stageOpt = info.dead ? { stage: 'sprout', progress: 1 } : { stage: info.stage, progress: info.pct / 100, grade: job.grade, traits: job.traits || null, rarity: flowerSpeciesRarity(job.flowerKey) };
+      plantPart = `<div class="bt-plant-anchor" style="bottom:${bottomCss};left:0;width:${artW};height:${artH};z-index:3;transform:translateX(-50%)">
+        <div class="bt-plant-art" style="${info.dead ? 'filter:grayscale(.85) sepia(.4) brightness(.75);animation:none' : ''}">${flowerSvg(job.flowerKey, stageOpt)}</div>
+      </div>`;
+
+      if (pot && !info.diamond) {
+        frontPart = `<img class="bt-pot-front" src="${BT.potImg(pot.key, true)}" style="bottom:0;left:0;width:${potW};height:${potH};transform:translateX(-50%);z-index:4" alt="" draggable="false" />`;
+      }
+
+      const badgeBottom = cq(boxBottomBase + artHpx + 8);
+      if (info.dead) {
+        badgePart = `<span class="bt-plot-badge pest" style="bottom:${badgeBottom};left:0">🥀 ${t('枯萎 · 点击清理')}</span>`;
+      } else if (job.pestType) {
+        badgePart = `<span class="bt-plot-badge pest" style="bottom:${badgeBottom};left:0">🐛 ${esc(job.pestType)}</span>`;
+      } else if (info.ready) {
+        badgePart = `<span class="bt-plot-badge ready" style="bottom:${badgeBottom};left:0">✨ ${t('可收获')}</span>`;
+      } else {
+        const moistureLow = Number(job.moisture ?? 80) < 35;
+        badgePart = `<span class="bt-plot-badge" style="bottom:${badgeBottom};left:0" data-bt-grow-finish="${info.finish}" data-bt-grow-start="${info.started}" data-bt-auto-reload="1"><span data-bt-count>${BT.dur(info.remaining)}</span></span>`;
+        if (moistureLow) {
+          badgePart += `<span class="bt-plot-badge pest" style="bottom:${cq(boxBottomBase + artHpx + 34)};left:0">💧 ${t('缺水')}</span>`;
+        }
+      }
+    } else if (pot) {
+      const soilLabelBottom = cq(potHNum + 5);
+      badgePart = `<span class="bt-plot-badge empty ${BT.state.armedSeed ? 'armed' : ''}" style="bottom:${soilLabelBottom};left:0">${BT.state.armedSeed ? '🌱 ' + t('点我种下') : '+ ' + t('空盆 · 点我播种')}</span>`;
+    }
+
+    const potWShadow = pot ? cq(pot.aw * (pot.displayH / pot.ah) * 1.25) : cq(88);
+    const shadowH = pot ? cq(pot.displayH * 0.24) : cq(20);
+    const nameLabel = job ? `${BT.flowerTitle(job.flowerKey, job.flowerName)}` : pot ? BT.potName(pot.key) : '';
+
+    return `<div class="bt-plot-node ${selected ? 'selected' : ''} ${!pot ? 'diamond-plot' : ''}" data-plot-idx="${plot.index}" data-plot-zone="${esc(plot.zone || zone)}" title="${esc(nameLabel)}" style="left:${point.left.toFixed(2)}%;top:${point.top.toFixed(2)}%;z-index:${10 + depthOrder}">
+      <div class="bt-node-anchor" style="position:absolute;left:0;top:0;width:0;height:0">
+        ${selected ? `<div style="position:absolute;left:0;bottom:-4px;transform:translateX(-50%);width:${potWShadow};height:${shadowH};border-radius:50%;background:radial-gradient(ellipse,rgba(247,227,172,.42),transparent 70%);pointer-events:none"></div>` : ''}
+        <div class="bt-ground-shadow" style="bottom:${cq(-2)};left:0;transform:translateX(-50%);width:${potWShadow};height:${shadowH};background:radial-gradient(ellipse at center,rgba(0,0,0,.52) 0%,rgba(0,0,0,.22) 52%,transparent 76%)"></div>
+        ${potPart}
+        ${plantPart}
+        ${frontPart}
+        ${badgePart}
+      </div>
+    </div>`;
+  }
+
+  function potHBottom(pot, soilBottomCss) {
+    // Ground contact offset for flower name caption: slightly below ground point
+    return '2px';
+  }
+
+  function renderDecoNodes(zone) {
+    const decos = (view.garden?.decorations || []).filter((d) => (d.zone || 'main') === zone);
+    return decos.map((deco) => {
+      const pos = decorationNormalizedPosition(deco);
+      const point = lawnPointPercent(zone, pos.nx, pos.ny);
+      const z = 10 + Math.round(pos.ny * 100);
+      return `<div class="bt-deco-node" data-deco-idx="${deco.slot}" data-deco-zone="${esc(deco.zone || zone)}" data-deco-key="${esc(deco.decorationKey || '')}" style="left:${point.left.toFixed(2)}%;top:${point.top.toFixed(2)}%;z-index:${z}" title="${esc(deco.name || '')}">
+        <div class="bt-deco-shadow"></div>
+        ${decorationSvg(deco.decorationKey)}
+      </div>`;
+    }).join('');
+  }
+
+  function renderTray() {
+    const s = BT.state;
+    if (!s.tray) return '';
+    if (s.tray === 'pots') {
+      return `<div class="bt-tray" data-guide-id="pot-shelf">
+        <div class="bt-tray-head">
+          <div>
+            <span class="bt-tray-title">🪴 ${t('花盆架 · 永久样式')}</span>
+            <span class="bt-tray-hint" style="margin-left:10px">${s.armedSeed ? t('已选好种子，点击空盆或拖到花盆里即可种下') : t('点选花盆后点草坪摆放，或直接拖到草坪；再点击空盆放种子')}</span>
+          </div>
+          <div class="bt-row" style="gap:6px">
+            <button type="button" class="bt-btn bt-btn-xs bt-btn-ghost" data-ga="nav" data-target="shop" data-shop-filter="FLOWER_POT">${t('去商店解锁更多花盆')}</button>
+            <button type="button" class="bt-btn bt-btn-xs bt-btn-ghost" data-ga="close-tray">✕</button>
+          </div>
+        </div>
+        <div class="bt-pot-grid">
+          ${BT.POTS.map((p) => {
+            const unlocked = BT.potUnlocked(p.key);
+            const sel = s.selectedPotKey === p.key && !s.decorKey;
+            const item = BT.shopItem(p.key);
+            const price = item ? item.price : p.price;
+            const cur = item ? item.currency : p.currency;
+            return `<div class="bt-pot-card ${sel ? 'selected' : ''} ${unlocked ? '' : 'locked'}" draggable="true" data-drag-pot="${p.key}" data-ga="select-pot-card" data-pot-key="${p.key}" data-guide-id="pot-card-${p.shortKey}" role="button" tabindex="0">
+              ${!unlocked ? `<span class="bt-pot-lock-tag">🔒 ${cur === 'stardust' ? '✦' : BT.curSymbol('coins')}${esc(price)}</span>` : sel ? `<span class="bt-pot-lock-tag" style="border-color:var(--bt-gold)">✓</span>` : ''}
+              <div class="bt-pot-thumb"><img src="${BT.potImg(p.key)}" alt="${esc(BT.potName(p.key))}" draggable="false" /></div>
+              <div class="bt-pot-card-name">${esc(BT.potName(p.key))}</div>
+              <div class="bt-pot-card-state">${unlocked ? (sel ? t('已选中 · 点草坪摆盆') : t('点击摆放 / 拖拽')) : t('点击去解锁')}</div>
+            </div>`;
+          }).join('')}
+        </div>
+      </div>`;
+    }
+
+    if (s.tray === 'seeds') {
+      const seeds = (view.breeding?.seeds || []).filter((x) => !x.consumedAt);
+      const grouped = {};
+      seeds.forEach((sd) => {
+        const k = sd.id;
+        grouped[k] = sd;
+      });
+      // Group identical speciesKey+grade for tidy display, keeping concrete seedIds list
+      const groups = {};
+      seeds.forEach((sd) => {
+        const key = `${sd.speciesKey}|${sd.grade || ''}`;
+        if (!groups[key]) groups[key] = { flowerKey: sd.speciesKey, name: sd.speciesName, grade: sd.grade, count: 0, ids: [], quality: sd.quality };
+        groups[key].count++;
+        groups[key].ids.push(sd.id);
+      });
+      const seedList = Object.values(groups);
+      const codexFlowers = BT.codexList().filter((f) => f.discovered && !flowerIsDiamondSpecies(f.key) && f.rarity !== 'LEGENDARY');
+      const allSpecies = codexFlowers.length ? codexFlowers : FLOWERS.filter((f) => f.rarity !== 'LEGENDARY').slice(0, 8).map((f) => ({ key: f.key, name: flowerName(f.key), rarity: f.rarity }));
+
+      const tab = s.seedBagTab;
+      let contentHtml = '';
+      if (tab === 'seeds') {
+        contentHtml = seedList.length
+          ? `<div class="bt-seed-grid">${seedList.map((g) => {
+              const firstId = g.ids[0];
+              const sel = s.armedSeed && (s.armedSeed.seedId === firstId || (s.armedSeed.groupKey === `${g.flowerKey}|${g.grade || ''}` && !s.armedSeed.seedId));
+              return `<div class="bt-seed-chip ${sel ? 'selected' : ''}" draggable="true" data-drag-seed="1" data-seed-kind="bag" data-species="${esc(g.flowerKey)}" data-grade="${esc(g.grade || '')}" data-seed-id="${esc(firstId)}" data-group-key="${esc(`${g.flowerKey}|${g.grade || ''}`)}" data-ga="pick-seed-chip" role="button" tabindex="0">
+                <span class="bt-seed-avatar">${BT.avatar(g.flowerKey, { size: 38, rarity: flowerSpeciesRarity(g.flowerKey) })}</span>
+                <span class="bt-seed-info">
+                  <span class="bt-seed-name">${esc(BT.flowerTitle(g.flowerKey, g.name))}</span>
+                  <span class="bt-seed-sub">${g.grade ? BT.gradeBadge(g.grade) : ''}<span>${t('库存')} ×${g.count}</span></span>
+                </span>
+              </div>`;
+            }).join('')}</div>`
+          : `<div class="bt-empty">${t('种子袋暂时没有专属种子。可切换到「花种播种」直接种下已收集的花种，或去商店购买种子。')}
+              <div style="margin-top:10px"><button type="button" class="bt-btn bt-btn-sm bt-btn-primary" data-ga="switch-seed-tab" data-tab="species">${t('选择花种播种')}</button></div>
+            </div>`;
+      } else {
+        contentHtml = `<div class="bt-seed-grid">${allSpecies.map((f) => {
+          const key = f.key || f.flowerKey;
+          const sel = s.armedSeed && s.armedSeed.kind === 'species' && s.armedSeed.flowerKey === key;
+          const growSec = flowerByKey(key).growSeconds || f.growSeconds || 0;
+          return `<div class="bt-seed-chip ${sel ? 'selected' : ''}" draggable="true" data-drag-seed="1" data-seed-kind="species" data-species="${esc(key)}" data-ga="pick-species-chip" role="button" tabindex="0">
+            <span class="bt-seed-avatar">${BT.avatar(key, { size: 38, rarity: flowerSpeciesRarity(key) })}</span>
+            <span class="bt-seed-info">
+              <span class="bt-seed-name">${esc(BT.flowerTitle(key, f.name))}</span>
+              <span class="bt-seed-sub"><span>${esc(BT.longDur(growSec))}</span> ${BT.rarityBadge(f.rarity || flowerSpeciesRarity(key))}</span>
+            </span>
+          </div>`;
+        }).join('')}</div>`;
+      }
+
+      return `<div class="bt-tray" data-guide-id="seed-bag">
+        <div class="bt-tray-head">
+          <div class="bt-row" style="gap:10px">
+            <div class="bt-seg" style="padding:3px">
+              <button type="button" class="bt-seg-btn ${tab === 'seeds' ? 'active' : ''}" data-ga="switch-seed-tab" data-tab="seeds">${t('种子袋')} (${seeds.length})</button>
+              <button type="button" class="bt-seg-btn ${tab === 'species' ? 'active' : ''}" data-ga="switch-seed-tab" data-tab="species">${t('花种播种')}</button>
+            </div>
+            <span class="bt-tray-hint">${s.armedSeed ? t('已拿起「{0}」— 点击空盆或拖到花盆种下', [seedDescriptorLabel(s.armedSeed)]) : t('点选或拖动一颗种子到花盆（先放花盆，再放种子）')}</span>
+          </div>
+          <button type="button" class="bt-btn bt-btn-xs bt-btn-ghost" data-ga="close-tray">✕</button>
+        </div>
+        ${contentHtml}
+      </div>`;
+    }
+
+    if (s.tray === 'decor') {
+      const maxSlots = Number(view.garden?.decorationSlots || 3);
+      const shopDecos = (view.shop?.items || []).filter((i) => i.itemType === 'DECORATION');
+      const zoneDecos = (view.garden?.decorations || []).filter((d) => (d.zone || 'main') === s.zone);
+      return `<div class="bt-tray">
+        <div class="bt-tray-head">
+          <span class="bt-tray-hint">${t('选择摆件后点击草坪摆放（当前场景已摆 {0}/{1}）', [zoneDecos.length, maxSlots])}</span>
+          <button type="button" class="bt-btn bt-btn-xs bt-btn-ghost" data-ga="close-tray">✕</button>
+        </div>
+        <div class="bt-pot-grid">
+          ${shopDecos.map((d) => {
+            const owned = Number(d.owned || 0) > 0;
+            const sel = s.decorKey === d.key;
+            return `<div class="bt-pot-card ${sel ? 'selected' : ''} ${owned ? '' : 'locked'}" data-ga="select-decor-card" data-decor-key="${esc(d.key)}" data-owned="${owned ? 1 : 0}" role="button" tabindex="0">
+              <div class="bt-pot-thumb" style="height:68px;width:100%">${decorationSvg(d.key)}</div>
+              <div class="bt-pot-card-name">${esc(d.name)}</div>
+              <div class="bt-pot-card-state">${owned ? (sel ? t('已选中 · 点草坪放置') : t('点击放置摆件')) : `🔒 ${d.currency === 'stardust' ? '✦' : BT.curSymbol('coins')}${esc(d.price)}`}</div>
+            </div>`;
+          }).join('')}
+        </div>
+      </div>`;
+    }
+    return '';
+  }
+
+  // ---------- Selected Plot Care Panel (shared right column & mobile modal) ----------
+  BT.renderPlotCare = function (plot, compact) {
+    const job = plot.job;
+    const potKey = plot.placedPotKey;
+    const pot = potKey ? BT.potEntry(potKey) : null;
+    if (!job) {
+      return `<div class="bt-context-hero">
+          ${pot ? `<div class="bt-context-pot-art"><img src="${BT.potImg(pot.key)}" alt="" /></div>` : '<div class="bt-context-pot-art" style="font-size:40px">🌱</div>'}
+          <div>
+            <div class="bt-context-title">${pot ? esc(BT.potName(pot.key)) : t('待摆放花盆的位置')}</div>
+            <div class="bt-muted" style="font-size:12px">${pot ? t('空花盆 · 下一步：放入一颗花种') : t('先摆一个喜欢的花盆，再种下花种')}</div>
+          </div>
+        </div>
+        <div style="margin:10px 0 12px;font-size:12px;color:var(--bt-text-dim)">
+          ${BT.state.armedSeed ? `<div style="color:var(--bt-mint);margin-bottom:10px">🌱 ${t('已准备种子：')}<b>${esc(seedDescriptorLabel(BT.state.armedSeed))}</b></div>` : ''}
+          <div class="bt-muted" style="margin-bottom:8px">${t('从下方快速选一颗种子直接种下：')}</div>
+        </div>
+        ${BT.renderQuickSeedRow(plot)}
+        <div class="bt-row" style="margin-top:12px;justify-content:space-between">
+          ${pot ? `<button type="button" class="bt-btn bt-btn-sm bt-btn-ghost" data-ga="return-pot" data-index="${plot.index}">${t('收回花盆')}</button>` : `<button type="button" class="bt-btn bt-btn-sm" data-ga="open-tray" data-tray="pots">${t('选择花盆')}</button>`}
+          <button type="button" class="bt-btn bt-btn-sm" data-ga="open-tray" data-tray="seeds">${t('打开种子袋')}</button>
+        </div>`;
+    }
+
+    const info = jobInfo(plot);
+    const now = info.pct;
+    const moisture = Math.round(Number(job.moisture ?? 0));
+    const nutrients = Math.round(Number(job.nutrients ?? 0));
+    const health = Math.round(Number(job.health ?? 100));
+    const ferts = (view.inventory?.items || []).filter((i) => i.itemType === 'FERTILIZER' && Number(i.quantity) > 0);
+
+    return `<div class="bt-context-hero">
+        <div class="bt-context-pot-art">${BT.avatar(job.flowerKey, { size: 76, traits: job.traits, grade: job.grade })}</div>
+        <div style="min-width:0">
+          <div class="bt-row" style="gap:6px;margin-bottom:4px">${BT.gradeBadge(job.grade)}${job.seedGrade && !job.grade ? BT.gradeBadge(job.seedGrade) : ''}</div>
+          <div class="bt-context-title">${esc(BT.flowerTitle(job.flowerKey, job.flowerName))}</div>
+          <div class="bt-muted" style="font-size:11.5px">${pot ? esc(BT.potName(pot.key)) : t('无盆栽培')} · ${esc((plot.microclimate && plot.microclimate.label) || '')}</div>
+        </div>
+      </div>
+      <div class="bt-row" style="justify-content:space-between;margin-bottom:8px">
+        <span class="bt-muted" style="font-size:12px">${info.dead ? t('植株已枯萎') : info.ready ? '🌟 ' + t('已经盛开，可以收获啦！') : t('成长进度')} </span>
+        <span class="bt-gold-text" style="font-weight:700;font-size:12.5px" data-bt-grow-finish="${info.finish}" data-bt-grow-start="${info.started}" data-bt-self="1"><span data-bt-count>${info.ready ? t('可收获') : BT.dur(info.remaining)}</span></span>
+      </div>
+      <div class="bt-progress gold" style="margin-bottom:12px"><i style="width:${info.pct}%"></i></div>
+      <div class="bt-stat-row"><span>💧 ${t('水分')}</span><div class="bt-progress blue"><i style="width:${moisture}%"></i></div><span>${moisture}%</span></div>
+      <div class="bt-stat-row"><span>🌿 ${t('养分')}</span><div class="bt-progress"><i style="width:${nutrients}%"></i></div><span>${nutrients}%</span></div>
+      <div class="bt-stat-row"><span>❤️ ${t('健康')}</span><div class="bt-progress ${health < 50 ? 'gold' : ''}"><i style="width:${health}%"></i></div><span>${health}%</span></div>
+      ${job.pestType ? `<div class="bt-badge bt-badge-danger" style="margin-top:10px">🐛 ${t('发现虫害：')}${esc(job.pestType)}</div>` : ''}
+      <div class="bt-row" style="margin-top:14px;gap:7px">
+        ${info.dead ? `<button type="button" class="bt-btn bt-btn-sm" data-ga="care" data-kind="clear" data-index="${plot.index}">${t('清理枯株')}</button>`
+          : info.ready ? `<button type="button" class="bt-btn bt-btn-sm bt-btn-primary" data-ga="care" data-kind="harvest" data-index="${plot.index}" data-guide-id="care-harvest">🧺 ${t('收获')}</button>`
+          : `<button type="button" class="bt-btn bt-btn-sm ${moisture < 95 ? 'bt-btn-jade' : ''}" data-ga="care" data-kind="water" data-index="${plot.index}" data-guide-id="care-water" ${moisture >= 100 ? 'disabled' : ''}>💧 ${t('浇水')}</button>
+             <button type="button" class="bt-btn bt-btn-sm" data-ga="care" data-kind="fertilize" data-index="${plot.index}" data-guide-id="care-fertilize" ${nutrients >= 100 ? 'disabled' : ''}>🌿 ${t('施肥')}</button>`}
+        ${job.pestType && !info.dead ? `<button type="button" class="bt-btn bt-btn-sm bt-btn-primary" data-ga="care" data-kind="pest" data-index="${plot.index}">🐛 ${t('除虫')}</button>` : ''}
+      </div>
+      ${!info.dead && !info.ready && ferts.length ? `<div style="margin-top:10px" class="bt-row"><span class="bt-muted" style="font-size:11px">${t('营养液加速：')}</span>${ferts.slice(0, 2).map((f) => `<button type="button" class="bt-btn bt-btn-xs bt-btn-ghost" data-ga="care" data-kind="fertilize" data-item-key="${esc(f.itemKey)}" data-index="${plot.index}">${esc(f.name)} (${f.quantity})</button>`).join('')}</div>` : ''}
+      <div class="bt-muted" style="font-size:11px;margin-top:10px">${t('长按花盆可拖动调整位置 · 收获后花盆会收回花架，可再次摆放')}</div>`;
+  };
+
+  BT.renderQuickSeedRow = function (plot) {
+    const seeds = (view.breeding?.seeds || []).filter((x) => !x.consumedAt).slice(0, 4);
+    if (seeds.length) {
+      return `<div class="bt-seed-grid" style="grid-template-columns:repeat(2,minmax(0,1fr));max-height:none">${seeds.map((sd) => `
+        <button type="button" class="bt-seed-chip" data-ga="plant-direct-seed" data-seed-id="${esc(sd.id)}" data-species="${esc(sd.speciesKey)}" data-grade="${esc(sd.grade || '')}" data-index="${plot.index}" style="cursor:pointer">
+          <span class="bt-seed-avatar">${BT.avatar(sd.speciesKey, { size: 30 })}</span>
+          <span class="bt-seed-info"><span class="bt-seed-name">${esc(BT.flowerTitle(sd.speciesKey, sd.speciesName))}</span></span>
+        </button>`).join('')}</div>`;
+    }
+    const picks = ['stardust_pea', 'moonbell', 'ember_lily', 'honey_clover'];
+    return `<div class="bt-row" style="gap:6px">${picks.map((k) => `<button type="button" class="bt-btn bt-btn-xs" data-ga="plant-direct-species" data-species="${k}" data-index="${plot.index}">${esc(BT.flowerTitle(k))}</button>`).join('')}</div>`;
+  };
+
+  // ---------- Right Column Home Cards ----------
+  function renderTodayOverviewCard() {
+    const story = BT.core.story;
+    const chapters = story?.chapters || [];
+    const doneCount = chapters.filter((c) => c.completed).length;
+    const nextChapter = chapters.find((c) => c.unlocked && !c.completed) || chapters.find((c) => c.unlocked) || chapters[0];
+    const zone = BT.state.zone;
+    const zonePlots = (view.garden?.plots || []).filter((p) => (p.zone || 'main') === zone);
+    const ready = zonePlots.filter((p) => p.job && (p.job.state === 'READY' || new Date(p.job.finishesAt).getTime() <= BT.now())).length;
+    const emptyPots = zonePlots.filter((p) => !p.job && p.placedPotKey).length;
+    const bare = zonePlots.filter((p) => !p.job && !p.placedPotKey).length;
+
+    let suggestion = t('今天也是花开的好日子。先选一个喜欢的花盆摆上草坪吧！');
+    if (ready > 0) suggestion = t('有 {0} 朵花已经盛开啦！快去收获金币与花朵吧。', [ready]);
+    else if (emptyPots > 0) suggestion = t('有 {0} 只空花盆在等种子 —— 点开「种子袋」选一颗种下吧。', [emptyPots]);
+    else if (zonePlots.some((p) => p.job)) suggestion = t('花儿正在努力长大，浇水和施肥能让它们开出更高品级。');
+    else if (bare > 0) suggestion = t('草坪还空着，从「花盆架」挑一只漂亮花盆开始种花吧。');
+
+    return `<div class="bt-card bt-card-pad bt-context-card">
+      <div class="bt-row" style="justify-content:space-between">
+        <span class="bt-badge bt-badge-gold">✦ ${t('花匠手记')}</span>
+        <span class="bt-muted" style="font-size:11px">${t('主场景 Lv.{0}', [sceneWorldInfo(view).level])}</span>
+      </div>
+      <div style="font-family:var(--bt-serif);font-size:17px;color:var(--bt-gold-bright);margin:10px 0 6px;font-weight:700">${t('今天想在花园里做什么？')}</div>
+      <p class="bt-muted" style="font-size:12.5px;line-height:1.65;margin:0 0 12px">${suggestion}</p>
+      <div class="bt-row" style="gap:8px">
+        ${ready > 0 ? `<button type="button" class="bt-btn bt-btn-primary bt-btn-sm" data-ga="harvest-all">🧺 ${t('立即收获 ({0})', [ready])}</button>` : ''}
+        <button type="button" class="bt-btn bt-btn-sm ${emptyPots ? 'bt-btn-primary' : ''}" data-ga="open-tray" data-tray="pots">🪴 ${t('花盆架')}</button>
+        <button type="button" class="bt-btn bt-btn-sm ${emptyPots && !ready ? 'bt-btn-primary' : ''}" data-ga="open-tray" data-tray="seeds">🌱 ${t('种子袋')}</button>
+      </div>
+    </div>`;
+  }
+
+  function renderSelectedPlotCard() {
+    const idx = BT.state.selectedPlotIndex;
+    if (idx === null || idx === undefined) return null;
+    const plot = (view.garden?.plots || []).find((p) => Number(p.index) === Number(idx));
+    if (!plot) return null;
+    return `<div class="bt-card bt-context-card" data-guide-id="plot-care-panel">
+      <div class="bt-between" style="margin-bottom:12px">
+        <span class="bt-badge bt-badge-jade">${t('已选花盆')} #${Number(idx) % 6 + 1}</span>
+        <button type="button" class="bt-btn bt-btn-xs bt-btn-ghost" data-ga="clear-plot-selection">${t('取消选择')}</button>
+      </div>
+      ${BT.renderPlotCare(plot, true)}
+    </div>`;
+  }
+
+  function renderStoryCard() {
+    const story = BT.core.story;
+    const chapters = story?.chapters || [];
+    const done = chapters.filter((c) => c.completed).length;
+    const next = chapters.find((c) => c.unlocked && !c.completed);
+    const title = next ? next.title : (done >= chapters.length && chapters.length ? t('花园记忆已全部唤醒') : t('花园物语'));
+    const desc = next ? next.subtitle : t('与晚星和阿屿一起，在花开声中找回失落的记忆。');
+    return `<div class="bt-story-card" data-ga="nav" data-target="story" style="background-image:url('./assets/cinematic/cine-s6-reunion.jpg')">
+      <div class="bt-story-body">
+        <div class="bt-story-eyebrow">${t('花园物语 · 主线剧情')}</div>
+        <div class="bt-story-title">${esc(title)}</div>
+        <div class="bt-story-desc">${esc(desc)}</div>
+        <div class="bt-between">
+          <span class="bt-badge bt-badge-gold">${t('进度 {0}/{1}', [done, chapters.length || 8])}${BT.core.letters?.unreadCount ? ` · ${t('新信')} ${BT.core.letters.unreadCount}` : ''}</span>
+          <span class="bt-btn bt-btn-sm bt-btn-primary">${next ? t('继续故事') : t('阅读故事')}</span>
+        </div>
+      </div>
+    </div>`;
+  }
+
+  function renderHomeTasksCard() {
+    const td = BT.core.tasksToday;
+    const list = (td?.daily?.tasks || []).slice().sort((a, b) => (b.canClaim ? 1 : 0) - (a.canClaim ? 1 : 0) || b.progress / b.target - a.progress / a.target).slice(0, 3);
+    const act = td?.activity || { points: 0, maxPoints: 170 };
+    const chests = act.chests || [];
+    return `<div class="bt-card">
+      <div class="bt-card-head" style="padding:13px 16px 10px">
+        <h3 class="bt-card-title" style="font-size:15px">☀️ ${t('今日花事')}</h3>
+        <button type="button" class="bt-btn bt-btn-xs bt-btn-ghost" data-ga="nav" data-target="tasks">${t('全部任务 ›')}</button>
+      </div>
+      <div style="padding:0 16px 14px">
+        ${td ? `
+          <div class="bt-between" style="font-size:11.5px;color:var(--bt-muted);margin-bottom:5px">
+            <span>${t('今日活跃度')} ${act.points}/${act.maxPoints}</span>
+            <span>${chests.filter((c) => c.claimed).length}/${chests.length} ${t('宝箱')}</span>
+          </div>
+          <div class="bt-progress gold"><i style="width:${Math.min(100, (act.points / Math.max(1, act.maxPoints)) * 100)}%"></i></div>
+          ${list.map((q) => `
+            <div class="bt-mini-task">
+              <div class="bt-mini-task-top">
+                <span class="bt-mini-task-title">${esc(q.title)}</span>
+                ${q.canClaim ? `<button type="button" class="bt-btn bt-btn-xs bt-btn-primary" data-ga="task-claim" data-key="${esc(q.key)}">${t('领取')}</button>`
+                  : q.claimed ? `<span class="bt-badge">${t('已领取')}</span>`
+                  : `<span class="bt-muted" style="font-size:11px">${q.progress}/${q.target}</span>`}
+              </div>
+              <div class="bt-progress ${q.completed ? 'gold' : ''}" style="height:5px"><i style="width:${Math.min(100, (q.progress / Math.max(1, q.target)) * 100)}%"></i></div>
+            </div>`).join('')}
+        ` : `<div class="bt-skeleton" style="height:120px"></div>`}
+      </div>
+    </div>`;
+  }
+
+  function renderHomeLabCard() {
+    const jobs = view.breeding?.jobs || [];
+    const active = jobs.filter((j) => j.state !== 'CLAIMED');
+    const ready = active.filter((j) => new Date(j.finishesAt).getTime() <= BT.now());
+    return `<div class="bt-breeding-card">
+      <div class="bt-breeding-top">
+        <img class="bt-breeding-thumb" src="./assets/ui/breeding-banner.jpg" alt="" />
+        <div style="flex:1;min-width:0">
+          <div style="font-family:var(--bt-serif);font-weight:700;font-size:15px;color:#dff3ff">${t('遗传培育室')}</div>
+          <div class="bt-muted" style="font-size:12px;margin:4px 0 8px">
+            ${active.length ? (ready.length ? t('{0} 份胚珠已成熟可领取', [ready.length]) : t('{0} 份胚珠正在培育中', [active.length])) : t('两朵花的相遇，会孕育怎样的新品种？')}
+          </div>
+          <div class="bt-row" style="gap:6px">
+            <button type="button" class="bt-btn bt-btn-sm ${ready.length ? 'bt-btn-primary' : ''}" data-ga="nav" data-target="lab">${ready.length ? t('去领取种子') : t('进入实验室')}</button>
+            ${BT.core.burst?.available ? `<button type="button" class="bt-btn bt-btn-sm bt-btn-ghost" data-ga="bloom-burst" title="${t('让所有生长中的花立即盛开（每日一次）')}">🌊 ${t('花潮')}</button>` : ''}
+          </div>
+        </div>
+      </div>
+    </div>`;
+  }
+
+  // ---------- Garden Page ----------
+  BT.pages.garden = function () {
+    setTimeout(ensureStageScale, 0);
+    const zone = BT.state.zone || 'main';
+    BT.state.zone = zone;
+    const worldInfo = sceneWorldInfo(view);
+    const tier = worldInfo.tier;
+    const weather = BT.core.world?.weather || view.garden?.weather || {};
+    const timeOfDay = BT.core.world?.timeOfDay || view.garden?.world?.timeOfDay || {};
+    const solar = BT.core.world?.solarTerm;
+    const bg = sceneBackgroundUrl(zone, tier, isNight());
+    const showGuest = window.BloomStoryGuards?.canShowGuestBanner?.() && view.account?.isGuest;
+
+    const zonePlots = (view.garden?.plots || []).filter((p) => (p.zone || 'main') === zone);
+    const readyAll = BT.readyFlowerCount();
+    const s = BT.state;
+
+    // Suggested initial tray for brand-new players with zero pots and zero jobs
+    const hasAnyPotOrJob = (view.garden?.plots || []).some((p) => p.placedPotKey || p.job);
+
+    const guestHtml = showGuest
+      ? `<div class="bt-guest-card">
+          <div style="display:flex;align-items:center;gap:14px;flex:1;min-width:240px">
+            <img src="./assets/cinematic/cine-vesper.jpg" style="width:52px;height:52px;border-radius:50%;object-fit:cover;border:2px solid var(--bt-gold)" alt="" />
+            <div>
+              <div style="font-weight:700;color:var(--bt-gold-bright);font-size:14px">${t('成为正式花匠，永久留住这片花园')}</div>
+              <div class="bt-muted" style="font-size:12px;margin-top:3px">${t('绑定邮箱立领 +300 金币 · +30 星辰 · 种子×3，恢复满速生长，进度与 App 互通')}</div>
+            </div>
+          </div>
+          <button type="button" class="bt-btn bt-btn-primary" data-ga="open-auth" data-tab="bind">🎁 ${t('领取注册礼')}</button>
+        </div>`
+      : '';
+
+    return `
+      ${guestHtml}
+      <div class="bt-garden-layout">
+        <div>
+          <div class="bt-stage-card" data-guide-id="garden-stage-card">
+            <div class="bt-stage ${isNight() ? 'is-night' : ''}" id="bt-stage" data-zone="${esc(zone)}" style="background-image:url('${bg}')">
+              <div class="bt-stage-top">
+                <div class="bt-zone-tabs">
+                  ${SCENE_ZONES.map((z) => `<button type="button" class="bt-zone-tab ${zone === z ? 'active' : ''}" data-ga="switch-zone" data-zone="${z}">
+                    <span class="bt-zone-icon">${SCENE_ZONE_ICONS[z] || ''}</span>${BT.t(SCENE_ZONE_TITLES[z])}
+                  </button>`).join('')}
+                </div>
+                <div class="bt-stage-env">
+                  <span class="bt-env-pill hide-sm">${t('第{0}阶外观 · {1}', [tier, t(sceneDisplayName(zone, tier))])}</span>
+                  <button type="button" class="bt-env-pill gold" data-ga="open-weather-modal" title="${esc(weather.description || '')}">
+                    ${timeOfDay.key === 'night' ? '🌙' : '⛅'} ${esc(weather.name || t('天气'))}${solar ? ` · ${esc(solar.name || '')}` : ''}
+                  </button>
+                </div>
+              </div>
+
+              <div id="bt-stage-plots" style="position:absolute;inset:0;pointer-events:none">
+                <div style="position:absolute;inset:0;pointer-events:auto">
+                  ${zonePlots.slice().sort((a, b) => plotNormalizedPosition(a).ny - plotNormalizedPosition(b).ny).map(renderPlotNode).join('')}
+                </div>
+              </div>
+              <div id="bt-stage-decos" style="position:absolute;inset:0;pointer-events:none">
+                <div style="position:absolute;inset:0;pointer-events:auto">${renderDecoNodes(zone)}</div>
+              </div>
+            </div>
+
+            ${s.armedSeed ? `<div class="bt-plant-armed-bar" style="margin-top:12px">
+              <span>${BT.avatar(s.armedSeed.flowerKey, { size: 30 })} <span>${t('手上拿着种子：')}<b style="color:var(--bt-gold-bright)">${esc(seedDescriptorLabel(s.armedSeed))}</b> · ${t('点击空盆或草坪即可种下')}</span></span>
+              <button type="button" class="bt-btn bt-btn-xs bt-btn-ghost" data-ga="clear-armed-seed">${t('放下种子')}</button>
+            </div>` : ''}
+
+            <div class="bt-stage-dock">
+              <div class="bt-dock-group">
+                <button type="button" class="bt-dock-btn ${s.tray === 'pots' && !s.decorKey ? 'active' : ''}" data-ga="toggle-tray" data-tray="pots" data-guide-id="dock-pots">🪴 ${t('花盆架')}</button>
+                <button type="button" class="bt-dock-btn ${s.tray === 'seeds' ? 'active' : ''}" data-ga="toggle-tray" data-tray="seeds" data-guide-id="dock-seeds">🌱 ${t('种子袋')}</button>
+                <button type="button" class="bt-dock-btn ${s.tray === 'decor' ? 'active' : ''}" data-ga="toggle-tray" data-tray="decor">🏮 ${t('装饰')}</button>
+              </div>
+              <div class="bt-dock-group">
+                <button type="button" class="bt-dock-btn burst ${BT.core.burst?.available ? 'ready' : ''}" data-ga="bloom-burst" title="${t('每日一次：让所有正在生长的花立即盛开！')}">🌊 <span class="bt-dock-label-sm-hide">${BT.core.burst?.available ? t('花潮涌动') : t('花潮已用')}</span></button>
+                <button type="button" class="bt-dock-btn" data-ga="water-all">💧 <span class="bt-dock-label-sm-hide">${t('一键浇水')}</span></button>
+                <button type="button" class="bt-dock-btn ${readyAll ? 'active' : ''}" data-ga="harvest-all" style="${readyAll ? 'border-color:var(--bt-gold);color:var(--bt-gold-bright)' : ''}">🧺 ${t('收获')}${readyAll ? ` (${readyAll})` : ''}</button>
+              </div>
+            </div>
+            ${renderTray()}
+          </div>
+          ${!hasAnyPotOrJob && !s.tray ? `
+            <div class="bt-card bt-card-pad" style="margin-top:16px;display:flex;align-items:center;gap:16px;flex-wrap:wrap;background:linear-gradient(90deg,rgba(232,199,120,.14),rgba(12,36,28,.8))">
+              <div style="font-size:32px">🌱</div>
+              <div style="flex:1;min-width:200px">
+                <div style="font-family:var(--bt-serif);font-weight:700;color:var(--bt-gold-bright);font-size:16px">${t('种花第一步：先放一个花盆，再放进一颗种子')}</div>
+                <div class="bt-muted" style="font-size:12.5px;margin-top:4px">${t('点下方按钮打开花盆架，把喜欢的花盆摆到草坪上，再挑选一颗种子放进盆里。')}</div>
+              </div>
+              <div class="bt-row" style="gap:8px">
+                <button type="button" class="bt-btn bt-btn-primary" data-ga="toggle-tray" data-tray="pots">${t('① 挑选花盆')}</button>
+                <button type="button" class="bt-btn" data-ga="toggle-tray" data-tray="seeds">${t('② 挑选种子')}</button>
+              </div>
+            </div>` : ''}
+        </div>
+
+        <aside class="bt-side-stack">
+          ${renderSelectedPlotCard() || renderTodayOverviewCard()}
+          ${renderStoryCard()}
+          ${renderHomeTasksCard()}
+          ${renderHomeLabCard()}
+        </aside>
+      </div>`;
+  };
+
+  // ---------- Modals ----------
+  BT.modals.plotCare = (m) => {
+    const plot = (view.garden?.plots || []).find((p) => Number(p.index) === Number(m.index));
+    if (!plot) return '';
+    return BT.modalShell(
+      `${plot.job ? esc(BT.flowerTitle(plot.job.flowerKey, plot.job.flowerName)) : plot.placedPotKey ? esc(BT.potName(plot.placedPotKey)) : t('花园空位')}`,
+      BT.renderPlotCare(plot, false),
+      `<button type="button" class="bt-btn bt-btn-primary" data-ga="close-modal">${t('好的')}</button>`
+    );
+  };
+
+  BT.modals.seedPicker = (m) => {
+    const plot = (view.garden?.plots || []).find((p) => Number(p.index) === Number(m.plotIndex));
+    if (!plot) return '';
+    const seeds = (view.breeding?.seeds || []).filter((x) => !x.consumedAt);
+    const species = BT.codexList().filter((f) => f.discovered && f.rarity !== 'LEGENDARY' && !flowerIsDiamondSpecies(f.key));
+    const diamond = plot.job && plot.job.grade === 'LEGENDARY';
+    return BT.modalShell(
+      t('给花盆选择一颗种子'),
+      `<div class="bt-muted" style="margin-bottom:12px">${t('花盆：')}<b>${esc(BT.potName(plot.placedPotKey))}</b></div>
+       <div class="bt-card-title" style="font-size:14px;margin-bottom:8px">${t('专属种子（带独特基因与品级）')}</div>
+       ${seeds.length ? `<div class="bt-seed-grid" style="margin-bottom:18px">${seeds.slice(0, 40).map((sd) => `
+         <div class="bt-seed-chip" data-ga="plant-picked-seed" data-seed-id="${esc(sd.id)}" data-species="${esc(sd.speciesKey)}" data-grade="${esc(sd.grade || '')}" data-index="${plot.index}" role="button" tabindex="0">
+           <span class="bt-seed-avatar">${BT.avatar(sd.speciesKey, { size: 34 })}</span>
+           <span class="bt-seed-info"><span class="bt-seed-name">${esc(BT.flowerTitle(sd.speciesKey, sd.speciesName))}</span><span class="bt-seed-sub">${sd.grade ? BT.gradeBadge(sd.grade) : `G${sd.generation || 1}`}</span></span>
+         </div>`).join('')}</div>` : `<div class="bt-empty" style="margin-bottom:16px;padding:16px">${t('暂无专属种子，可直接用下方花种播种')}</div>`}
+       <div class="bt-card-title" style="font-size:14px;margin-bottom:8px">${t('花种图鉴播种')}</div>
+       <div class="bt-seed-grid">${species.slice(0, 30).map((f) => `
+         <div class="bt-seed-chip" data-ga="plant-picked-species" data-species="${esc(f.key)}" data-index="${plot.index}" role="button" tabindex="0">
+           <span class="bt-seed-avatar">${BT.avatar(f.key, { size: 34 })}</span>
+           <span class="bt-seed-info"><span class="bt-seed-name">${esc(BT.flowerTitle(f.key, f.name))}</span><span class="bt-seed-sub">${esc(BT.longDur(f.growSeconds))}</span></span>
+         </div>`).join('')}</div>`,
+      `<button type="button" class="bt-btn" data-ga="close-modal">${t('取消')}</button>`
+    );
+  };
+
+  BT.modals.harvest = (m) => {
+    const h = m.data || {};
+    const batch = m.batchCount && m.batchCount > 1;
+    const stars = { COMMON: 1, UNCOMMON: 2, RARE: 3, LEGENDARY: 4 }[String(h.grade || 'COMMON').toUpperCase()] || 1;
+    const artHtml = `<span style="width:100%;height:100%;display:flex;align-items:center;justify-content:center">${flowerSvg(h.flowerKey, { stage: 'bloom', grade: h.grade, traits: h.traits, rarity: h.grade })}</span>`;
+    const body = `<div class="bt-harvest-stage">
+      <div class="bt-harvest-rays"></div>
+      <div class="bt-harvest-art">${artHtml}</div>
+      <div style="position:relative;font-family:var(--bt-serif);font-size:24px;font-weight:700;color:var(--bt-gold-bright)">${esc(BT.flowerTitle(h.flowerKey, h.flowerName))}</div>
+      <div class="bt-row" style="justify-content:center;gap:6px;margin-top:8px">
+        ${BT.gradeBadge(h.grade)}
+        <span class="bt-badge bt-badge-gold">${'★'.repeat(stars)}</span>
+        <span class="bt-badge">${t('品质 {0}', [Math.round(Number(h.quality || 0))])}</span>
+      </div>
+    </div>
+    <div class="bt-card bt-card-pad" style="margin-top:16px;background:rgba(232,199,120,.08);padding:14px 18px">
+      <div class="bt-between" style="margin-bottom:6px"><span class="bt-muted">${batch ? t('共收获 {0} 朵花', [m.batchCount]) : t('收获奖励')}</span><span class="bt-badge bt-badge-gold">XP +${h.xpGained || 0}</span></div>
+      <div style="font-size:18px;font-weight:800;color:var(--bt-gold-bright);margin-bottom:6px">${BT.curSymbol('coins')} +${BT.num(batch ? m.batchCoins : h.coins)} ${t('金币')}</div>
+      ${(h.gradeReasons || []).slice(0, 2).map((r) => `<div class="bt-muted" style="font-size:12px">• ${esc(r)}</div>`).join('')}
+      ${h.levelUp ? `<div class="bt-badge bt-badge-jade" style="margin-top:8px">🎉 ${t('等级提升！Lv.{0}', [h.level?.level || ''])}</div>` : ''}
+    </div>`;
+    const foot = `<button type="button" class="bt-btn bt-btn-lg bt-btn-primary" data-ga="harvest-again" data-index="${m.plotIndex || 0}">🌱 ${t('再种一盆')}</button>
+      <button type="button" class="bt-btn bt-btn-lg" data-ga="close-modal">${t('收下花朵')}</button>`;
+    return BT.modalShell(batch ? t('丰收时刻！') : t('花开收获！'), body, foot);
+  };
+
+  BT.modals.unlockPot = (m) => {
+    const p = BT.potEntry(m.potKey);
+    const item = BT.shopItem(p.key);
+    const price = item ? item.price : p.price;
+    const cur = item ? item.currency : p.currency;
+    const curLabel = cur === 'stardust' ? t('星辰') : t('金币');
+    const bal = cur === 'stardust' ? view.wallet?.stardust : view.wallet?.coins;
+    const body = `<div style="display:flex;align-items:center;gap:18px;flex-wrap:wrap">
+      <div style="width:110px;height:120px;background:radial-gradient(circle,rgba(232,199,120,.2),transparent 70%);display:grid;place-items:center"><img src="${BT.potImg(p.key)}" style="max-height:110px;max-width:100%" alt="" /></div>
+      <div style="flex:1;min-width:180px">
+        <div style="font-family:var(--bt-serif);font-size:19px;font-weight:700;color:var(--bt-gold-bright)">${esc(BT.potName(p.key))}</div>
+        <p class="bt-muted" style="font-size:13px;margin:6px 0 10px">${esc(BT.potDesc(p.key))}</p>
+        <div style="font-weight:700;font-size:15px">${cur === 'stardust' ? '✦' : BT.curSymbol('coins')} ${esc(price)} ${curLabel} <span class="bt-muted" style="font-weight:400;font-size:12px">（${t('余额')} ${esc(bal)}）</span></div>
+      </div>
+    </div>`;
+    return BT.modalShell(t('解锁永久花盆样式'), body, `<button type="button" class="bt-btn" data-ga="close-modal">${t('再想想')}</button><button type="button" class="bt-btn bt-btn-primary" data-ga="buy-pot-direct" data-pot-key="${p.key}">${t('立即解锁')}</button>`);
+  };
+
+  BT.modals.burstResult = (m) => {
+    const body = `<div style="text-align:center;padding:10px 0">
+      <div style="font-size:58px;margin-bottom:8px">🌊🌸</div>
+      <h4 style="font-family:var(--bt-serif);font-size:24px;color:var(--bt-gold-bright);margin:0 0 10px">${t('花潮涌动，万花齐放！')}</h4>
+      <p class="bt-muted" style="font-size:14px">${t('{0} 朵正在生长的花同时盛开！快去花园收获它们吧。', [m.count])}</p>
+    </div>`;
+    return BT.modalShell(t('每日惊喜 · 花潮'), body, `<button type="button" class="bt-btn bt-btn-lg bt-btn-primary" data-ga="close-modal">${t('去收获')}</button>`);
+  };
+
+  BT.modals.decorInfo = (m) => {
+    const d = (view.garden?.decorations || []).find((x) => Number(x.slot) === Number(m.slot) && (x.zone || 'main') === (m.zone || 'main'));
+    if (!d) return '';
+    return BT.modalShell(d.name || t('花园摆件'), `<div style="text-align:center"><div style="height:150px;margin:0 auto 12px;width:150px">${decorationSvg(d.decorationKey)}</div><p class="bt-muted">${esc(d.name || '')}</p></div>`,
+      `<button type="button" class="bt-btn" data-ga="move-decor-mode" data-slot="${d.slot}" data-zone="${esc(d.zone || 'main')}">${t('更换摆件')}</button>
+       <button type="button" class="bt-btn bt-btn-primary" data-ga="remove-decor" data-slot="${d.slot}" data-zone="${esc(d.zone || 'main')}">${t('收起摆件')}</button>`);
+  };
+
+  // ---------- Garden Actions ----------
+  BT.actions['switch-zone'] = (el) => BT.switchZone(el.dataset.zone);
+  function scrollTrayIntoView() {
+    setTimeout(() => {
+      const tray = document.querySelector('.bt-tray');
+      if (tray) tray.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    }, 80);
+  }
+  BT.actions['toggle-tray'] = (el) => {
+    const tr = el.dataset.tray;
+    BT.state.tray = BT.state.tray === tr ? null : tr;
+    if (BT.state.tray === 'decor') BT.state.armedSeed = null;
+    if (BT.state.tray !== 'decor') BT.state.decorKey = null;
+    BT.renderContent();
+    if (BT.state.tray) scrollTrayIntoView();
+    if (window.BTGuide) BTGuide.notify('tray:' + BT.state.tray);
+  };
+  BT.actions['open-tray'] = (el) => {
+    BT.state.tray = el.dataset.tray || 'pots';
+    if (BT.state.tray !== 'decor') BT.state.decorKey = null;
+    BT.renderContent();
+    if (BT.state.tray) scrollTrayIntoView();
+  };
+  BT.actions['close-tray'] = () => { BT.state.tray = null; BT.state.decorKey = null; BT.renderContent(); };
+  BT.actions['select-pot-card'] = (el) => {
+    const key = el.dataset.potKey;
+    if (!BT.potUnlocked(key)) {
+      BT.openModal({ type: 'unlockPot', potKey: key });
+      return;
+    }
+    BT.state.selectedPotKey = BT.potEntry(key).key;
+    BT.state.decorKey = null;
+    BT.renderContent();
+    toast(t('已选中花盆「{0}」，点击草坪空位摆放吧', [BT.potName(key)]));
+  };
+  BT.actions['buy-pot-direct'] = async (el) => {
+    const key = el.dataset.potKey;
+    await BT.act(() => apiAdapter.buy(key, 1), t('花盆已永久解锁！去草坪摆盆吧'));
+  };
+  BT.actions['switch-seed-tab'] = (el) => { BT.state.seedBagTab = el.dataset.tab; BT.renderContent(); };
+  BT.actions['pick-seed-chip'] = (el) => {
+    const groupKey = el.dataset.groupKey || '';
+    // Choose first unconsumed seedId of this group from live view
+    const seeds = (view.breeding?.seeds || []).filter((x) => !x.consumedAt);
+    const candidate = el.dataset.seedId ? (seeds.find((s) => s.id === el.dataset.seedId) || seeds.find((s) => `${s.speciesKey}|${s.grade || ''}` === groupKey)) : null;
+    const cur = BT.state.armedSeed;
+    const same = cur && cur.kind === 'bag' && cur.seedId === (candidate ? candidate.id : el.dataset.seedId);
+    BT.state.armedSeed = same ? null : { kind: 'bag', seedId: candidate ? candidate.id : el.dataset.seedId, flowerKey: el.dataset.species, grade: el.dataset.grade || null, groupKey };
+    BT.state.decorKey = null;
+    BT.renderContent();
+    if (BT.state.armedSeed && window.BTGuide) BTGuide.notify('seedSelected');
+  };
+  BT.actions['pick-species-chip'] = (el) => {
+    const key = el.dataset.species;
+    const cur = BT.state.armedSeed;
+    const same = cur && cur.kind === 'species' && cur.flowerKey === key;
+    BT.state.armedSeed = same ? null : { kind: 'species', flowerKey: key, grade: null };
+    BT.state.decorKey = null;
+    BT.renderContent();
+    if (BT.state.armedSeed && window.BTGuide) BTGuide.notify('seedSelected');
+  };
+  BT.actions['clear-armed-seed'] = () => { BT.state.armedSeed = null; BT.renderContent(); };
+  BT.actions['clear-plot-selection'] = () => { BT.state.selectedPlotIndex = null; window.selectedPlotIndex = null; BT.renderContent(); };
+  BT.actions['open-plot-modal'] = (el) => BT.openModal({ type: 'plotCare', index: Number(el.dataset.index) });
+  BT.actions['plant-direct-seed'] = (el) => BT.plantSeedIntoPlot(Number(el.dataset.index), { seedId: el.dataset.seedId, flowerKey: el.dataset.species, grade: el.dataset.grade || null, kind: 'bag' });
+  BT.actions['plant-direct-species'] = (el) => BT.plantSeedIntoPlot(Number(el.dataset.index), { flowerKey: el.dataset.species, kind: 'species' });
+  BT.actions['plant-picked-seed'] = (el) => BT.plantSeedIntoPlot(Number(el.dataset.index), { seedId: el.dataset.seedId, flowerKey: el.dataset.species, grade: el.dataset.grade || null, kind: 'bag' });
+  BT.actions['plant-picked-species'] = (el) => BT.plantSeedIntoPlot(Number(el.dataset.index), { flowerKey: el.dataset.species, kind: 'species' });
+  BT.actions['return-pot'] = async (el) => {
+    await BT.act(() => BT.api('POST', `/garden/plots/${Number(el.dataset.index)}/return-pot`, {}), t('花盆已收回花架（样式永久保留）'));
+  };
+  BT.actions['care'] = async (el) => {
+    await BT.carePlot(Number(el.dataset.index), el.dataset.kind, el.dataset.itemKey);
+    if (BT.modal && BT.modal.type === 'plotCare') BT.renderModals();
+  };
+  BT.actions['harvest-all'] = () => BT.harvestAll();
+  BT.actions['water-all'] = () => BT.waterAll();
+  BT.actions['bloom-burst'] = () => BT.bloomBurst();
+  BT.actions['harvest-again'] = async (el) => {
+    const idx = Number(el.dataset.index || 0);
+    BT.closeModal();
+    const pot = BT.potEntry(BT.state.selectedPotKey);
+    BT.state.tray = 'seeds';
+    BT.state.seedBagTab = 'seeds';
+    await BT.act(() => BT.api('POST', `/garden/plots/${idx}/place-pot`, { potKey: pot.key }), t('花盆已摆好，挑一颗种子种下吧'), {
+      after: async () => { BT.state.selectedPlotIndex = idx; window.selectedPlotIndex = idx; }
+    });
+  };
+  BT.actions['open-weather-modal'] = () => {
+    const w = BT.core.world?.weather || {};
+    const time = BT.core.world?.timeOfDay || {};
+    const ecol = BT.core.world?.ecology || {};
+    BT.openModal({
+      type: 'simpleHtml',
+      title: `${w.name || t('天气')} · ${time.name || ''}`,
+      html: `<p class="bt-muted">${esc(w.description || '')}</p>
+        <div class="bt-tag-list">${(w.effects || []).map((x) => `<span class="bt-badge bt-badge-jade">${esc(x)}</span>`).join('')}</div>
+        <div style="margin-top:16px" class="bt-muted">${t('时段加成')}：${esc(time.description || '')} (${Number(time.growthPct || 0) >= 0 ? '+' : ''}${time.growthPct || 0}%)</div>
+        ${solarLine()}
+      `,
+    });
+  };
+  function solarLine() {
+    const s = BT.core.world?.solarTerm;
+    if (!s) return '';
+    return `<div style="margin-top:8px" class="bt-muted">${t('节气')}：${esc(s.name || '')} · ${esc(s.description || '')}</div>`;
+  }
+  BT.modals.simpleHtml = (m) => BT.modalShell(m.title || '', m.html || '', `<button type="button" class="bt-btn bt-btn-primary" data-ga="close-modal">${t('知道了')}</button>`);
+
+  BT.actions['select-decor-card'] = (el) => {
+    const key = el.dataset.decorKey;
+    if (el.dataset.owned !== '1') {
+      BT.state.shopFilter = 'DECORATION';
+      BT.go('shop');
+      return;
+    }
+    BT.state.decorKey = BT.state.decorKey === key ? null : key;
+    BT.state.armedSeed = null;
+    BT.renderContent();
+    if (BT.state.decorKey) toast(t('已选中摆件，点击草坪即可放置'));
+  };
+  BT.actions['move-decor-mode'] = (el) => {
+    BT.closeModal();
+    BT.state.tray = 'decor';
+    BT.renderContent();
+  };
+  BT.actions['remove-decor'] = async (el) => {
+    await BT.act(() => apiAdapter.removeDecoration(Number(el.dataset.slot), el.dataset.zone), t('摆件已收回'));
+  };
+
+  // Shop deep-link filter support
+  document.addEventListener('click', (ev) => {
+    const btn = ev.target.closest && ev.target.closest('[data-shop-filter]');
+    if (btn) BT.state.shopFilter = btn.dataset.shopFilter;
+  }, true);
+
+  // ---------- Stage click, drag & drop, pointer pot moving ----------
+  document.addEventListener('click', (ev) => {
+    if (activeTab !== 'garden' && activeTab !== undefined) {
+      // Only handle stage interactions when our stage is actually in the DOM
+    }
+    const stage = document.getElementById('bt-stage');
+    if (!stage || !view || !stage.contains(ev.target)) return;
+    // Ignore clicks that were part of a drag or happened right after drop
+    if (Date.now() < (BT._suppressStageClickUntil || 0)) return;
+    if (ev.target.closest('[data-ga]')) return;
+
+    const decoNode = ev.target.closest('.bt-deco-node');
+    if (decoNode) {
+      ev.stopPropagation();
+      BT.openModal({ type: 'decorInfo', slot: Number(decoNode.dataset.decoIdx), zone: decoNode.dataset.decoZone });
+      return;
+    }
+
+    const plotNode = ev.target.closest('.bt-plot-node');
+    const zone = BT.state.zone;
+
+    if (plotNode) {
+      const idx = Number(plotNode.dataset.plotIdx);
+      const plot = (view.garden?.plots || []).find((p) => Number(p.index) === idx);
+      if (!plot) return;
+      if (BT.state.decorKey) {
+        toast(t('请先把摆件放在草坪空位，或点取消摆件'), true);
+        return;
+      }
+      if (plot.job) {
+        const info = jobInfo(plot);
+        if (info.dead) { BT.carePlot(idx, 'clear'); return; }
+        if (info.ready) { BT.harvestPlot(idx); return; }
+        if (job_pest(plot)) { BT.carePlot(idx, 'pest'); return; }
+        // Growing flower clicked -> select & open care on mobile, or water quick on desktop? Select + open care modal on small screens
+        BT.selectPlotAndMaybeOpen(idx);
+        return;
+      }
+      // No job
+      if (!plot.placedPotKey) {
+        // Bare lawn slot marker: place pot (or plant seed directly which auto-places pot)
+        const pos = plotNormalizedPosition(plot);
+        handleLawnAction(pos.nx, pos.ny, zone);
+        return;
+      }
+      if (BT.state.armedSeed) {
+        BT.plantSeedIntoPlot(idx, BT.state.armedSeed);
+        return;
+      }
+      BT.state.selectedPlotIndex = idx;
+      window.selectedPlotIndex = idx;
+      BT.openModal({ type: 'seedPicker', plotIndex: idx });
+      return;
+    }
+
+    // Clicked bare lawn
+    const rect = stage.getBoundingClientRect();
+    if (rect.width <= 0) return;
+    const leftPct = ((ev.clientX - rect.left) / rect.width) * 100;
+    const topPct = ((ev.clientY - rect.top) / rect.height) * 100;
+    const norm = lawnNormalizedFromPoint(zone, leftPct, topPct) || lawnNormalizedFromPointClamped(zone, leftPct, topPct);
+    handleLawnAction(norm.nx, norm.ny, zone);
+  });
+
+  function job_pest(plot) { return !!(plot.job && plot.job.pestType); }
+
+  BT.selectPlotAndMaybeOpen = function (idx) {
+    BT.state.selectedPlotIndex = idx;
+    window.selectedPlotIndex = idx;
+    BT.renderContent();
+    if (window.innerWidth <= 860) {
+      const plot = (view.garden?.plots || []).find((p) => Number(p.index) === Number(idx));
+      if (plot && plot.placedPotKey && !plot.job) {
+        BT.openModal({ type: 'seedPicker', plotIndex: idx });
+      } else {
+        BT.openModal({ type: 'plotCare', index: idx });
+      }
+    } else if (window.BTGuide) {
+      BTGuide.notify('plotSelected');
+    }
+  };
+
+  async function handleLawnAction(nx, ny, zone) {
+    if (BT.state.decorKey) {
+      const maxSlots = Number(view.garden?.decorationSlots || 3);
+      const zoneDecos = (view.garden?.decorations || []).filter((d) => (d.zone || 'main') === zone);
+      let slot = 0;
+      for (let i = 0; i < maxSlots; i++) {
+        if (!zoneDecos.some((d) => Number(d.slot) === i)) { slot = i; break; }
+        if (i === maxSlots - 1 && zoneDecos.length >= maxSlots) slot = i;
+      }
+      const key = BT.state.decorKey;
+      await BT.act(() => apiAdapter.placeDecoration(slot, key, zone, nx, ny), t('摆件已放进花园'));
+      return;
+    }
+    if (BT.state.armedSeed) {
+      const seed = BT.state.armedSeed;
+      const diamond = isDiamondSeed(seed);
+      // Find a free plot in zone; for non-diamond seed, prefer existing empty pot first, else place pot at drop point then plant
+      const plots = (view.garden?.plots || []).filter((p) => (p.zone || 'main') === zone);
+      const emptyPot = plots.find((p) => !p.job && p.placedPotKey && !(diamond));
+      if (emptyPot) {
+        await BT.plantSeedIntoPlot(emptyPot.index, seed);
+        return;
+      }
+      const free = plots.filter((p) => !p.job && !p.placedPotKey && p.unlocked);
+      if (!free.length) {
+        toast(t('草坪上已经没有空位了，先收获或收回空花盆吧'), true);
+        return;
+      }
+      if (diamond) {
+        await BT.plantSeedIntoPlot(free[0].index, seed);
+        return;
+      }
+      const pot = BT.potEntry(BT.state.selectedPotKey).key;
+      const ok = await BT.act(() => BT.api('POST', `/garden/plots/${free[0].index}/place-pot`, { potKey: pot, posX: nx, posY: ny }), null);
+      if (ok) await BT.plantSeedIntoPlot(free[0].index, seed);
+      return;
+    }
+    await BT.placePotAt(nx, ny, BT.state.selectedPotKey);
+  }
+
+  // HTML5 Drag & Drop (desktop & precision dragging)
+  document.addEventListener('dragstart', (ev) => {
+    const potEl = ev.target.closest && ev.target.closest('[data-drag-pot]');
+    const seedEl = ev.target.closest && ev.target.closest('[data-drag-seed]');
+    if (potEl) {
+      BT._dragPotKey = potEl.dataset.dragPot;
+      BT._dragSeed = null;
+      try {
+        ev.dataTransfer.setData('text/plain', 'pot:' + potEl.dataset.dragPot);
+        ev.dataTransfer.effectAllowed = 'copy';
+      } catch (e) {}
+    } else if (seedEl) {
+      BT._dragPotKey = null;
+      let seed;
+      if (seedEl.dataset.seedKind === 'species') seed = { kind: 'species', flowerKey: seedEl.dataset.species, grade: null };
+      else seed = { kind: 'bag', seedId: seedEl.dataset.seedId, flowerKey: seedEl.dataset.species, grade: seedEl.dataset.grade || null, groupKey: seedEl.dataset.groupKey };
+      BT._dragSeed = seed;
+      try {
+        ev.dataTransfer.setData('text/plain', 'seed:' + JSON.stringify(seed));
+        ev.dataTransfer.effectAllowed = 'copyMove';
+      } catch (e) {}
+    }
+  });
+
+  document.addEventListener('dragend', () => {
+    BT._dragSeed = null;
+    BT._dragPotKey = null;
+    document.querySelectorAll('.bt-drag-over').forEach((n) => n.classList.remove('bt-drag-over'));
+  });
+
+  document.addEventListener('dragover', (ev) => {
+    if (!BT._dragSeed && !BT._dragPotKey) return;
+    const stage = ev.target.closest && ev.target.closest('#bt-stage');
+    if (!stage) return;
+    ev.preventDefault();
+    ev.dataTransfer.dropEffect = BT._dragSeed ? 'copyMove' : 'copy';
+    document.querySelectorAll('.bt-plot-node.bt-drag-over').forEach((n) => n.classList.remove('bt-drag-over'));
+    const plotNode = ev.target.closest('.bt-plot-node');
+    if (plotNode) plotNode.classList.add('bt-drag-over');
+  });
+
+  document.addEventListener('drop', async (ev) => {
+    const stage = ev.target.closest && ev.target.closest('#bt-stage');
+    if (!stage) return;
+    ev.preventDefault();
+    BT._suppressStageClickUntil = Date.now() + 400;
+    document.querySelectorAll('.bt-plot-node.bt-drag-over').forEach((n) => n.classList.remove('bt-drag-over'));
+    const rect = stage.getBoundingClientRect();
+    const zone = BT.state.zone;
+    const norm = lawnNormalizedFromPointClamped(zone, ((ev.clientX - rect.left) / rect.width) * 100, ((ev.clientY - rect.top) / rect.height) * 100);
+    const plotNode = ev.target.closest('.bt-plot-node');
+    const seed = BT._dragSeed;
+    const potKey = BT._dragPotKey;
+    BT._dragSeed = null;
+    BT._dragPotKey = null;
+
+    if (seed) {
+      if (plotNode) {
+        await BT.plantSeedIntoPlot(Number(plotNode.dataset.plotIdx), seed);
+      } else {
+        await handleLawnSeedDrop(norm.nx, norm.ny, seed);
+      }
+      return;
+    }
+    if (potKey) {
+      if (!BT.potUnlocked(potKey)) {
+        BT.openModal({ type: 'unlockPot', potKey });
+        return;
+      }
+      if (plotNode) {
+        // Dropping a different pot style onto an empty pot swaps style? Server doesn't support change-pot directly; return then place
+        const idx = Number(plotNode.dataset.plotIdx);
+        const p = (view.garden?.plots || []).find((x) => Number(x.index) === idx);
+        if (p && !p.job && p.placedPotKey) {
+          await BT.act(async () => {
+            await BT.api('POST', `/garden/plots/${idx}/return-pot`, {});
+            await BT.api('POST', `/garden/plots/${idx}/place-pot`, { potKey, posX: norm.nx, posY: norm.ny });
+          }, t('已更换花盆样式'));
+          BT.state.selectedPotKey = potKey;
+          BT.state.selectedPlotIndex = idx;
+          renderContent();
+          return;
+        }
+      }
+      BT.state.selectedPotKey = potKey;
+      await BT.placePotAt(norm.nx, norm.ny, potKey);
+    }
+  });
+
+  async function handleLawnSeedDrop(nx, ny, seed) {
+    const plots = (view.garden?.plots || []).filter((p) => (p.zone || BT.state.zone) === BT.state.zone);
+    const diamond = isDiamondSeed(seed);
+    const emptyPot = !diamond ? plots.find((p) => !p.job && p.placedPotKey) : null;
+    if (emptyPot) { await BT.plantSeedIntoPlot(emptyPot.index, seed); return; }
+    const free = plots.find((p) => !p.job && !p.placedPotKey);
+    if (!free) { toast(t('草坪花盆位已满，请先收获或收回空盆'), true); return; }
+    if (diamond) { await BT.plantSeedIntoPlot(free.index, seed); return; }
+    const pot = BT.potEntry(BT.state.selectedPotKey).key;
+    const ok = await BT.act(() => BT.api('POST', `/garden/plots/${free.index}/place-pot`, { potKey: pot, posX: nx, posY: ny }), null);
+    if (ok) await BT.plantSeedIntoPlot(free.index, seed);
+  }
+
+  // Pointer-based pot repositioning (mouse drag >10px, touch long-press 380ms)
+  (function setupPotPointerMove() {
+    let st = null;
+    document.addEventListener('pointerdown', (ev) => {
+      if (ev.button !== undefined && ev.button !== 0) return;
+      const node = ev.target.closest && ev.target.closest('.bt-plot-node');
+      if (!node) return;
+      const idx = Number(node.dataset.plotIdx);
+      const plot = (view && view.garden?.plots || []).find((p) => Number(p.index) === idx);
+      if (!plot || (!plot.placedPotKey && !plot.job)) return;
+      const stage = document.getElementById('bt-stage');
+      if (!stage) return;
+      st = { idx, node, stage, sx: ev.clientX, sy: ev.clientY, pid: ev.pointerId, dragging: false, touch: ev.pointerType === 'touch', timer: null, cancelled: false };
+      if (st.touch) {
+        st.timer = setTimeout(() => {
+          if (!st || st.cancelled) return;
+          st.dragging = true;
+          try { st.node.setPointerCapture(st.pid); } catch (e) {}
+          st.node.classList.add('bt-plot-dragging');
+          if (navigator.vibrate) { try { navigator.vibrate(15); } catch (e) {} }
+        }, 380);
+      }
+    }, true);
+
+    document.addEventListener('pointermove', (ev) => {
+      if (!st || ev.pointerId !== st.pid) return;
+      const dist = Math.hypot(ev.clientX - st.sx, ev.clientY - st.sy);
+      if (!st.dragging) {
+        if (st.touch) {
+          if (dist > 9) { st.cancelled = true; clearTimeout(st.timer); st = null; }
+          return;
+        }
+        if (dist < 10) return;
+        st.dragging = true;
+        try { st.node.setPointerCapture(st.pid); } catch (e) {}
+        st.node.classList.add('bt-plot-dragging');
+      }
+      if (st.dragging) {
+        const rect = st.stage.getBoundingClientRect();
+        const leftPct = Math.max(4, Math.min(96, ((ev.clientX - rect.left) / rect.width) * 100));
+        const topPct = Math.max(20, Math.min(94, ((ev.clientY - rect.top) / rect.height) * 100));
+        st.node.style.left = `${leftPct}%`;
+        st.node.style.top = `${topPct}%`;
+        st.lastLeft = leftPct;
+        st.lastTop = topPct;
+        st.moved = true;
+        ev.preventDefault();
+      }
+    }, true);
+
+    const finish = async (ev, cancelled) => {
+      if (!st || ev.pointerId !== st.pid) return;
+      clearTimeout(st.timer);
+      const state = st;
+      st = null;
+      if (!state.dragging) return;
+      state.node.classList.remove('bt-plot-dragging');
+      BT._suppressStageClickUntil = Date.now() + 450;
+      if (cancelled || !state.moved) {
+        renderContent();
+        return;
+      }
+      const norm = lawnNormalizedFromPointClamped(BT.state.zone, state.lastLeft, state.lastTop);
+      await BT.act(() => apiAdapter.movePlot(state.idx, norm.nx, norm.ny), null, { skipExtras: true });
+      await reload().catch(() => {});
+      BT.renderContent();
+    };
+    document.addEventListener('pointerup', (ev) => finish(ev, false), true);
+    document.addEventListener('pointercancel', (ev) => finish(ev, true), true);
+  })();
+
+  // Extra CSS injected for bare slot markers & drag-over halo
+  const style = document.createElement('style');
+  style.textContent = `
+    .bt-plot-node .bt-plant-anchor .flower-figure { position: relative; width: 100% !important; height: 100% !important; } .bt-plot-badge.empty.armed { background: rgba(232,199,120,.95); color:#1c1607; border-color:#fff1b8; box-shadow:0 0 18px rgba(232,199,120,.55); }
+    .bt-plot-node .bt-plant-anchor .flower-figure > img, .bt-plot-node .bt-plant-anchor .flower-figure > svg { width: 100% !important; height: 100% !important; object-fit: contain; position: absolute; inset: 0; }
+    .bt-node-caption { font-size: 10px; font-weight: 600; color: rgba(238,248,239,.88); background: rgba(6,20,14,.58); padding: 2px 8px; border-radius: 99px; border: 1px solid rgba(255,255,255,.12); pointer-events: none; top: 4px !important; }
+    .bt-bare-slot { width: 0; height: 0; }
+    .bt-bare-marker { position: absolute; left: 0; bottom: -12px; transform: translateX(-50%); width: 42px; height: 20px; border-radius: 50%; border: 1.5px dashed rgba(247,227,172,.48); background: rgba(8,28,19,.26); display: grid; place-items: center; transition: all .2s ease; }
+    .bt-bare-plus { font-size: 13px; font-weight: 700; color: rgba(247,227,172,.78); margin-top: -1px; }
+    .bt-bare-label { position: absolute; left: 0; top: 8px; transform: translateX(-50%); white-space: nowrap; font-size: 10px; font-weight: 600; color: rgba(244,235,205,.92); background: rgba(7,24,17,.78); padding: 2px 8px; border-radius: 99px; border: 1px solid rgba(232,199,120,.22); pointer-events: none; }
+    .bt-bare-slot:hover .bt-bare-marker { border-color: var(--bt-gold); background: rgba(232,199,120,.22); box-shadow: 0 0 16px rgba(232,199,120,.35); }
+    .bt-plot-node.bt-drag-over .bt-pot-back { filter: drop-shadow(0 0 18px rgba(127,224,173,.95)); transform: translateX(-50%) scale(1.06); }
+    .bt-plot-node.bt-drag-over .bt-bare-marker { border-color: var(--bt-mint); background: rgba(63,191,127,.35); }
+  `;
+  document.head.appendChild(style);
+})();

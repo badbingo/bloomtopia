@@ -3,76 +3,74 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-  <title>一粒来自花屿的生命种子，正在等你 · Bloomtopia</title>
-  <meta name="description" content="星夜里，一粒来自花屿的生命种子找到了你。点开它，只用一分钟亲手种下第一朵花，把晚星与阿屿的记忆一段一段找回来。" />
-  <meta name="theme-color" content="#0b2118" />
+  <title>Bloomtopia 花屿 · 晚星与阿屿的花园物语</title>
+  <meta name="description" content="在月光与花香里，种下属于你的第一朵花。与晚星一起找回花屿的记忆——种花、杂交、插花、拜访好友，随时随地与 App 同步花园进度。" />
+  <meta name="theme-color" content="#081a14" />
   <link rel="image_src" href="https://bloomtopia.online/assets/share/seed-invite.jpg?v=1" />
-  <link rel="icon" type="image/png" href="./assets/share/seed-invite.png?v=1" />
-  <link rel="apple-touch-icon" href="./assets/share/seed-invite.png?v=1" />
+  <link rel="icon" type="image/png" href="./assets/ui/bloom-logo-badge.png" />
+  <link rel="apple-touch-icon" href="./assets/ui/bloom-logo-badge.png" />
 
-  <!-- 微信 / 社交分享卡片 -->
   <meta property="og:type" content="website" />
   <meta property="og:site_name" content="Bloomtopia 花屿" />
   <meta property="og:title" content="一粒来自花屿的生命种子，正在等你🌱" />
-  <meta property="og:description" content="你以为是种子选中了你，其实是有人等了你很久。点开它，只用一分钟种下第一朵花，唤醒沉睡的花屿、晚星与阿屿。" />
+  <meta property="og:description" content="你以为是种子选中了你，其实是有人等了你很久。点开它，亲手种下第一朵花，唤醒沉睡的花屿、晚星与阿屿。" />
   <meta property="og:image" content="https://bloomtopia.online/assets/share/seed-invite.jpg?v=1" />
-  <meta property="og:image:type" content="image/jpeg" />
-  <meta property="og:image:width" content="1024" />
-  <meta property="og:image:height" content="1024" />
-  <meta property="og:image:alt" content="月光下发光的神秘种子与嫩芽" />
   <meta property="og:url" content="https://bloomtopia.online/" />
-  <meta itemprop="name" content="一粒来自花屿的生命种子，正在等你🌱" />
-  <meta itemprop="description" content="你以为是种子选中了你，其实是有人等了你很久。点开它，只用一分钟种下第一朵花，唤醒沉睡的花屿、晚星与阿屿。" />
-  <meta itemprop="image" content="https://bloomtopia.online/assets/share/seed-invite.jpg?v=1" />
   <meta name="twitter:card" content="summary_large_image" />
-  <meta name="twitter:title" content="一粒来自花屿的生命种子，正在等你🌱" />
-  <meta name="twitter:description" content="你以为是种子选中了你，其实是有人等了你很久。点开它，只用一分钟种下第一朵花，唤醒沉睡的花屿、晚星与阿屿。" />
-  <meta name="twitter:image" content="https://bloomtopia.online/assets/share/seed-invite.jpg?v=1" />
 
-  <link rel="stylesheet" href="./style.css?v=20261228i" />
+  <link rel="stylesheet" href="./style.css?v=20261228k" />
+  <link rel="stylesheet" href="./game.css?v=20261228k" />
 </head>
-<body>
-  <div class="bg-blob bg-blob-1"></div>
-  <div class="bg-blob bg-blob-2"></div>
+<body class="bt-body">
+  <!-- 保留旧脚本解析时需要的隐藏 DOM 钩子 -->
+  <div class="bt-legacy-hooks" aria-hidden="true" style="display:none!important">
+    <button id="btn-account" type="button">account</button>
+    <span id="wallet"></span>
+    <nav id="bottom-nav">
+      <button class="bottom-tab" data-tab="garden"><span class="bottom-label">花园</span></button>
+      <button class="bottom-tab" data-tab="lab"><span class="bottom-label">实验室</span></button>
+      <button class="bottom-tab" data-tab="shop"><span class="bottom-label">商店</span></button>
+      <button class="bottom-tab" data-tab="tasks"><span class="bottom-label">任务</span></button>
+      <button class="bottom-tab" data-tab="social"><span class="bottom-label">好友</span></button>
+      <button class="bottom-tab" data-tab="more"><span class="bottom-label">更多</span></button>
+    </nav>
+  </div>
 
-  <header class="topbar app-topbar">
-    <div class="brand">
-      <div class="brand-mark"><img src="./assets/flowers/stardust_pea.png" alt="Bloomtopia" /></div>
-      <div>
-        <h1>Bloomtopia</h1>
-        <p id="brand-sub">花园世界</p>
-      </div>
-    </div>
-    <div class="wallet" id="wallet"></div>
-    <button id="btn-lang" class="lang-chip" type="button" aria-label="Switch language">EN</button>
-    <button id="btn-account" class="account-chip" aria-label="账号中心">
-      <span class="account-avatar">👤</span>
-      <span class="account-text"><strong id="account-name">游客</strong><em id="account-role">连接中</em></span>
-    </button>
-  </header>
+  <div class="bt-atmosphere" aria-hidden="true">
+    <span class="bt-orb bt-orb-1"></span>
+    <span class="bt-orb bt-orb-2"></span>
+    <span class="bt-orb bt-orb-3"></span>
+    <div class="bt-stars"></div>
+  </div>
 
-  <main id="content" class="content app-content"></main>
+  <header id="bt-topbar" class="bt-topbar"></header>
 
-  <nav id="bottom-nav" class="bottom-nav" aria-label="主导航">
-    <button class="bottom-tab" data-tab="garden"><span class="bottom-icon"><img src="./assets/ui/nav-garden.png" alt="" /></span><span class="bottom-label">花园</span></button>
-    <button class="bottom-tab" data-tab="lab"><span class="bottom-icon"><img src="./assets/ui/nav-lab.png" alt="" /></span><span class="bottom-label">实验室</span></button>
-    <button class="bottom-tab" data-tab="shop"><span class="bottom-icon"><img src="./assets/ui/nav-shop.png" alt="" /></span><span class="bottom-label">商店</span></button>
-    <button class="bottom-tab" data-tab="tasks"><span class="bottom-icon"><img src="./assets/ui/nav-task.png" alt="" /></span><span class="bottom-label">任务</span></button>
-    <button class="bottom-tab" data-tab="social"><span class="bottom-icon"><img src="./assets/ui/nav-social.png" alt="" /></span><span class="bottom-label">好友</span></button>
-    <button class="bottom-tab" data-tab="more"><span class="bottom-icon"><img src="./assets/ui/nav-more.png" alt="" /></span><span class="bottom-label">更多</span></button>
-  </nav>
+  <div class="bt-shell">
+    <aside id="bt-rail" class="bt-rail" aria-label="主导航"></aside>
+    <main id="content" class="bt-content"></main>
+  </div>
 
-  <div id="modal-root"></div>
+  <nav id="bt-mobile-nav" class="bt-mobile-nav" aria-label="主导航"></nav>
 
+  <div id="bt-modal-root"></div>
+  <div id="bt-guide-root"></div>
+  <div id="modal-root" style="display:none"></div>
   <div id="toast" class="toast hidden"></div>
 
-  <script src="./data.js?v=20261228i"></script>
-  <script src="./demo.js?v=20261228i"></script>
-  <script src="./i18n.js?v=20261228i"></script>
-  <script src="./api.js?v=20261228i"></script>
-  <script src="./render.js?v=20261228i"></script>
-  <script src="./cinematic.js?v=20261228i"></script>
-  <script src="./guides.js?v=20261228i"></script>
-  <script src="./app.js?v=20261228i"></script>
+  <script src="./l10n-full.js?v=20261228k"></script>
+  <script src="./data.js?v=20261228k"></script>
+  <script src="./demo.js?v=20261228k"></script>
+  <script src="./i18n.js?v=20261228k"></script>
+  <script src="./api.js?v=20261228k"></script>
+  <script src="./render.js?v=20261228k"></script>
+  <script src="./cinematic.js?v=20261228k"></script>
+  <script src="./guides.js?v=20261228k"></script>
+  <script src="./app.js?v=20261228k"></script>
+  <script src="./game-core.js?v=20261228k"></script>
+  <script src="./game-garden.js?v=20261228k"></script>
+  <script src="./game-pages-a.js?v=20261228k"></script>
+  <script src="./game-pages-b.js?v=20261228k"></script>
+  <script src="./game-pages-c.js?v=20261228k"></script>
+  <script src="./game-boot.js?v=20261228k"></script>
 </body>
 </html>

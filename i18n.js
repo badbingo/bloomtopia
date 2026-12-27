@@ -207,11 +207,20 @@
 
   function t(zh, vars) {
     let out = zh;
-    if (isEn()) out = DICT[zh] || zh;
-    if (vars) {
-      Object.keys(vars).forEach(function (k) {
-        out = out.replace(new RegExp('\\{' + k + '\\}', 'g'), String(vars[k]));
-      });
+    if (isEn()) {
+      const extra = window.BLOOM_L10N_EXTRA || {};
+      out = DICT[zh] || extra[zh] || zh;
+    }
+    if (vars !== undefined && vars !== null) {
+      if (Array.isArray(vars)) {
+        vars.forEach(function (v, i) {
+          out = out.replace(new RegExp('\\{' + i + '\\}', 'g'), String(v));
+        });
+      } else {
+        Object.keys(vars).forEach(function (k) {
+          out = out.replace(new RegExp('\\{' + k + '\\}', 'g'), String(vars[k]));
+        });
+      }
     }
     return out;
   }
