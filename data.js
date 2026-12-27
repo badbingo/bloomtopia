@@ -131,7 +131,7 @@ const CURRENCY_LABELS = {
   coins: '金币',
   petals: '花瓣',
   dew: '露水',
-  stardust: '星尘',
+  stardust: '星辰',
 };
 
 const STATUS_LABELS = {
@@ -154,7 +154,7 @@ const DECORATION_SLOT_LABELS = ['展示位 1', '展示位 2', '展示位 3'];
 const TUTORIAL_STEPS = [
   { key: 't_welcome', title: '欢迎来到花园', description: '点击开始，开启你的种花之旅。', hint: '点击下方按钮确认', sortOrder: 0, conditionType: 'CONFIRM', target: 1, rewards: { xp: 10, coins: 20, petals: 0, stardust: 0 } },
   { key: 't_plant', title: '播种第一朵花', description: '前往花园，在空地块播下一颗花种。', hint: '花园 → 选择花种 → 播种', sortOrder: 1, conditionType: 'PLANT_COUNT', target: 1, rewards: { xp: 20, coins: 30, petals: 1, stardust: 0 } },
-  { key: 't_harvest', title: '收获成熟花朵', description: '等待花朵成熟后收获，获得金币与花瓣。', hint: '花园 → 成熟后点击收获', sortOrder: 2, conditionType: 'HARVEST_COUNT', target: 1, rewards: { xp: 30, coins: 40, petals: 1, stardust: 0 } },
+  { key: 't_harvest', title: '收获成熟花朵', description: '等待花朵成熟后收获，获得金币与经验。', hint: '花园 → 成熟后点击收获', sortOrder: 2, conditionType: 'HARVEST_COUNT', target: 1, rewards: { xp: 30, coins: 40, stardust: 0 } },
   { key: 't_shop', title: '逛逛商店', description: '在商店购买一朵花，快速扩充花园。', hint: '商店 → 购买任意花朵', sortOrder: 3, conditionType: 'SHOP_PURCHASE_COUNT', target: 1, rewards: { xp: 30, coins: 20, petals: 0, stardust: 0 } },
   { key: 't_codex', title: '查看图鉴', description: '图鉴收录 2 种花，了解你的收藏进度。', hint: '图鉴 → 查看已收录花种', sortOrder: 4, conditionType: 'DISCOVER_FLOWERS', target: 2, rewards: { xp: 40, coins: 50, petals: 2, stardust: 0 } },
   { key: 't_breed', title: '尝试杂交', description: '用两朵不同花进行杂交，获得新花种。', hint: '杂交 → 选择亲本 → 开始杂交', sortOrder: 5, conditionType: 'BREED_COUNT', target: 1, rewards: { xp: 60, coins: 80, petals: 2, stardust: 1 } },
@@ -368,16 +368,132 @@ const FLOWERS = [
   {
     key: 'suncrown_peony',
     name: '日冕牡丹',
-    rarity: 'LEGENDARY',
-    growSeconds: 6000,
-    yieldCoins: 1350,
-    yieldPetals: 28,
+    rarity: 'RARE',
+    growSeconds: 86400,
+    yieldCoins: 1910,
+    yieldPetals: 0,
     description: '极光百合与金阳蕾丝孕育的日冕牡丹，层叠花瓣像被日光镀上金边。',
     genes: { color: ['V', 'R'], shape: ['C', 'D'], scent: ['M', 'H'] },
+  },
+  {
+    key: 'dawn_iris',
+    name: '晨曦鸢尾',
+    rarity: 'UNCOMMON',
+    growSeconds: 14400,
+    yieldCoins: 800,
+    yieldPetals: 0,
+    description: '雾兰与金阳蕾丝孕育的晨曦鸢尾，花瓣像被晨光染上一层蜜色。',
+    genes: { color: ['B', 'P'], shape: ['C', 'S'], scent: ['H', 'N'] },
+  },
+  {
+    key: 'coral_clover',
+    name: '珊瑚三叶草',
+    rarity: 'UNCOMMON',
+    growSeconds: 14400,
+    yieldCoins: 680,
+    yieldPetals: 0,
+    description: '珊瑚海葵与蜜语三叶草结出的珊瑚色三叶，叶心藏着一粒暖光。',
+    genes: { color: ['R', 'P'], shape: ['D', 'S'], scent: ['H', 'H'] },
+  },
+  {
+    key: 'frost_tulip',
+    name: '霜露郁金香',
+    rarity: 'UNCOMMON',
+    growSeconds: 14400,
+    yieldCoins: 740,
+    yieldPetals: 0,
+    description: '霜铃花与露珠郁金香凝成的霜露郁金香，杯状花瓣盛着未化的晨霜。',
+    genes: { color: ['B', 'W'], shape: ['D', 'S'], scent: ['H', 'N'] },
+  },
+  {
+    key: 'amber_camellia',
+    name: '琥珀山茶',
+    rarity: 'UNCOMMON',
+    growSeconds: 18000,
+    yieldCoins: 920,
+    yieldPetals: 0,
+    description: '蜜阳向日葵与暮色山茶育出的琥珀山茶，花瓣里封存着落日的余温。',
+    genes: { color: ['R', 'P'], shape: ['C', 'D'], scent: ['H', 'N'] },
+  },
+  {
+    key: 'moon_hyacinth',
+    name: '月露风信子',
+    rarity: 'UNCOMMON',
+    growSeconds: 14400,
+    yieldCoins: 720,
+    yieldPetals: 0,
+    description: '月辉豌豆与星光风信子串起的月露风信子，花穗垂着一串淡蓝小铃。',
+    genes: { color: ['B', 'P'], shape: ['D', 'S'], scent: ['H', 'H'] },
+  },
+  {
+    key: 'golden_iris',
+    name: '鎏金鸢尾',
+    rarity: 'RARE',
+    growSeconds: 28800,
+    yieldCoins: 1100,
+    yieldPetals: 0,
+    description: '金阳蕾丝与月华欧泊玫瑰交织的鎏金鸢尾，花瓣边缘镀着一线金辉。',
+    genes: { color: ['R', 'P'], shape: ['C', 'S'], scent: ['H', 'N'] },
+  },
+  {
+    key: 'silver_peony',
+    name: '银月牡丹',
+    rarity: 'RARE',
+    growSeconds: 28800,
+    yieldCoins: 1120,
+    yieldPetals: 0,
+    description: '月光与银辉凝成的银月牡丹，层叠花瓣泛着清冷月华。',
+    genes: { color: ['W', 'B'], shape: ['C', 'D'], scent: ['M', 'H'] },
+  },
+  {
+    key: 'galaxy_lily',
+    name: '星河百合',
+    rarity: 'RARE',
+    growSeconds: 36000,
+    yieldCoins: 1260,
+    yieldPetals: 0,
+    description: '极光百合与星辉交织的星河百合，花瓣里流转着细碎星河。',
+    genes: { color: ['V', 'B'], shape: ['C', 'D'], scent: ['M', 'H'] },
+  },
+  {
+    key: 'blush_rose',
+    name: '绯霞玫瑰',
+    rarity: 'RARE',
+    growSeconds: 28800,
+    yieldCoins: 1080,
+    yieldPetals: 0,
+    description: '余烬与晚霞孕育的绯霞玫瑰，花瓣像被落日染上温柔绯红。',
+    genes: { color: ['P', 'R'], shape: ['D', 'C'], scent: ['H', 'M'] },
+  },
+  {
+    key: 'frost_orchid',
+    name: '霜月兰',
+    rarity: 'RARE',
+    growSeconds: 36000,
+    yieldCoins: 1300,
+    yieldPetals: 0,
+    description: '霜铃花与雾兰凝成的霜月兰，花瓣泛着霜白与月蓝微光。',
+    genes: { color: ['B', 'W'], shape: ['C', 'D'], scent: ['M', 'N'] },
   },
 ];
 
 const FLOWER_MAP = Object.fromEntries(FLOWERS.map((flower) => [flower.key, flower]));
+
+// 运行时用后台返回的最新花种目录覆盖名称、稀有度与成长时间（与 App 数据保持一致）
+function registerFlowerCatalog(list) {
+  if (!Array.isArray(list)) return;
+  for (const item of list) {
+    if (!item || !item.key) continue;
+    const prev = FLOWER_MAP[item.key] || {};
+    FLOWER_MAP[item.key] = {
+      ...prev,
+      ...item,
+      key: item.key,
+      name: item.name || prev.name || item.key,
+      rarity: item.rarity || prev.rarity || 'COMMON',
+    };
+  }
+}
 
 const RECIPES = [
   { parentAKey: 'moonbell', parentBKey: 'stardust_pea', offspringKey: 'moonlit_pea' },
@@ -451,9 +567,9 @@ const SHOP_ITEMS = [
   {
     key: 'seed_opal_rose',
     name: '欧泊玫瑰种子',
-    description: '用露水兑换的欧泊玫瑰种子，适合快速补齐杂交亲本。',
+    description: '用星辰兑换的欧泊玫瑰种子，适合快速补齐杂交亲本。',
     itemType: 'SEED',
-    currency: 'dew',
+    currency: 'stardust',
     price: 4,
     flowerKey: 'opal_rose',
     effectSeconds: null,
@@ -525,7 +641,7 @@ const SHOP_ITEMS = [
     name: '基因催化剂',
     description: '激发隐性基因，突变率 +25%，更容易出现奇花异果。',
     itemType: 'FERTILIZER',
-    currency: 'dew',
+    currency: 'stardust',
     price: 4,
     flowerKey: null,
     effectSeconds: null,
@@ -879,6 +995,197 @@ function _crownSvg() {
   return `<svg viewBox="0 0 64 40" aria-hidden="true"><defs><linearGradient id="crownGrad" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff4b8"/><stop offset="0.5" stop-color="#ffd166"/><stop offset="1" stop-color="#c98a2e"/></linearGradient></defs><path d="M6 32 L2 12 L18 22 L32 4 L46 22 L62 12 L58 32 Z" fill="url(#crownGrad)" stroke="#8a5a12" stroke-width="1.6" stroke-linejoin="round"/><rect x="6" y="31" width="52" height="6" rx="3" fill="#d9a326" stroke="#8a5a12" stroke-width="1.4"/><circle cx="32" cy="15" r="3.2" fill="#fff6cf"/><circle cx="14" cy="21" r="2.2" fill="#fff6cf"/><circle cx="50" cy="21" r="2.2" fill="#fff6cf"/></svg>`;
 }
 
+// ---- 五星 / 钻石级写实美术（与 App DiamondFlowerSystem.swift、FlowerArt.swift 保持一致） ----
+const RARE_SPECIES_ASSETS = [
+  'StardustPea', 'Moonbell', 'EmberLily', 'OpalRose', 'MoonlitPea', 'EmberBell', 'OpalLily', 'Sunlace', 'Frostbell', 'RoseQuartz',
+  'AuroraLily', 'HoneyClover', 'DewTulip', 'CoralAnemone', 'MistOrchid', 'HoneySunflower', 'StarlightHyacinth', 'SnowdropPearl', 'TwilightCamellia', 'SuncrownPeony',
+  'GoldenIris', 'SilverPeony', 'GalaxyLily', 'BlushRose', 'FrostOrchid',
+];
+const RARE_NO_VARIANT_B = new Set(['GoldenIris', 'SilverPeony', 'GalaxyLily', 'BlushRose', 'FrostOrchid']);
+const RARE_GLOW_COLORS = {
+  StardustPea: '255,199,219', Moonbell: '143,184,255', EmberLily: '255,158,82', OpalRose: '214,173,255', MoonlitPea: '194,199,255',
+  EmberBell: '255,148,133', OpalLily: '204,143,255', Sunlace: '255,219,128', Frostbell: '173,230,255', RoseQuartz: '255,168,204',
+  AuroraLily: '133,240,214', HoneyClover: '173,235,148', DewTulip: '255,112,112', CoralAnemone: '255,148,122', MistOrchid: '209,219,255',
+  HoneySunflower: '255,209,107', StarlightHyacinth: '173,143,255', SnowdropPearl: '240,245,255', TwilightCamellia: '245,117,128', SuncrownPeony: '255,204,112',
+  GoldenIris: '255,209,107', SilverPeony: '204,230,255', GalaxyLily: '158,143,255', BlushRose: '255,168,173', FrostOrchid: '219,240,255',
+};
+const DIAMOND_ARCHETYPES = [
+  { key: 'skull', asset: 'DiamondSkull', glow: '168,102,255', center: [80, 60], radius: 62 },
+  { key: 'maneater', asset: 'DiamondMaw', glow: '255,107,61', center: [80, 68], radius: 62 },
+  { key: 'eyeball', asset: 'DiamondEyeball', glow: '107,242,209', center: [80, 46], radius: 62 },
+  { key: 'tree', asset: 'DiamondTree', glow: '117,255,158', center: [80, 58], radius: 62 },
+  { key: 'crystal', asset: 'DiamondCrystal', glow: '189,214,255', center: [80, 44], radius: 62 },
+  { key: 'jelly', asset: 'DiamondJelly', glow: '128,189,255', center: [80, 42], radius: 62 },
+  { key: 'spider', asset: 'DiamondSpiderLily', glow: '255,112,56', center: [80, 52], radius: 62 },
+  { key: 'snake', asset: 'DiamondSnake', glow: '179,117,250', center: [80, 42], radius: 62 },
+  { key: 'mushroom', asset: 'DiamondMushroom', glow: '158,235,255', center: [80, 40], radius: 62 },
+  { key: 'butterfly', asset: 'DiamondButterfly', glow: '230,237,255', center: [80, 44], radius: 62 },
+];
+const FLOWER_ART_KEYS = new Set([
+  'stardust_pea', 'moonbell', 'ember_lily', 'opal_rose', 'moonlit_pea', 'ember_bell', 'opal_lily', 'sunlace', 'frostbell', 'rose_quartz',
+  'aurora_lily', 'honey_clover', 'dew_tulip', 'coral_anemone', 'mist_orchid', 'honey_sunflower', 'starlight_hyacinth', 'snowdrop_pearl', 'twilight_camellia', 'suncrown_peony',
+  'dawn_iris', 'coral_clover', 'frost_tulip', 'amber_camellia', 'moon_hyacinth',
+]);
+
+function _swiftHash(text) {
+  let hash = 0;
+  for (const ch of String(text || '')) {
+    hash = (hash * 31 + ch.codePointAt(0)) & 0xffff;
+  }
+  return hash;
+}
+
+function flowerIsDiamondSpecies(flowerKey, traits) {
+  if (traits && (traits.customSpeciesKey || traits.customName)) return true;
+  const keys = [flowerKey, traits?.customSpeciesKey].filter(Boolean).map((k) => String(k).toLowerCase());
+  return keys.some((k) => k.startsWith('diamond_'));
+}
+
+function flowerSpeciesRarity(flowerKey, serverRarity, traits) {
+  if (flowerIsDiamondSpecies(flowerKey, traits)) return 'LEGENDARY';
+  const server = String(serverRarity || '').toUpperCase();
+  if (server && server !== 'LEGENDARY') return server;
+  const fallback = String(traits?.rarity || flowerByKey(flowerKey).rarity || 'COMMON').toUpperCase();
+  return fallback === 'LEGENDARY' ? 'RARE' : fallback;
+}
+
+function resolveRareSpecies(flowerKey, traits) {
+  const key = String(flowerKey || traits?.customSpeciesKey || '').toLowerCase();
+  if (key.includes('dawn_iris')) return 'AuroraLily';
+  if (key.includes('coral_clover')) return 'HoneyClover';
+  if (key.includes('frost_tulip')) return 'DewTulip';
+  if (key.includes('amber_camellia')) return 'TwilightCamellia';
+  if (key.includes('moon_hyacinth')) return 'StarlightHyacinth';
+  if (key.includes('golden_iris')) return 'GoldenIris';
+  if (key.includes('silver_peony')) return 'SilverPeony';
+  if (key.includes('galaxy_lily')) return 'GalaxyLily';
+  if (key.includes('blush_rose')) return 'BlushRose';
+  if (key.includes('frost_orchid')) return 'FrostOrchid';
+  if (key.includes('stardust')) return 'StardustPea';
+  if (key.includes('moonlit_pea')) return 'MoonlitPea';
+  if (key.includes('moonbell')) return 'Moonbell';
+  if (key.includes('ember_lily')) return 'EmberLily';
+  if (key.includes('ember_bell')) return 'EmberBell';
+  if (key.includes('opal_rose')) return 'OpalRose';
+  if (key.includes('opal_lily')) return 'OpalLily';
+  if (key.includes('sunlace')) return 'Sunlace';
+  if (key.includes('frostbell')) return 'Frostbell';
+  if (key.includes('rose_quartz')) return 'RoseQuartz';
+  if (key.includes('aurora')) return 'AuroraLily';
+  if (key.includes('honey_clover')) return 'HoneyClover';
+  if (key.includes('dew_tulip')) return 'DewTulip';
+  if (key.includes('coral_anemone')) return 'CoralAnemone';
+  if (key.includes('mist_orchid')) return 'MistOrchid';
+  if (key.includes('sunflower')) return 'HoneySunflower';
+  if (key.includes('hyacinth')) return 'StarlightHyacinth';
+  if (key.includes('snowdrop')) return 'SnowdropPearl';
+  if (key.includes('camellia')) return 'TwilightCamellia';
+  if (key.includes('peony')) return 'SuncrownPeony';
+  const hash = _swiftHash(key);
+  return RARE_SPECIES_ASSETS[hash % RARE_SPECIES_ASSETS.length];
+}
+
+function rareVariantB(speciesAsset, flowerKey, traits) {
+  if (RARE_NO_VARIANT_B.has(speciesAsset)) return false;
+  const seed = `${flowerKey || traits?.customSpeciesKey || ''}|${traits?.customName || ''}|${Math.trunc(Number(traits?.hue ?? 0))}|${Math.trunc((Number(traits?.size ?? 1)) * 100)}`;
+  return _swiftHash(seed) % 2 === 0;
+}
+
+function resolveDiamondArchetype(flowerKey, traits) {
+  const raw = `${traits?.customSpeciesKey || ''}|${flowerKey || ''}`.toLowerCase();
+  if (raw.includes('skull')) return DIAMOND_ARCHETYPES[0];
+  if (raw.includes('maw') || raw.includes('maneater')) return DIAMOND_ARCHETYPES[1];
+  if (raw.includes('eyeball') || raw.includes('alien')) return DIAMOND_ARCHETYPES[2];
+  if (raw.includes('tree')) return DIAMOND_ARCHETYPES[3];
+  if (raw.includes('crystal') || raw.includes('dual')) return DIAMOND_ARCHETYPES[4];
+  if (raw.includes('jelly')) return DIAMOND_ARCHETYPES[5];
+  if (raw.includes('spider')) return DIAMOND_ARCHETYPES[6];
+  if (raw.includes('snake')) return DIAMOND_ARCHETYPES[7];
+  if (raw.includes('mushroom')) return DIAMOND_ARCHETYPES[8];
+  if (raw.includes('butterfly')) return DIAMOND_ARCHETYPES[9];
+  const customKey = String(traits?.customSpeciesKey || '').toLowerCase();
+  const base = customKey || traits?.customName || flowerKey || 'diamond';
+  return DIAMOND_ARCHETYPES[_swiftHash(base) % DIAMOND_ARCHETYPES.length];
+}
+
+function diamondVariantB(traits) {
+  if (!traits) return false;
+  const seed = `${traits?.customSpeciesKey || ''}|${traits?.customName || ''}|${Math.trunc(Number(traits?.hue ?? 0))}`;
+  return _swiftHash(seed) % 2 === 0;
+}
+
+function diamondHueDegrees(traits) {
+  if (traits?.hue === null || traits?.hue === undefined) return 0;
+  return ((Number(traits.hue) - 180) / 180) * 9;
+}
+
+/// 解析五星 / 钻石级美术：返回 { kind, asset, glow, ... }；普通花返回 null
+function resolvePremiumFlowerArt(flowerKey, opts = {}) {
+  const traits = opts.traits || null;
+  const stage = opts.stage || 'bloom';
+  const progress = Math.min(1, Math.max(0, Number(opts.progress ?? (stage === 'bloom' ? 1 : 0))));
+  const rarity = flowerSpeciesRarity(flowerKey, opts.rarity, traits);
+  if (flowerIsDiamondSpecies(flowerKey, traits)) {
+    const arch = resolveDiamondArchetype(flowerKey, traits);
+    const variantB = diamondVariantB(traits);
+    let asset;
+    if (stage === 'bloom') asset = variantB ? `${arch.asset}B` : arch.asset;
+    else if (progress < 0.08) asset = 'DiamondSeed';
+    else if (progress < 0.24) asset = `${arch.asset}Sprout`;
+    else if (progress < 0.48) asset = `${arch.asset}Seedling`;
+    else if (progress < 0.72) asset = `${arch.asset}Bud`;
+    else asset = `${arch.asset}HalfOpen`;
+    return {
+      kind: 'diamond',
+      asset,
+      glow: arch.glow,
+      center: arch.center,
+      radius: arch.radius,
+      hue: diamondHueDegrees(traits),
+      mirrored: Number(traits?.mirror) === 1,
+      canopy: stage === 'bloom' && arch.asset === 'DiamondTree' ? (variantB ? 'DiamondTreeBCanopy' : 'DiamondTreeCanopy') : null,
+    };
+  }
+  if (rarity !== 'RARE') return null;
+  const species = resolveRareSpecies(flowerKey, traits);
+  const variantB = rareVariantB(species, flowerKey, traits);
+  const baseName = variantB ? `Rare${species}B` : `Rare${species}`;
+  return {
+    kind: 'rare',
+    asset: stage === 'bloom' ? baseName : `${baseName}Bud`,
+    glow: RARE_GLOW_COLORS[species] || '255,225,160',
+    center: [80, 60],
+    radius: 52,
+    hue: 0,
+    mirrored: false,
+    canopy: null,
+  };
+}
+
+function premiumFlowerHtml(flowerKey, premium, opts = {}) {
+  const gradeOpt = opts.grade ? parseGrade(opts.grade) : null;
+  const visual = flowerVisualFor(flowerKey, gradeOpt || opts.rarity);
+  const stage = opts.stage || 'bloom';
+  const discovered = opts.discovered !== false;
+  const animated = opts.animated !== false;
+  const rarity = premium.kind === 'diamond' ? 'LEGENDARY' : (gradeOpt || visual.rarity);
+  const traits = opts.traits || null;
+  const id = `fg${++_flowerSvgSeq}`;
+  const seedDelay = (() => { let h = 0; for (const ch of String(flowerKey || 'x')) h = (h * 31 + ch.charCodeAt(0)) % 97; return (h % 31) / 10; })();
+  const figureClass = `flower-figure flower-premium premium-${premium.kind} grade-${String(rarity).toLowerCase()}${discovered ? '' : ' locked'}${animated ? ' animated' : ''}${stage === 'bloom' ? ' is-bloom' : ' is-growing'}`;
+  const figureStyle = `${_traitStyleVars(visual, traits)}--sway-delay:-${seedDelay}s;--premium-glow:${premium.glow};--premium-hue:${Number(premium.hue || 0).toFixed(2)}deg;--premium-mirror:${premium.mirrored ? -1 : 1};`;
+  const pattern = traits && stage === 'bloom' && discovered ? String(traits.pattern || '') : '';
+  const patternHtml = pattern && pattern !== 'none' ? `<span class="trait-pattern pattern-${esc(pattern)}" aria-hidden="true"></span>` : '';
+  const fxHtml = stage === 'bloom' && discovered ? _gradeFxHtml(rarity) : '';
+  const crownHtml = stage === 'bloom' && discovered && rarity === 'LEGENDARY' && premium.kind === 'rare' ? `<span class="grade-crown" aria-hidden="true">${_crownSvg()}</span>` : '';
+  const glowHtml = stage === 'bloom' ? '<span class="premium-glow" aria-hidden="true"></span>' : '';
+  const canopyHtml = premium.canopy
+    ? `<img class="flower-svg flower-img premium-canopy" src="./assets/flowers/premium/${premium.canopy}.png" alt="" draggable="false">`
+    : '';
+  const alt = flowerByKey(flowerKey).name || flowerKey;
+  return `<span class="${figureClass}" style="${figureStyle}">${fxHtml}${glowHtml}<img class="flower-svg flower-img premium-art rarity-${String(rarity).toLowerCase()}" src="./assets/flowers/premium/${premium.asset}.png" alt="${esc(alt)}" draggable="false">${canopyHtml}${patternHtml}${crownHtml}</span>`;
+}
+
 function _svgPetal(angleDeg, len, width, fill, opacity = 1, pointed = false, cls = '') {
   const op = opacity < 1 ? ` opacity="${opacity}"` : '';
   if (pointed) {
@@ -903,6 +1210,11 @@ function flowerSvg(flowerKey, opts = {}) {
   const animated = opts.animated !== false;
   const rarity = gradeOpt || visual.rarity;
   const traits = opts.traits || null;
+  // 五星 / 钻石物种：全程使用 App 写实美术（含 A/B 变体、生长阶段与专属光效）
+  const premium = discovered
+    ? resolvePremiumFlowerArt(flowerKey, { stage, progress: opts.progress, traits, rarity: opts.rarity })
+    : null;
+  if (premium) return premiumFlowerHtml(flowerKey, premium, opts);
   const id = `fg${++_flowerSvgSeq}`;
   const seedDelay = (() => { let h = 0; for (const ch of String(flowerKey || 'x')) h = (h * 31 + ch.charCodeAt(0)) % 97; return (h % 31) / 10; })();
   const figureClass = `flower-figure grade-${String(rarity).toLowerCase()}${discovered ? '' : ' locked'}${animated ? ' animated' : ''}`;
@@ -916,7 +1228,7 @@ function flowerSvg(flowerKey, opts = {}) {
   const crownHtml = stage === 'bloom' && discovered && rarity === 'LEGENDARY' ? `<span class="grade-crown" aria-hidden="true">${_crownSvg()}</span>` : '';
 
   // 盛开阶段使用与 App 相同的手绘厚涂花朵素材
-  if (stage === 'bloom' && discovered && FLOWER_VISUALS[flowerKey]) {
+  if (stage === 'bloom' && discovered && (FLOWER_ART_KEYS.has(flowerKey) || FLOWER_VISUALS[flowerKey])) {
     return `<span class="${figureClass}" style="${figureStyle}">${fxHtml}${glowHtml}<img class="flower-svg flower-img rarity-${rarity.toLowerCase()}" src="./assets/flowers/${flowerKey}.png" alt="${esc(flowerByKey(flowerKey).name)}" draggable="false">${patternHtml}${crownHtml}</span>`;
   }
 
@@ -1070,8 +1382,27 @@ function avatarHtml(flowerKey, large = false, opts = {}) {
   return `<span class="flower-avatar${large ? ' large' : ''}${opts.discovered === false ? ' locked' : ''}">${flowerSvg(flowerKey, opts)}</span>`;
 }
 
+const DECORATION_ART_MAP = {
+  decor_lantern: 'DecorLantern',
+  decor_wicker_lamp: 'DecorLantern',
+  decor_fountain: 'DecorFountain',
+  decor_aurora_fountain: 'DecorFountain',
+  decor_statue: 'DecorStatue',
+  decor_scarecrow: 'DecorScarecrow',
+  decor_wind_chime: 'DecorWindChime',
+  decor_firefly_jar: 'DecorFireflyJar',
+  decor_glass_terrarium: 'DecorFireflyJar',
+  decor_butterfly_arch: 'DecorButterflyArch',
+  decor_starlight_arch: 'DecorButterflyArch',
+  decor_flower_cart: 'DecorFlowerCart',
+};
+
 function decorationSvg(key) {
   const k = String(key || '').toLowerCase();
+  const artName = DECORATION_ART_MAP[k];
+  if (artName) {
+    return `<img class="deco-svg deco-img" src="./assets/decor/${artName}.png" alt="" draggable="false">`;
+  }
   const ground = '<ellipse cx="60" cy="107" rx="36" ry="5" fill="#000" opacity="0.12"/>';
   if (k === 'decor_lantern') {
     return `<svg class="deco-svg" viewBox="0 0 120 120" aria-hidden="true">${ground}
@@ -1155,8 +1486,7 @@ function rewardChips(rewards) {
   const parts = [];
   if (Number(rewards?.xp) > 0) parts.push(`<span class="badge green">经验 ${esc(rewards.xp)}</span>`);
   if (Number(rewards?.coins) > 0) parts.push(`<span class="badge gold">金币 ${esc(rewards.coins)}</span>`);
-  if (Number(rewards?.petals) > 0) parts.push(`<span class="badge pink">花瓣 ${esc(rewards.petals)}</span>`);
-  if (Number(rewards?.stardust) > 0) parts.push(`<span class="badge blue">星尘 ${esc(rewards.stardust)}</span>`);
+  if (Number(rewards?.stardust) > 0) parts.push(`<span class="badge blue">星辰 ${esc(rewards.stardust)}</span>`);
   if (!parts.length) parts.push('<span class="badge gray">无奖励</span>');
   return `<div class="reward-list">${parts.join('')}</div>`;
 }
@@ -1250,10 +1580,18 @@ function sceneDisplayName(zone, tier) {
   return (SCENE_TIER_NAMES[zone] || SCENE_TIER_NAMES.main)[safeTier - 1];
 }
 
-function sceneBackgroundUrl(zone, tier) {
+function sceneBackgroundUrl(zone, tier, isNight = false) {
   const safeZone = SCENE_ZONES.includes(zone) ? zone : 'main';
   const safeTier = Math.min(5, Math.max(1, Number(tier) || 1));
-  return `./assets/scenes/${safeZone}_t${safeTier}.jpg`;
+  return `./assets/scenes/${safeZone}_t${safeTier}${isNight ? '_night' : ''}.jpg`;
+}
+
+/// 当前花园世界是否为夜间（与 App 的 world.timeOfDay.key 保持一致）
+function sceneIsNight(view) {
+  const key = String(view?.garden?.world?.timeOfDay?.key || '').toLowerCase();
+  if (key) return key === 'night';
+  const hour = new Date().getHours();
+  return hour >= 19 || hour < 6;
 }
 
 // ---- 花园自由摆放（与 App 草坪区域、默认位置、花盆稀有度保持一致） ----

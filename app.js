@@ -1,7 +1,8 @@
 // 页面状态、事件与操作
-let mode = localStorage.getItem('bloomtopia-mode') === 'demo' ? 'demo' : 'api';
+// 网页端与 App 同步：始终连接正式后台并自动游客登录，不提供演示/API 模式切换
+let mode = 'api';
 window.BloomGuides?.applyDebugParams?.();
-let demoState = mode === 'demo' ? loadDemoState() : null;
+let demoState = null;
 let view = null;
 let activeTab = 'garden';
 let leaderboardType = 'level';
@@ -198,7 +199,7 @@ function playChime(kind = 'harvest') {
 
 async function loadAdminData(query = adminQuery) {
   if (mode !== 'api' || !apiAdapter.token) {
-    throw new Error('运营后台需要 API 模式并连接后端');
+    throw new Error('运营后台需要连接正式后台');
   }
   const tokenInput = document.getElementById('admin-token');
   const token = (
@@ -292,6 +293,11 @@ async function reload() {
         throw err;
       }
     }
+    if (view) {
+      registerFlowerCatalog(view.garden?.flowers);
+      registerFlowerCatalog(view.codex?.flowers);
+      registerFlowerCatalog(view.flowers?.catalog);
+    }
     apiError = null;
   } catch (err) {
     view = null;
@@ -307,13 +313,11 @@ function renderContent() {
   const content = document.getElementById('content');
   if (!view) {
     content.innerHTML = `<div class="card" style="max-width:560px;margin:30px auto;text-align:center">
-      <h2 style="margin-bottom:8px">正在连接后台</h2>
-      <p class="muted">${mode === 'api' ? '网站会自动连接 Bloomtopia 后台并完成游客登录，通常无需手动设置。' : '演示模式无需后台。'}</p>
-      <p class="muted tiny" style="margin-top:6px">当前后台：${esc(apiAdapter.base)}</p>
+      <h2 style="margin-bottom:8px">正在连接花园</h2>
+      <p class="muted">正在自动连接 Bloomtopia 正式后台并完成游客登录…</p>
       ${apiError ? `<p class="api-status">${esc(apiError)}</p>` : ''}
       <div class="row" style="justify-content:center;gap:8px;flex-wrap:wrap;margin-top:12px">
         <button class="primary-btn" data-action="retry-api">重新连接</button>
-        <button class="ghost-btn" data-action="open-api">配置后端</button>
       </div>
     </div>`;
     return;
@@ -325,6 +329,7 @@ function renderContent() {
     breeding: () => renderBreeding(view),
     market: () => renderFlowerMarket(view),
     more: () => renderMore(view),
+    tasks: () => renderTaskCenter(view),
     tutorial: () => renderTutorial(view),
     codex: () => renderCodex(view),
     achievements: () => renderAchievements(view),
@@ -354,11 +359,8 @@ function renderContent() {
 
 function render() {
   document.getElementById('wallet').innerHTML = renderWallet(view ? view.wallet : null);
-  document.getElementById('btn-mode-demo').classList.toggle('active', mode === 'demo');
-  document.getElementById('btn-mode-api').classList.toggle('active', mode === 'api');
-  document.getElementById('btn-reset-demo').style.display = mode === 'demo' ? '' : 'none';
   const unreadCount = Number(view?.notifications?.unreadCount || 0);
-  const bottomTabs = ['garden', 'lab', 'shop', 'codex', 'social', 'more'];
+  const bottomTabs = ['garden', 'lab', 'shop', 'tasks', 'social', 'more'];
   const activeBottom = bottomTabs.includes(activeTab) ? activeTab : 'more';
   document.querySelectorAll('#bottom-nav .bottom-tab').forEach((btn) => {
     btn.classList.toggle('active', btn.dataset.tab === activeBottom);
@@ -370,7 +372,7 @@ function render() {
   const labTab = document.querySelector('#bottom-nav .bottom-tab[data-tab="lab"]');
   if (labTab) {
     const labReady = (view?.breeding?.jobs || []).some(
-      (job) => job.status === 'READY' || currentNow() >= new Date(job.finishesAt).getTime(),
+      (job) => job.status === 'READY' || job.status === 'SUCCESS' || currentNow() >= new Date(job.finishesAt).getTime(),
     );
     labTab.classList.toggle('has-dot', labReady);
   }
@@ -392,14 +394,9 @@ function render() {
     accountBtn.classList.remove('is-guest', 'is-demo', 'is-member', 'is-offline');
     if (!acc) {
       accountName.textContent = '连接中';
-      accountRole.textContent = mode === 'api' ? '正在连接后台' : '演示模式';
+      accountRole.textContent = '正在连接后台';
       if (accountAvatar) accountAvatar.textContent = '⏳';
       accountBtn.classList.add('is-offline');
-    } else if (acc.isDemo) {
-      accountName.textContent = acc.nickname || '演示花匠';
-      accountRole.textContent = '演示模式 · 点击登录';
-      if (accountAvatar) accountAvatar.textContent = '🧪';
-      accountBtn.classList.add('is-demo');
     } else if (acc.isGuest) {
       accountName.textContent = acc.nickname || '游客花匠';
       accountRole.textContent = '游客账号 · 点击登录';
@@ -500,9 +497,7 @@ async function runAction(fn, successMessage) {
     const friendly = {
       ITEM_NOT_OWNED: '缺少所需道具（速生花露可在商店购买）',
       INSUFFICIENT_COINS: '金币不足',
-      INSUFFICIENT_PETALS: '花瓣不足',
-      INSUFFICIENT_DEW: '露水不足',
-      INSUFFICIENT_STARDUST: '星尘不足',
+      INSUFFICIENT_STARDUST: '星辰不足',
       PLOT_NOT_EMPTY: '这块地已经有花了',
       FLOWER_NOT_READY: '花朵还没成熟',
       JOB_NOT_RUNNING: '培育任务已结束',
@@ -520,62 +515,11 @@ async function runAction(fn, successMessage) {
 }
 
 async function switchMode(nextMode) {
-  if (mode === nextMode && view) return;
-  mode = nextMode;
-  localStorage.setItem('bloomtopia-mode', mode);
-  if (mode === 'demo' && !demoState) {
-    demoState = loadDemoState();
-  }
+  if (nextMode !== 'api') return;
   apiError = null;
   await reload();
   render();
-  if (mode === 'api' && !view && apiError) {
-    toast(apiError, true);
-  }
-}
-
-function openApiModal() {
-  document.getElementById('api-base').value = apiAdapter.base;
-  document.getElementById('api-device').value = apiAdapter.deviceId;
-  document.getElementById('api-status').textContent = apiError || '';
-  document.getElementById('api-modal').classList.remove('hidden');
-}
-
-function closeApiModal() {
-  document.getElementById('api-modal').classList.add('hidden');
-}
-
-async function connectApi() {
-  const base = document.getElementById('api-base').value.trim();
-  const device = document.getElementById('api-device').value.trim();
-  const status = document.getElementById('api-status');
-  if (!base) {
-    status.textContent = '请填写 API Base URL';
-    return;
-  }
-  if (!device) {
-    status.textContent = '请填写游客设备 ID';
-    return;
-  }
-
-  apiAdapter.base = base;
-  apiAdapter.deviceId = device;
-  apiAdapter.clearAuth();
-  localStorage.setItem('bloomtopia-api-base', base);
-  localStorage.setItem('bloomtopia-device-id', device);
-  status.textContent = '正在连接...';
-
-  try {
-    await apiAdapter.login();
-    await reload();
-    if (!view) throw new Error(apiError || '连接失败');
-    closeApiModal();
-    render();
-    toast('已连接后端');
-  } catch (err) {
-    status.textContent = err.message || '连接失败';
-    toast(err.message || '连接失败', true);
-  }
+  if (!view && apiError) toast(apiError, true);
 }
 
 document.getElementById('bottom-nav').addEventListener('click', (event) => {
@@ -587,33 +531,7 @@ document.getElementById('bottom-nav').addEventListener('click', (event) => {
   window.scrollTo({ top: 0, behavior: 'smooth' });
 });
 
-document.getElementById('btn-mode-demo').addEventListener('click', () => switchMode('demo'));
-document.getElementById('btn-mode-api').addEventListener('click', () => switchMode('api'));
 document.getElementById('btn-account').addEventListener('click', () => openAuthModal('account'));
-document.getElementById('btn-settings').addEventListener('click', openApiModal);
-document.getElementById('btn-api-close').addEventListener('click', closeApiModal);
-document.getElementById('btn-api-connect').addEventListener('click', connectApi);
-
-document.getElementById('btn-refresh').addEventListener('click', async () => {
-  await reload();
-  render();
-  if (mode === 'api' && !view) {
-    toast(apiError || '请先连接后端', true);
-  } else {
-    toast('已刷新');
-  }
-});
-
-document.getElementById('btn-reset-demo').addEventListener('click', () => {
-  if (!window.confirm('确定重置演示数据吗？本地进度会清空。')) return;
-  localStorage.removeItem(DEMO_KEY);
-  demoState = createDemoState();
-  saveDemoState(demoState);
-  view = buildDemoView(demoState);
-  window.BloomGuides?.resetDemoGuides?.();
-  render();
-  toast('演示数据已重置');
-});
 
 document.addEventListener('keydown', (event) => {
   if (event.key !== 'Enter') return;
@@ -658,11 +576,6 @@ document.addEventListener('click', async (event) => {
   const action = btn.dataset.action;
 
   try {
-    if (action === 'open-api') {
-      openApiModal();
-      return;
-    }
-
     if (action === 'retry-api') {
       toast('正在连接后台...');
       await reload();
@@ -698,10 +611,6 @@ document.addEventListener('click', async (event) => {
     }
 
     if (action === 'auth-send-code') {
-      if (mode !== 'api') {
-        setAuthMessage('演示模式无需验证码，请先切换到正式服', 'error');
-        return;
-      }
       const purpose = btn.dataset.purpose || 'REGISTER';
       const emailInput = document.getElementById('auth-email');
       const email = String(emailInput?.value || '').trim();
@@ -729,10 +638,6 @@ document.addEventListener('click', async (event) => {
 
     if (action === 'auth-submit') {
       if (!window.authModal) return;
-      if (mode !== 'api') {
-        setAuthMessage('演示模式无需登录，请先切换到正式服', 'error');
-        return;
-      }
       const tab = window.authModal.tab || 'login';
       const valueOf = (id) => String(document.getElementById(id)?.value || '').trim();
       const emailValid = (email) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email);
@@ -842,18 +747,6 @@ document.addEventListener('click', async (event) => {
       return;
     }
 
-    if (action === 'reset-demo') {
-      if (!window.confirm('确定重置演示数据吗？本地进度会清空。')) return;
-      localStorage.removeItem(DEMO_KEY);
-      demoState = createDemoState();
-      saveDemoState(demoState);
-      view = buildDemoView(demoState);
-      window.BloomGuides?.resetDemoGuides?.();
-      render();
-      toast('演示数据已重置');
-      return;
-    }
-
     if (action === 'switch-zone') {
       const zone = btn.dataset.zone;
       if (!zone) return;
@@ -938,7 +831,7 @@ document.addEventListener('click', async (event) => {
       await runAction(async () => {
         if (mode === 'demo') demoActions.decomposeFlower(key, grade, qty);
         else await apiAdapter.decomposeFlower(key, grade, qty);
-      }, '分解完成，星尘已入账');
+      }, '分解完成，星辰已入账');
       return;
     }
 
@@ -1345,7 +1238,7 @@ document.addEventListener('click', async (event) => {
       await runAction(async () => {
         if (mode === 'demo') demoActions.sendFriendRequest(code);
         else await apiAdapter.sendFriendRequest(code);
-      }, mode === 'demo' ? '演示好友已添加' : '好友请求已发送');
+      }, '好友请求已发送');
       return;
     }
 
@@ -1784,16 +1677,13 @@ setInterval(tickTimers, 500);
 
 (async function init() {
   window.BloomGuides?.applyDebugParams?.();
-  if (mode === 'demo' && !demoState) {
-    demoState = loadDemoState();
-  }
   await reload();
   render();
   window.BloomGuides?.init?.();
-  if (mode === 'api' && !view) {
+  if (!view) {
     // 首次自动连接失败时再静默重试一次
     setTimeout(async () => {
-      if (mode !== 'api' || view) return;
+      if (view) return;
       await reload();
       render();
       if (view) toast('已自动连接后台');

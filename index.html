@@ -3,9 +3,9 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-  <meta name="description" content="Bloomtopia 花园世界网页版：与 App 同步的花园、场景、遗传实验室、商店、图鉴、好友与花市赠礼" />
+  <meta name="description" content="Bloomtopia 花园世界网页版：与 App 同步的花园、场景、遗传实验室、商店、任务、好友与花市赠礼" />
   <title>Bloomtopia 花园世界</title>
-  <link rel="stylesheet" href="./style.css?v=20261227b" />
+  <link rel="stylesheet" href="./style.css?v=20261228a" />
 </head>
 <body>
   <div class="bg-blob bg-blob-1"></div>
@@ -24,55 +24,28 @@
       <span class="account-avatar">👤</span>
       <span class="account-text"><strong id="account-name">游客</strong><em id="account-role">连接中</em></span>
     </button>
-    <div class="top-actions">
-      <div class="mode-switch">
-        <button id="btn-mode-demo" class="mode-btn">演示</button>
-        <button id="btn-mode-api" class="mode-btn">API</button>
-      </div>
-      <button class="ghost-btn small-btn" id="btn-refresh">刷新</button>
-      <button class="ghost-btn small-btn" id="btn-reset-demo">重置</button>
-      <button class="ghost-btn small-btn" id="btn-settings">设置</button>
-    </div>
   </header>
 
   <main id="content" class="content app-content"></main>
 
   <nav id="bottom-nav" class="bottom-nav" aria-label="主导航">
-    <button class="bottom-tab" data-tab="garden"><span class="bottom-icon">🌿</span><span class="bottom-label">花园</span></button>
-    <button class="bottom-tab" data-tab="lab"><span class="bottom-icon">🧬</span><span class="bottom-label">实验室</span></button>
-    <button class="bottom-tab" data-tab="shop"><span class="bottom-icon">🛒</span><span class="bottom-label">商店</span></button>
-    <button class="bottom-tab" data-tab="codex"><span class="bottom-icon">📖</span><span class="bottom-label">图鉴</span></button>
-    <button class="bottom-tab" data-tab="social"><span class="bottom-icon">👥</span><span class="bottom-label">好友</span></button>
-    <button class="bottom-tab" data-tab="more"><span class="bottom-icon">☰</span><span class="bottom-label">更多</span></button>
+    <button class="bottom-tab" data-tab="garden"><span class="bottom-icon"><img src="./assets/ui/nav-garden.png" alt="" /></span><span class="bottom-label">花园</span></button>
+    <button class="bottom-tab" data-tab="lab"><span class="bottom-icon"><img src="./assets/ui/nav-lab.png" alt="" /></span><span class="bottom-label">实验室</span></button>
+    <button class="bottom-tab" data-tab="shop"><span class="bottom-icon"><img src="./assets/ui/nav-shop.png" alt="" /></span><span class="bottom-label">商店</span></button>
+    <button class="bottom-tab" data-tab="tasks"><span class="bottom-icon"><img src="./assets/ui/nav-task.png" alt="" /></span><span class="bottom-label">任务</span></button>
+    <button class="bottom-tab" data-tab="social"><span class="bottom-icon"><img src="./assets/ui/nav-social.png" alt="" /></span><span class="bottom-label">好友</span></button>
+    <button class="bottom-tab" data-tab="more"><span class="bottom-icon"><img src="./assets/ui/nav-more.png" alt="" /></span><span class="bottom-label">更多</span></button>
   </nav>
 
   <div id="modal-root"></div>
 
   <div id="toast" class="toast hidden"></div>
 
-  <div id="api-modal" class="modal hidden">
-    <div class="modal-card">
-      <h2>连接后台</h2>
-      <p class="muted tiny" style="margin:0">网站默认会自动连接 Bloomtopia 正式后台并完成游客登录，通常无需修改。仅在需要联调其他后端时修改下方地址。</p>
-      <label>API Base URL
-        <input id="api-base" type="text" placeholder="https://bloom-api.bloomtopia.online/v1" autocomplete="off" />
-      </label>
-      <label>游客设备 ID
-        <input id="api-device" type="text" placeholder="web-test-001" autocomplete="off" />
-      </label>
-      <p id="api-status" class="api-status"></p>
-      <div class="modal-actions">
-        <button class="ghost-btn" id="btn-api-close">关闭</button>
-        <button class="primary-btn" id="btn-api-connect">保存并重新连接</button>
-      </div>
-    </div>
-  </div>
-
-  <script src="./data.js?v=20261227b"></script>
-  <script src="./demo.js?v=20261227b"></script>
-  <script src="./api.js?v=20261227b"></script>
-  <script src="./render.js?v=20261227b"></script>
-  <script src="./guides.js?v=20261227b"></script>
-  <script src="./app.js?v=20261227b"></script>
+  <script src="./data.js?v=20261228a"></script>
+  <script src="./demo.js?v=20261228a"></script>
+  <script src="./api.js?v=20261228a"></script>
+  <script src="./render.js?v=20261228a"></script>
+  <script src="./guides.js?v=20261228a"></script>
+  <script src="./app.js?v=20261228a"></script>
 </body>
 </html>

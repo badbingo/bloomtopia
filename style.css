@@ -1246,7 +1246,7 @@ html { scroll-behavior: smooth; }
 body {
   background:
     linear-gradient(180deg, rgba(255, 248, 229, 0.74), rgba(240, 247, 226, 0.84) 42%, rgba(232, 243, 222, 0.92)),
-    url('./assets/garden-scene.jpg') center / cover fixed no-repeat;
+    url('./assets/ui/garden-scene.jpg') center / cover fixed no-repeat;
   font-family: "Avenir Next", "Noto Sans SC", "PingFang SC", "Hiragino Sans GB", system-ui, sans-serif;
   color: var(--ink);
 }
@@ -3001,14 +3001,129 @@ td { border-bottom: 1px solid rgba(255, 220, 150, 0.08); }
   .app-topbar {
     display: grid;
     grid-template-columns: minmax(0, 1fr) auto;
-    grid-template-areas: "brand account" "wallet wallet" "actions actions";
+    grid-template-areas: "brand account" "wallet wallet";
     align-items: center; gap: 7px 8px; padding: 8px 10px 9px;
   }
   .app-topbar .brand { grid-area: brand; min-width: 0; }
   #btn-account { grid-area: account; justify-self: end; max-width: 170px; }
   .app-topbar .wallet { grid-area: wallet; width: 100%; justify-content: space-between; order: initial; }
-  .app-topbar .top-actions { grid-area: actions; width: 100%; justify-content: flex-end; gap: 5px; }
-  .app-topbar .mode-switch { margin-right: auto; }
   .auth-modal-card { padding: 16px !important; }
   .account-chip .account-text strong { max-width: 96px; }
 }
+
+/* ===== 与最新 App 同步：导航图标 / 夜景场景 / 五星与钻石写实花朵 / 任务中心 ===== */
+.bottom-tab .bottom-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  font-size: 19px;
+}
+.bottom-tab .bottom-icon img {
+  width: 24px;
+  height: 24px;
+  object-fit: contain;
+  display: block;
+  filter: grayscale(0.35) brightness(0.9);
+  transition: filter 0.18s ease, transform 0.18s ease;
+}
+.bottom-tab.active .bottom-icon img {
+  filter: none;
+  transform: translateY(-1px) scale(1.06);
+}
+
+.scene-hero.is-night {
+  box-shadow: 0 22px 54px rgba(0, 0, 0, 0.62), inset 0 0 0 1px rgba(140, 170, 255, 0.28);
+}
+.scene-hero.is-night::after {
+  background: linear-gradient(180deg, rgba(3, 8, 22, 0.58) 0%, rgba(6, 14, 34, 0.12) 28%, transparent 66%, rgba(3, 8, 22, 0.78) 100%);
+}
+
+.flower-premium > .premium-art {
+  position: relative;
+  z-index: 1;
+  width: 100%;
+  height: 100%;
+  display: block;
+  object-fit: contain;
+  transform-origin: 50% 88%;
+  transform: scaleX(calc(var(--trait-mirror, 1) * var(--premium-mirror, 1))) rotate(var(--trait-tilt, 0deg)) scale(calc(var(--trait-size, 1) * var(--trait-width, 1)), var(--trait-size, 1));
+  filter: hue-rotate(var(--trait-hue, 0deg)) saturate(var(--trait-sat, 1)) brightness(calc(1 + var(--trait-bright, 0))) drop-shadow(0 6px 10px rgba(10, 22, 16, 0.35));
+  transition: transform 0.3s ease, filter 0.3s ease;
+}
+.flower-premium.premium-diamond > .premium-art {
+  filter: hue-rotate(calc(var(--trait-hue, 0deg) + var(--premium-hue, 0deg))) saturate(var(--trait-sat, 1)) brightness(calc(1 + var(--trait-bright, 0))) drop-shadow(0 0 12px rgba(var(--premium-glow, 190, 220, 255), 0.55));
+}
+.flower-premium .premium-canopy {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  z-index: 2;
+  pointer-events: none;
+  transform-origin: 50% 88%;
+  transform: scaleX(calc(var(--trait-mirror, 1) * var(--premium-mirror, 1))) rotate(var(--trait-tilt, 0deg)) scale(var(--trait-size, 1));
+  filter: hue-rotate(var(--premium-hue, 0deg)) drop-shadow(0 0 10px rgba(var(--premium-glow, 190, 220, 255), 0.5));
+}
+.flower-premium > .premium-glow {
+  position: absolute;
+  inset: 4%;
+  z-index: 0;
+  border-radius: 50%;
+  pointer-events: none;
+  background: radial-gradient(circle, rgba(var(--premium-glow, 255, 225, 160), 0.46) 0%, rgba(var(--premium-glow, 255, 225, 160), 0.16) 46%, transparent 70%);
+  filter: blur(8px);
+  animation: fx-pulse 2.8s ease-in-out infinite;
+}
+.flower-premium.premium-diamond > .premium-glow {
+  inset: 0;
+  background: radial-gradient(circle, rgba(var(--premium-glow, 190, 220, 255), 0.42) 0%, rgba(var(--premium-glow, 190, 220, 255), 0.14) 48%, transparent 72%);
+}
+.flower-premium.premium-rare.is-bloom > .flower-img.animated,
+.flower-premium.premium-diamond.is-bloom > .flower-img.animated {
+  animation: bloom-sway 3.8s ease-in-out infinite alternate;
+  animation-delay: var(--sway-delay, 0s);
+}
+.flower-premium.locked > .premium-art { filter: grayscale(1) brightness(0.45); opacity: 0.6; }
+
+.deco-img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  display: block;
+  pointer-events: none;
+  filter: drop-shadow(0 6px 8px rgba(8, 22, 14, 0.28));
+}
+
+.task-shortcuts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 8px;
+  margin-bottom: 14px;
+}
+.task-shortcut {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 11px 12px;
+  border-radius: 16px;
+  border: 1px solid rgba(255, 220, 150, 0.2);
+  background: linear-gradient(160deg, rgba(28, 60, 44, 0.88), rgba(14, 34, 25, 0.92));
+  color: #f4ecd7;
+  text-align: left;
+  cursor: pointer;
+  transition: transform 0.16s ease, border-color 0.16s ease;
+}
+.task-shortcut:hover { transform: translateY(-1px); border-color: rgba(255, 220, 150, 0.48); }
+.task-shortcut-icon { font-size: 20px; line-height: 1; }
+.task-shortcut strong { display: block; font-size: 13px; }
+.task-shortcut em { display: block; font-style: normal; font-size: 11px; color: #a9bfae; margin-top: 2px; }
+
+.lab-page .page-banner { background-position: center; }
+
+/* 底部导航始终可点击（即使花园故事引导正在显示，也能直接切到实验室/商店/任务等） */
+#bottom-nav { z-index: 85; }
+.guide-fullscreen { padding-bottom: calc(96px + env(safe-area-inset-bottom, 0px)); }
+

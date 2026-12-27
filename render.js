@@ -8,12 +8,10 @@ function rarityClass(rarity) {
 }
 
 function renderWallet(wallet) {
-  if (!wallet) return '<span class="wallet-chip">未连接</span>';
+  if (!wallet) return '<span class="wallet-chip">连接中…</span>';
   const items = [
     ['coins', '金币', wallet.coins],
-    ['petals', '花瓣', wallet.petals],
-    ['dew', '露水', wallet.dew],
-    ['stardust', '星尘', wallet.stardust],
+    ['stardust', '星辰', wallet.stardust],
   ];
   return items
     .map(
@@ -98,10 +96,13 @@ function renderGarden(view, mode) {
       const job = plot.job;
       const { started, finishes, remaining, percent, ready, stage } = gardenStageForJob(job, now);
       const grade = ready ? (job.grade || job.seedGrade || null) : (job.seedGrade || null);
-      const rarity = flowerByKey(job.flowerKey).rarity || 'COMMON';
+      const speciesFlower = flowers.find((f) => f.key === job.flowerKey);
+      const rarity = (speciesFlower?.rarity || flowerByKey(job.flowerKey).rarity || 'COMMON');
+      const isDiamond = flowerIsDiamondSpecies(job.flowerKey, job.traits);
+      const potRarity = isDiamond ? 'LEGENDARY' : (flowerSpeciesRarity(job.flowerKey, rarity, job.traits) === 'RARE' ? 'RARE' : rarity);
       return `<button class="garden-plot${selected ? ' selected' : ''}${ready ? ' ready' : ''}" style="${style}" data-action="select-plot" data-plot="${index}" data-pos-x="${pos.nx}" data-pos-y="${pos.ny}" data-job-started="${started}" data-job-finishes="${finishes}" data-flower-key="${esc(job.flowerKey)}" data-flower-grade="${esc(grade || '')}" aria-label="花盆 ${index + 1} ${esc(job.flowerName || flowerName(job.flowerKey))}">
-        <span class="plot-pot"><img src="${potImageForRarity(ready && grade ? grade : rarity)}" alt="" draggable="false"></span>
-        <span class="plot-flower-holder">${flowerSvg(job.flowerKey, { stage, progress: percent / 100, grade, traits: job.traits || null })}</span>
+        <span class="plot-pot"><img src="${potImageForRarity(potRarity)}" alt="" draggable="false"></span>
+        <span class="plot-flower-holder">${flowerSvg(job.flowerKey, { stage, progress: percent / 100, grade, traits: job.traits || null, rarity })}</span>
         <span class="plot-badge${ready ? ' ready' : ''}">${ready ? `可收获${grade ? `·${gradeShortStars(grade)}` : ''}` : `生长中 ${formatRemaining(remaining)}`}</span>
       </button>`;
     })
@@ -161,7 +162,7 @@ function renderGarden(view, mode) {
         </div>
         <div class="flower-picker">${flowerPicker}</div>
         <div class="garden-panel-foot">
-          <span class="muted tiny">${chosen ? `成熟奖励：金币 ${esc(chosen.yieldCoins)} · 花瓣 ${esc(chosen.yieldPetals)} · 品级按品质与血统判定` : ''}</span>
+          <span class="muted tiny">${chosen ? `成熟奖励：金币 ${esc(chosen.yieldCoins)} · 品级按品质与血统判定` : ''}</span>
           <button class="primary-btn" data-action="plant" data-plot="${index}" data-guide="garden-sow">播种</button>
         </div>
       </div>`;
@@ -184,10 +185,10 @@ function renderGarden(view, mode) {
           <button class="panel-close" data-action="select-plot" data-plot="-1" aria-label="关闭">✕</button>
         </div>
         <div class="panel-flower-row">
-          <span class="panel-flower-holder plot-flower-holder">${flowerSvg(job.flowerKey, { stage, progress: percent / 100, grade, traits: job.traits || null })}</span>
+          <span class="panel-flower-holder plot-flower-holder" data-traits="${esc(JSON.stringify(job.traits || null))}">${flowerSvg(job.flowerKey, { stage, progress: percent / 100, grade, traits: job.traits || null })}</span>
           <div class="panel-flower-info">
             <div class="row" style="gap:6px;flex-wrap:wrap"><strong>${esc(job.flowerName || flowerName(job.flowerKey))}</strong>${grade ? gradeBadgeHtml(grade, true) : ''}<span class="plot-badge panel-badge${ready ? ' ready' : ''}">${ready ? '可收获' : '生长中'}</span></div>
-            <div class="muted tiny">奖励：金币 ${esc(job.rewardCoins)} / 花瓣 ${esc(job.rewardPetals)}${job.seedId ? ' · 来自种子' : ''}${job.seedGrade ? ` · 种子品级 ${esc(gradeName(job.seedGrade))}` : ''}</div>
+            <div class="muted tiny">奖励：金币 ${esc(job.rewardCoins)}${job.seedId ? ' · 来自种子' : ''}${job.seedGrade ? ` · 种子品级 ${esc(gradeName(job.seedGrade))}` : ''}</div>
             <div class="progress" style="margin-top:6px"><div class="progress-fill" style="width:${percent}%"></div></div>
             <div class="row between" style="margin-top:6px">
               <span class="countdown muted tiny">${ready ? '已成熟，可收获' : formatRemaining(remaining)}</span>
@@ -234,13 +235,11 @@ function renderGarden(view, mode) {
       </div>`
     : '<div class="muted tiny" style="margin-top:8px">还没有装饰库存，可在商店「花园装饰」分类购买。</div>';
 
-  const note =
-    mode === 'demo'
-      ? '<div class="note">演示模式：数据保存在当前浏览器；生长时间已缩短为 3–10 秒，收获按品级权重判定。</div>'
-      : '<div class="note">API 模式：正在连接后端接口；页面只发送请求，不包含任何服务端源码。</div>';
+  const isNight = sceneIsNight(view);
+  const sceneUrl = sceneBackgroundUrl(zone, tier, isNight);
 
   return `<div class="app-page garden-page">
-    <div class="scene-hero" style="background-image:url('${sceneBackgroundUrl(zone, tier)}')">
+    <div class="scene-hero${isNight ? ' is-night' : ''}" style="background-image:url('${sceneUrl}')">
       <div class="scene-hero-top">
         <div class="scene-tabs">
           ${SCENE_ZONES.map((z) => `<button class="scene-tab${z === zone ? ' active' : ''}" data-action="switch-zone" data-zone="${z}"><span>${SCENE_ZONE_ICONS[z]}</span>${esc(SCENE_ZONE_TITLES[z])}</button>`).join('')}
@@ -279,7 +278,6 @@ function renderGarden(view, mode) {
       <div class="grid grid-3">${decoSlotsHtml}</div>
       <div class="card subtle" style="margin-top:10px">${decoForm}</div>
     </div>
-    ${note}
   </div>`;
 }
 
@@ -308,8 +306,7 @@ function renderTutorial(view) {
       const rewardParts = [];
       if (rewards.xp) rewardParts.push(`${rewards.xp} XP`);
       if (rewards.coins) rewardParts.push(`${rewards.coins} 金币`);
-      if (rewards.petals) rewardParts.push(`${rewards.petals} 花瓣`);
-      if (rewards.stardust) rewardParts.push(`${rewards.stardust} 星尘`);
+      if (rewards.stardust) rewardParts.push(`${rewards.stardust} 星辰`);
       const cardClass = step.claimed
         ? 'tutorial-step done'
         : step.current
@@ -335,7 +332,7 @@ function renderTutorial(view) {
           <div><span class="badge blue">第 ${index + 1} 步</span> <strong>${esc(step.title)}</strong> ${stateBadge}</div>
           <span class="muted tiny">${esc(rewardParts.join(' · '))}</span>
         </div>
-        <div class="muted" style="margin:6px 0">${esc(step.description || '')}</div>
+        <div class="muted" style="margin:6px 0">${esc(String(step.description || '').replace('获得金币与花瓣', '获得金币与经验'))}</div>
         <div class="muted tiny" style="margin-bottom:6px">提示：${esc(step.hint || '')}</div>
         <div class="progress"><div class="progress-fill" style="width:${percent}%"></div></div>
         <div class="row between" style="margin-top:8px;flex-wrap:wrap;gap:8px">
@@ -351,7 +348,7 @@ function renderTutorial(view) {
       ? `<div class="card subtle" style="margin-bottom:14px"><strong>新手引导已完成</strong><div class="muted tiny" style="margin-top:4px">你已经掌握了播种、收获、商店、图鉴、杂交与订单玩法，继续经营你的花园吧！</div></div>`
       : status === 'SKIPPED'
         ? `<div class="card subtle" style="margin-bottom:14px"><strong>已跳过新手引导</strong><div class="muted tiny" style="margin-top:4px">随时可以点击“恢复引导”继续完成步骤并领取奖励。</div></div>`
-        : `<div class="card subtle" style="margin-bottom:14px"><strong>当前步骤：${esc(steps.find((step) => step.current)?.title || '全部完成')}</strong><div class="muted tiny" style="margin-top:4px">按顺序完成 7 个引导步骤，每步均可领取经验、金币、花瓣与星尘奖励。</div></div>`;
+        : `<div class="card subtle" style="margin-bottom:14px"><strong>当前步骤：${esc(steps.find((step) => step.current)?.title || '全部完成')}</strong><div class="muted tiny" style="margin-top:4px">按顺序完成 7 个引导步骤，每步均可领取经验、金币与星辰奖励。</div></div>`;
 
   return `<div class="section-head">
       <div><h2>新手引导</h2><p>7 步快速熟悉花园玩法，完成步骤领取奖励</p></div>
@@ -397,7 +394,7 @@ function renderCodex(view) {
         <div class="row" style="margin-top:8px">
           <span class="badge ${rarityClass(flower.rarity)}">${esc(RARITY_LABELS[flower.rarity] || flower.rarity)}</span>
           <span class="muted tiny">${esc(formatDuration(flower.growSeconds))}</span>
-          <span class="muted tiny">金币 ${esc(flower.yieldCoins)} · 花瓣 ${esc(flower.yieldPetals)}</span>
+          <span class="muted tiny">金币 ${esc(flower.yieldCoins)}</span>
         </div>
         <p class="muted tiny" style="margin:8px 0 0">${esc(flower.description || '')}</p>
         ${geneTags(flower.genes, phenotype)}
@@ -411,7 +408,7 @@ function renderCodex(view) {
     .join('');
 
   return `<div class="app-page">
-    ${pageBanner('banner-collection.jpg', '花种图鉴', `已收录 ${progress.discovered} / ${progress.total} 种花（${progress.percent}%） · 每朵花有普通/高级/稀有/顶级四档品级`)}
+    ${pageBanner('ui/banner-collection.jpg', '花种图鉴', `已收录 ${progress.discovered} / ${progress.total} 种花（${progress.percent}%） · 每朵花有普通/高级/稀有/顶级四档品级`)}
     <div class="card subtle" style="margin-bottom:14px"><div class="progress"><div class="progress-fill" style="width:${Number(progress.percent) || 0}%"></div></div></div>
     <div class="grade-legend">
       ${GRADE_ORDER.map((g) => `<span class="grade-legend-item">${gradeBadgeHtml(g, true)}<em>${esc(GRADE_META[g].targetShare)}%</em></span>`).join('')}
@@ -632,7 +629,6 @@ function renderSocial(view) {
         <input id="friend-code-input" type="text" placeholder="输入好友码，例如 BLM5VX34" maxlength="32" style="flex:1" />
         <button class="primary-btn small-btn" data-action="send-friend-request">添加好友</button>
       </div>
-      <div class="muted tiny" style="margin-top:6px">演示模式可用好友码 MIRA2026 体验添加好友。</div>
     </div>
     ${incoming.length ? `<div class="card" style="margin-bottom:14px"><h4 style="margin-bottom:10px">收到的好友请求</h4>${incomingHtml}</div>` : ''}
     ${outgoing.length ? `<div class="card" style="margin-bottom:14px"><h4 style="margin-bottom:10px">发出的好友请求</h4>${outgoingHtml}</div>` : ''}
@@ -741,7 +737,7 @@ function renderEvents(view) {
     })
     .join('');
 
-  return `${pageBanner('banner-event.jpg', '活动与赛季', '参与玩法积累积分，达成里程碑领取奖励 · 播种 +2 / 收获 +5 / 杂交 +10 / 订单 +20 / 图鉴 +5 / 购买 +2')}
+  return `${pageBanner('ui/banner-event.jpg', '活动与赛季', '参与玩法积累积分，达成里程碑领取奖励 · 播种 +2 / 收获 +5 / 杂交 +10 / 订单 +20 / 图鉴 +5 / 购买 +2')}
     ${cards || '<div class="empty-state">当前没有进行中的活动</div>'}`;
 }
 
@@ -893,7 +889,7 @@ function renderShop(view) {
     .join('');
 
   return `<div class="app-page">
-    ${pageBanner('banner-shop.jpg', '商店', '用金币、露水与星尘购买花朵、种子、肥料、杂交道具和花园装饰')}
+    ${pageBanner('ui/banner-shop.jpg', '商店', '用金币与星辰购买花朵、种子、肥料、杂交道具和花园装饰')}
     ${filterBar}
     ${groups.length ? sections : '<div class="empty-state" style="margin-top:16px">没有找到相关商品，换个关键词或分类试试。</div>'}
   </div>`;
@@ -908,7 +904,9 @@ function renderBreeding(view) {
   const specimens = breeding.specimens || [];
   const allBreedingItems = breeding.breedingItems || breeding.items || [];
   const items = allBreedingItems.filter((item) => Number(item.owned ?? item.quantity ?? 0) > 0);
-  const readyJobs = jobs.filter((job) => job.status === 'READY' || currentNow() >= new Date(job.finishesAt).getTime());
+  const readyJobs = jobs.filter(
+    (job) => job.status === 'READY' || job.status === 'SUCCESS' || currentNow() >= new Date(job.finishesAt).getTime(),
+  );
   const readyBannerHtml = readyJobs.length
     ? `<div class="lab-ready-banner" data-guide="lab-ready-banner">
         <span>🎉 有 ${readyJobs.length} 个培育完成，待领取种子</span>
@@ -968,11 +966,13 @@ function renderBreeding(view) {
         .map((job) => {
           const finishes = new Date(job.finishesAt).getTime();
           const started = new Date(job.startedAt).getTime();
-          const ready = job.status === 'READY' || currentNow() >= finishes;
+          const ready = job.status === 'READY' || job.status === 'SUCCESS' || currentNow() >= finishes;
+          const targetKey = job.offspringSpeciesKey || job.offspringKey;
+          const targetName = job.offspringSpeciesName || (targetKey ? flowerName(targetKey) : '') || (job.lockedTarget ? '未知花种' : '新花种');
           return `<div class="card lab-job${ready ? ' ready' : ''}" id="lab-job-${esc(job.id)}" data-job-started="${started}" data-job-finishes="${finishes}" data-job-id="${esc(job.id)}"${ready ? ' data-ready-job="1"' : ''}>
             <div class="row between" style="flex-wrap:wrap;gap:8px">
               <div><strong>${esc(job.parentAName)} × ${esc(job.parentBName)}${job.parentCKey ? ` × ${esc(job.parentCName || job.parentCKey)}` : ''}</strong>
-                <div class="muted tiny">目标：${esc(flowerName(job.offspringKey))} · 成功率 ${esc(job.successRate ?? 80)}% · 突变率 ${esc(job.mutationRate ?? 10)}%${job.parentCKey ? ' · 三亲杂交' : ''}</div>
+                <div class="muted tiny">目标：${esc(targetName)} · 成功率 ${esc(job.successRate ?? 80)}% · 突变率 ${esc(job.mutationRate ?? 10)}%${job.parentCKey ? ' · 三亲杂交' : ''}</div>
                 ${(job.itemsUsed || []).length ? `<div class="muted tiny">使用道具：${esc((job.itemsUsed || []).map((k) => (SHOP_ITEMS.find((i) => i.key === k)?.name || k)).join('、'))}</div>` : ''}
               </div>
               <span class="badge ${ready ? 'gold' : 'blue'}">${ready ? '可领取' : '培育中'}</span>
@@ -1023,7 +1023,7 @@ function renderBreeding(view) {
     : '<div class="muted tiny">还没有杂交道具，可在商店购买花粉稳定剂、基因催化剂、星辉稳定剂或月华营养液。</div>';
 
   return `<div class="app-page lab-page">
-    ${pageBanner('banner-breeding.jpg', '遗传实验室', `二亲杂交 ${breeding.breedingCostCoins ?? 10} 金币 · 三亲杂交 ${breeding.breedingCostThreeCoins ?? 35} 金币 · 连续失败 ${breeding.consecutiveFailures ?? 0} 次，下次成功率 +${breeding.pityBonus ?? 0}%`)}
+    ${pageBanner('ui/genetics-lab-bg.jpg', '遗传实验室', `二亲杂交 ${breeding.breedingCostCoins ?? 20} 金币 · 三亲杂交 ${breeding.breedingCostThreeCoins ?? 35} 金币 · 连续失败 ${breeding.consecutiveFailures ?? 0} 次，下次成功率 +${breeding.pityBonus ?? 0}%`)}
     ${readyBannerHtml}
     <div class="card" style="margin-bottom:14px"><h4 style="margin-bottom:10px">花朵库存</h4>${bloomHtml}</div>
     <div class="card lab-cross-card" style="margin-bottom:14px">
@@ -1047,7 +1047,7 @@ function renderBreeding(view) {
       </div>
       <div class="row between" style="margin-top:12px;flex-wrap:wrap;gap:8px">
         <span class="muted tiny">同种自交需要 2 朵库存；三亲杂交更容易出现稀有与顶级品级。</span>
-        <button class="primary-btn small-btn" data-action="cross" data-guide="lab-cross" ${blooms.length ? '' : 'disabled'}>开始培育</button>
+        <button class="primary-btn small-btn" data-action="cross" data-guide="lab-cross" ${blooms.length ? '' : 'disabled'}>开始杂交培育</button>
       </div>
     </div>
     <div class="section-head"><div><h2 style="font-size:17px">培育中的胚珠</h2><p>培育完成后领取种子，可能成功也可能失败</p></div></div>
@@ -1107,13 +1107,13 @@ function renderOrders(view) {
             <td>${esc(order.title || order.templateKey)}</td>
             <td><span class="badge ${order.status === 'COMPLETED' ? 'green' : 'gray'}">${esc(STATUS_LABELS[order.status] || order.status)}</span></td>
             <td>${esc(formatTime(order.completedAt || order.createdAt))}</td>
-            <td>${esc(order.rewards?.coins ?? '-')} 金币 / ${esc(order.rewards?.petals ?? '-')} 花瓣</td>
+            <td>${esc(order.rewards?.coins ?? '-')} 金币${order.rewards?.stardust ? ` / ${esc(order.rewards.stardust)} 星辰` : ''}</td>
           </tr>`,
         )
         .join('')
     : '<tr><td colspan="4" class="muted">暂无历史订单</td></tr>';
 
-  return `<div class="section-head"><div><h2>花艺订单</h2><p>订单板自动维护 3 个进行中订单，集齐花朵后交付领取金币、花瓣与星尘</p></div></div>
+  return `<div class="section-head"><div><h2>花艺订单</h2><p>订单板自动维护 3 个进行中订单，集齐花朵后交付领取金币与星辰</p></div></div>
     ${activeHtml}
     <div class="section-head" style="margin-top:22px"><div><h2 style="font-size:17px">历史订单</h2><p>已完成与已过期的订单</p></div></div>
     <div class="table-wrap"><table>
@@ -1126,7 +1126,7 @@ function renderAdmin(ctx) {
   const { mode, data, detail, error, query } = ctx;
   if (mode !== 'api') {
     return `<div class="section-head"><div><h2>运营后台</h2><p>数据统计、玩家管理与公告广播</p></div></div>
-      <div class="card subtle"><strong>运营后台需要 API 模式</strong><div class="muted tiny" style="margin-top:6px">请先切换到 API 模式并连接后端，然后输入运营令牌（服务端环境变量 ADMIN_TOKEN）加载运营数据。</div></div>`;
+      <div class="card subtle"><strong>运营后台需要连接正式后台</strong><div class="muted tiny" style="margin-top:6px">请确认已连接 Bloomtopia 正式后台，然后输入运营令牌（服务端环境变量 ADMIN_TOKEN）加载运营数据。</div></div>`;
   }
 
   const savedToken = localStorage.getItem('bloomtopia-admin-token') || '';
@@ -1169,9 +1169,7 @@ function renderAdmin(ctx) {
     ['未读通知', economy.unreadNotifications ?? 0],
     ['进行中活动', economy.activeEvents ?? 0],
     ['金币流通', circulation.coins ?? 0],
-    ['花瓣流通', circulation.petals ?? 0],
-    ['露水流通', circulation.dew ?? 0],
-    ['星尘流通', circulation.stardust ?? 0],
+    ['星辰流通', circulation.stardust ?? 0],
   ]
     .map(
       ([label, value]) =>
@@ -1204,7 +1202,7 @@ function renderAdmin(ctx) {
               <div><strong>${esc(player.nickname)}</strong> <span class="muted tiny">${esc(player.friendCode)}</span> <span class="badge blue">Lv.${esc(player.level?.level ?? 1)}</span></div>
               <button class="ghost-btn small-btn" data-action="admin-view-player" data-player="${esc(player.id)}">查看详情</button>
             </div>
-            <div class="muted tiny" style="margin-top:6px">金币 ${esc(player.wallet?.coins ?? 0)} · 花瓣 ${esc(player.wallet?.petals ?? 0)} · 露水 ${esc(player.wallet?.dew ?? 0)} · 星尘 ${esc(player.wallet?.stardust ?? 0)}</div>
+            <div class="muted tiny" style="margin-top:6px">金币 ${esc(player.wallet?.coins ?? 0)} · 星辰 ${esc(player.wallet?.stardust ?? 0)}</div>
             <div class="muted tiny">种植 ${esc(player.counts?.plants ?? 0)} · 订单 ${esc(player.counts?.orders ?? 0)} · 杂交 ${esc(player.counts?.breeds ?? 0)} · 图鉴 ${esc(player.counts?.discoveries ?? 0)}</div>
           </div>`,
         )
@@ -1236,16 +1234,14 @@ function renderAdmin(ctx) {
         <div><h3 style="margin:0">${esc(p.nickname)}</h3><div class="muted tiny">${esc(p.id)} · ${esc(p.friendCode)}</div></div>
         <span class="badge gold">Lv.${esc(p.level?.level ?? 1)} · XP ${esc(p.xp)}</span>
       </div>
-      <div class="muted" style="margin-top:8px">金币 ${esc(p.wallet?.coins ?? 0)} · 花瓣 ${esc(p.wallet?.petals ?? 0)} · 露水 ${esc(p.wallet?.dew ?? 0)} · 星尘 ${esc(p.wallet?.stardust ?? 0)}</div>
+      <div class="muted" style="margin-top:8px">金币 ${esc(p.wallet?.coins ?? 0)} · 星辰 ${esc(p.wallet?.stardust ?? 0)}</div>
       <div class="muted tiny" style="margin-top:4px">种植 ${esc(p.stats?.plants ?? 0)} · 收获 ${esc(p.stats?.harvests ?? 0)} · 订单 ${esc(p.stats?.ordersCompleted ?? 0)} · 杂交 ${esc(p.stats?.breeds ?? 0)} · 图鉴 ${esc(p.stats?.discoveries ?? 0)} · 好友 ${esc(p.stats?.friends ?? 0)} · 未读通知 ${esc(p.stats?.unreadNotifications ?? 0)} · 引导 ${esc(p.tutorial?.status || '-')} (${esc(p.tutorial?.claimedSteps ?? 0)} 步)</div>
       <div class="card subtle" style="margin-top:12px">
         <strong>调整货币</strong>
         <div class="row" style="flex-wrap:wrap;gap:8px;margin-top:8px">
           <select id="admin-grant-currency">
             <option value="coins">金币</option>
-            <option value="petals">花瓣</option>
-            <option value="dew">露水</option>
-            <option value="stardust">星尘</option>
+            <option value="stardust">星辰</option>
           </select>
           <input id="admin-grant-delta" type="number" value="10" style="width:100px" />
           <input id="admin-grant-note" type="text" placeholder="备注（可选）" style="flex:1;min-width:140px" />
@@ -1356,7 +1352,7 @@ function renderLedger(view) {
       <div class="card stack">
         <h4>按币种核对</h4>
         <div class="stack" style="gap:8px">${byCurrency || '<span class="muted tiny">暂无流水</span>'}</div>
-        <div class="muted tiny">钱包余额：金币 ${esc(wallet.coins)} · 花瓣 ${esc(wallet.petals)} · 露水 ${esc(wallet.dew)} · 星尘 ${esc(wallet.stardust)}</div>
+        <div class="muted tiny">钱包余额：金币 ${esc(wallet.coins)} · 星辰 ${esc(wallet.stardust)}</div>
       </div>
       <div class="table-wrap"><table>
         <thead><tr><th>币种</th><th>原因</th><th>累计</th><th>笔数</th></tr></thead>
@@ -1431,7 +1427,7 @@ function renderFlowerMarket(view) {
                 <strong>${esc(item.flowerName)}</strong>
                 <div class="row" style="gap:6px;flex-wrap:wrap">${gradeBadgeHtml(item.grade)}${gradeStarsHtml(item.grade)}<span class="muted tiny">×${esc(item.quantity)}</span></div>
                 <div class="muted tiny">${item.grade === 'LEGENDARY' ? '顶级珍藏 · 不可直接出售，可拍卖 / 收藏 / 赠送' : `单价 ${esc(item.unitPrice)} 金币 · 行情 ×${esc(item.marketMultiplier)} ${trendMark(item.trend)}`}</div>
-                <div class="muted tiny">${item.grade === 'LEGENDARY' ? '建议通过拍卖或赠礼流转' : `总价值 ${esc(item.totalValue)} 金币${item.canDecompose ? ` · 分解可得 ${esc(item.decomposeStardust)} 星尘/朵` : ''}`}</div>
+                <div class="muted tiny">${item.grade === 'LEGENDARY' ? '建议通过拍卖或赠礼流转' : `总价值 ${esc(item.totalValue)} 金币${item.canDecompose ? ` · 分解可得 ${esc(item.decomposeStardust)} 星辰/朵` : ''}`}</div>
               </div>
             </div>
             <div class="bloom-actions">
@@ -1448,7 +1444,7 @@ function renderFlowerMarket(view) {
         <div class="grade-legend" style="margin-top:8px">
           ${GRADE_ORDER.map((g) => `<span class="grade-legend-item">${gradeBadgeHtml(g, true)}<em>${esc(GRADE_META[g].targetShare)}%</em></span>`).join('')}
         </div>
-        <div class="muted tiny" style="margin-top:8px">普通/高级/稀有可在花店出售或分解为星尘；高级与稀有可挂花市；顶级不可直接出售，只能拍卖、收藏或赠送。赠送与领取每日有次数上限。</div>
+        <div class="muted tiny" style="margin-top:8px">普通/高级/稀有可在花店出售或分解为星辰；高级与稀有可挂花市；顶级不可直接出售，只能拍卖、收藏或赠送。赠送与领取每日有次数上限。</div>
       </div>`;
   } else if (tab === 'market') {
     const listings = market.listings || [];
@@ -1576,7 +1572,7 @@ function renderFlowerMarket(view) {
   }
 
   return `<div class="app-page market-page">
-    <div class="section-head"><div><h2>花市与赠礼</h2><p>分级花库 · 花店收购 · 分解星尘 · 花市挂单 · 顶级拍卖 · 好友赠花</p></div></div>
+    <div class="section-head"><div><h2>花市与赠礼</h2><p>分级花库 · 花店收购 · 分解星辰 · 花市挂单 · 顶级拍卖 · 好友赠花</p></div></div>
     ${announceHtml}
     <div class="market-tabs">${tabs.map(([key, label]) => `<button class="market-tab${tab === key ? ' active' : ''}" data-action="market-tab" data-tab="${key}">${label}</button>`).join('')}</div>
     ${body}
@@ -1597,11 +1593,40 @@ function accountInfo(view) {
     kind,
     username: acc?.username || null,
     email: acc?.email || null,
-    nickname: profile.nickname || acc?.nickname || acc?.username || (isDemo ? '演示花匠' : '游客花匠'),
+    nickname: profile.nickname || acc?.nickname || acc?.username || '游客花匠',
     friendCode: profile.friendCode || acc?.friendCode || '',
     playerId: profile.playerId || acc?.playerId || '',
     level: profile.level || 1,
   };
+}
+
+function renderTaskCenter(view) {
+  const quests = view.progression?.quests || [];
+  const claimableQuests = quests.filter((q) => q.unlocked && !q.claimed && q.canClaim).length;
+  const activeOrders = view.orders?.activeOrders || [];
+  const orderReady = activeOrders.filter((o) => o.canComplete).length;
+  const tutorial = view.tutorial || {};
+  const achSummary = view.achievements?.summary || {};
+  const codexProgress = view.codex?.progress || {};
+  const shortcuts = [
+    ['codex', '📖', '花种图鉴', `${codexProgress.discovered ?? 0} / ${codexProgress.total ?? 0} 种`],
+    ['tutorial', '🧭', '新手引导', TUTORIAL_STATUS_LABELS[tutorial.status] || '进行中'],
+    ['achievements', '🎖', '成就', `${achSummary.unlocked ?? 0} 已解锁`],
+    ['events', '🎉', '活动与赛季', '积分里程碑'],
+  ];
+  return `<div class="app-page task-page">
+    ${pageBanner('ui/collection-banner.jpg', '任务中心', `主线任务可领取 ${claimableQuests} 个 · 订单可交付 ${orderReady} 个 · 花种图鉴 ${codexProgress.discovered ?? 0} / ${codexProgress.total ?? 0}`)}
+    <div class="task-shortcuts">${shortcuts
+      .map(
+        ([tab, icon, title, desc]) => `<button class="task-shortcut" data-action="goto-tab" data-tab="${tab}">
+          <span class="task-shortcut-icon">${icon}</span>
+          <span><strong>${esc(title)}</strong><em>${esc(desc)}</em></span>
+        </button>`,
+      )
+      .join('')}</div>
+    ${renderOrders(view)}
+    ${renderProgression(view)}
+  </div>`;
 }
 
 function renderMore(view) {
@@ -1609,8 +1634,10 @@ function renderMore(view) {
   const account = accountInfo(view);
   const unread = Number(view.notifications?.unreadCount || 0);
   const links = [
+    ['tasks', '✅', '任务中心', '花艺订单、主线任务与成长目标'],
+    ['codex', '📖', '花种图鉴', '查看已收录花种与五星/钻石图鉴'],
     ['market', '💰', '花市与赠礼', '出售、分解、挂单、拍卖与好友赠花'],
-    ['orders', '📦', '花艺订单', '交付花朵换取金币、花瓣与星尘'],
+    ['orders', '📦', '花艺订单', '交付花朵换取金币与星辰'],
     ['leaderboard', '🏆', '排行榜', '等级、图鉴、订单与收获榜单'],
     ['events', '🎉', '活动与赛季', '积分里程碑与赛季奖励'],
     ['notifications', '🔔', `通知中心${unread ? ` (${unread})` : ''}`, '好友请求、花园互动与公告'],
@@ -1618,7 +1645,6 @@ function renderMore(view) {
     ['achievements', '🎖', '成就', '完成成就领取奖励'],
     ['progression', '🗺', '主线任务', '推进主线获取经验与奖励'],
     ['ledger', '📒', '账本', '查看所有钱包流水'],
-    ['admin', '🛠', '运营后台', '仅 API 模式可用'],
   ];
   const linkRows = links
     .map(
@@ -1629,16 +1655,12 @@ function renderMore(view) {
       </button>`,
     )
     .join('');
-  const accountBadge = account.isDemo
-    ? '<span class="badge gray">演示模式</span>'
-    : account.isGuest
-      ? '<span class="badge gold">游客账号</span>'
-      : '<span class="badge green">正式账号</span>';
-  const accountDetail = account.isDemo
-    ? '当前使用本地演示数据，切换到正式服后可登录或注册账号'
-    : account.isGuest
-      ? '游客进度仅保存在本设备，绑定账号后可跨设备登录并保留花园进度'
-      : `${account.username ? `@${esc(account.username)}` : '已登录'}${account.email ? ` · ${esc(account.email)}` : ''}`;
+  const accountBadge = account.isGuest
+    ? '<span class="badge gold">游客账号</span>'
+    : '<span class="badge green">正式账号</span>';
+  const accountDetail = account.isGuest
+    ? '游客进度仅保存在本设备，绑定账号后可跨设备登录并保留花园进度'
+    : `${account.username ? `@${esc(account.username)}` : '已登录'}${account.email ? ` · ${esc(account.email)}` : ''}`;
   return `<div class="app-page more-page">
     <div class="card more-profile account-hero-card">
       <div class="account-hero-main">
@@ -1654,21 +1676,11 @@ function renderMore(view) {
         </div>
       </div>
       <div class="row" style="flex-wrap:wrap;gap:8px;margin-top:12px">
-        <button class="primary-btn small-btn" data-action="open-auth">${account.isDemo ? '登录 / 注册' : account.isGuest ? '登录 / 注册 / 绑定' : '账号中心'}</button>
+        <button class="primary-btn small-btn" data-action="open-auth">${account.isGuest ? '登录 / 注册 / 绑定' : '账号中心'}</button>
         <button class="ghost-btn small-btn" data-action="goto-tab" data-tab="social">我的好友</button>
       </div>
     </div>
     <div class="card more-list">${linkRows}</div>
-    <div class="card more-settings">
-      <div class="row between" style="flex-wrap:wrap;gap:8px">
-        <div><strong style="font-size:14px">网页设置</strong><div class="muted tiny">当前模式：${mode === 'api' ? 'API 模式' : '演示模式'} · 网页端与 App 功能显示保持同步</div></div>
-        <div class="row" style="flex-wrap:wrap;gap:8px">
-          <button class="ghost-btn small-btn" data-action="refresh">刷新</button>
-          <button class="ghost-btn small-btn" data-action="open-api">API 设置</button>
-          <button class="ghost-btn small-btn" data-action="reset-demo">重置演示</button>
-        </div>
-      </div>
-    </div>
   </div>`;
 }
 
@@ -1713,27 +1725,21 @@ function renderAuthModal(view) {
 
   let body = '';
   if (tab === 'account') {
-    const statusRows = acc.isDemo
-      ? '<div class="auth-info-row"><span>当前模式</span><strong>演示模式（本地数据）</strong></div>'
-      : acc.isGuest
-        ? `<div class="auth-info-row"><span>账号类型</span><strong>游客账号（仅本设备）</strong></div>
-           <div class="auth-info-row"><span>好友码</span><strong>${esc(acc.friendCode || '-')}</strong></div>`
-        : `<div class="auth-info-row"><span>账号类型</span><strong>正式账号</strong></div>
-           <div class="auth-info-row"><span>用户名</span><strong>${esc(acc.username || '-')}</strong></div>
-           <div class="auth-info-row"><span>邮箱</span><strong>${esc(acc.email || '-')}</strong></div>
-           <div class="auth-info-row"><span>好友码</span><strong>${esc(acc.friendCode || '-')}</strong></div>`;
-    const actions = acc.isDemo
-      ? `<div class="auth-tip">演示模式的数据只保存在本机浏览器中。切换到正式服后，可以自动连接后台并登录或注册账号。</div>
-         <button class="primary-btn auth-submit-btn" data-action="auth-switch-api">切换到正式服</button>
-         <button class="ghost-btn auth-secondary-btn" data-action="close-modal">继续体验演示</button>`
-      : acc.isGuest
-        ? `<div class="auth-tip">当前是游客账号，进度只保存在这台设备的浏览器里。绑定账号后，进度会永久保留并可跨设备登录。</div>
+    const statusRows = acc.isGuest
+      ? `<div class="auth-info-row"><span>账号类型</span><strong>游客账号（仅本设备）</strong></div>
+         <div class="auth-info-row"><span>好友码</span><strong>${esc(acc.friendCode || '-')}</strong></div>`
+      : `<div class="auth-info-row"><span>账号类型</span><strong>正式账号</strong></div>
+         <div class="auth-info-row"><span>用户名</span><strong>${esc(acc.username || '-')}</strong></div>
+         <div class="auth-info-row"><span>邮箱</span><strong>${esc(acc.email || '-')}</strong></div>
+         <div class="auth-info-row"><span>好友码</span><strong>${esc(acc.friendCode || '-')}</strong></div>`;
+    const actions = acc.isGuest
+      ? `<div class="auth-tip">当前是游客账号，进度只保存在这台设备的浏览器里。绑定账号后，进度会永久保留并可跨设备登录。</div>
          <button class="primary-btn auth-submit-btn" data-action="auth-tab" data-tab="bind">绑定当前游客账号（保留进度）</button>
          <div class="auth-split-actions">
            <button class="ghost-btn small-btn" data-action="auth-tab" data-tab="login">登录已有账号</button>
            <button class="ghost-btn small-btn" data-action="auth-tab" data-tab="register">注册新账号</button>
          </div>`
-        : `<div class="auth-tip">当前已登录正式账号，花园进度会自动同步到后台。</div>
+      : `<div class="auth-tip">当前已登录正式账号，花园进度会自动同步到后台。</div>
          <button class="primary-btn auth-submit-btn" data-action="close-modal">继续游戏</button>
          <div class="auth-split-actions">
            <button class="ghost-btn small-btn" data-action="auth-tab" data-tab="login">切换账号</button>
@@ -1744,7 +1750,7 @@ function renderAuthModal(view) {
         <div style="flex:1;min-width:0">
           <div class="row" style="gap:6px;flex-wrap:wrap;align-items:center">
             <strong style="font-size:16px">${esc(acc.nickname)}</strong>
-            <span class="badge ${acc.isDemo ? 'gray' : acc.isGuest ? 'gold' : 'green'}">${acc.isDemo ? '演示模式' : acc.isGuest ? '游客账号' : '正式账号'}</span>
+            <span class="badge ${acc.isGuest ? 'gold' : 'green'}">${acc.isGuest ? '游客账号' : '正式账号'}</span>
           </div>
           <div class="auth-info-list">${statusRows}</div>
         </div>
@@ -1781,11 +1787,9 @@ function renderAuthModal(view) {
         ${acc.isGuest ? '<div class="auth-tip small">注册新账号会创建新的花园进度；如果想保留当前游客进度，请使用「绑定游客」。</div>' : ''}
       </form>`;
   } else if (tab === 'bind') {
-    body = acc.isDemo
-      ? `<div class="auth-tip">演示模式无需绑定账号，请先切换到正式服。</div><button class="primary-btn auth-submit-btn" data-action="auth-switch-api">切换到正式服</button>`
-      : !acc.isGuest
-        ? `<div class="auth-tip">当前已是正式账号，无需重复绑定。</div><button class="primary-btn auth-submit-btn" data-action="close-modal">返回花园</button>`
-        : `<form class="auth-form" onsubmit="return false">
+    body = !acc.isGuest
+      ? `<div class="auth-tip">当前已是正式账号，无需重复绑定。</div><button class="primary-btn auth-submit-btn" data-action="close-modal">返回花园</button>`
+      : `<form class="auth-form" onsubmit="return false">
         <label class="auth-field"><span>用户名</span>
           <input id="auth-username" class="auth-input" type="text" autocomplete="username" maxlength="20" placeholder="3-20 位字母、数字或下划线" />
         </label>
@@ -1911,7 +1915,7 @@ function renderModals(view) {
           <div class="lab-help-card"><h4>④ 常见问题</h4><ul>
             <li>培育完成会有待领取横幅与红点提醒。</li>
             <li>领取成功会弹出庆祝提示，种子进入「我的种子」。</li>
-            <li>正式服加速消耗道具「速生花露」（商店购买）；演示模式为 5 金币。</li>
+            <li>加速培育消耗道具「速生花露」，可在商店购买。</li>
           </ul></div>
         </div>
         <div class="row" style="margin-top:14px;justify-content:flex-end;gap:8px;flex-wrap:wrap">
@@ -1975,7 +1979,7 @@ function renderModals(view) {
         <div class="reveal-art">${flowerSvg(r.flowerKey, { grade: r.grade, traits: r.traits || null, animated: true })}</div>
         <h2 style="margin:6px 0 4px">${esc(r.flowerName || flowerName(r.flowerKey))}</h2>
         <div class="reveal-grade">${gradeBadgeHtml(r.grade)}${gradeStarsHtml(r.grade)}</div>
-        <div class="muted tiny" style="margin-top:4px">品质 ${esc(r.quality ?? '-')} · 金币 +${esc(r.rewardCoins ?? 0)} · 花瓣 +${esc(r.rewardPetals ?? 0)}</div>
+        <div class="muted tiny" style="margin-top:4px">品质 ${esc(r.quality ?? '-')} · 金币 +${esc(r.rewardCoins ?? 0)}</div>
         ${(r.reasons || []).length ? `<ul class="reveal-reasons">${r.reasons.map((x) => `<li>${esc(x)}</li>`).join('')}</ul>` : ''}
         <button class="primary-btn" data-action="close-modal" style="margin-top:10px">收下</button>
       </div>
@@ -1995,7 +1999,7 @@ function renderModals(view) {
     const active = window.bloomActionTab && actionTabs.includes(window.bloomActionTab)
       ? window.bloomActionTab
       : actionTabs[0];
-    const tabLabels = { sell: '花店出售', decompose: '分解星尘', list: '挂花市', auction: '拍卖', gift: '赠送好友' };
+    const tabLabels = { sell: '花店出售', decompose: '分解星辰', list: '挂花市', auction: '拍卖', gift: '赠送好友' };
     let form = '';
     if (active === 'sell') {
       form = `<div class="bloom-form">
@@ -2006,7 +2010,7 @@ function renderModals(view) {
     } else if (active === 'decompose') {
       form = `<div class="bloom-form">
         <label>分解数量（最多 ${esc(a.quantity)}）<input id="decompose-qty" type="number" min="1" max="${esc(a.quantity)}" value="1" /></label>
-        <div class="muted tiny">每朵可分解为 ${esc(GRADE_META[grade].decomposeStardust)} 星尘，星尘可在商店兑换月华营养液与护种罩。</div>
+        <div class="muted tiny">每朵可分解为 ${esc(GRADE_META[grade].decomposeStardust)} 星辰，星辰可在商店兑换月华营养液与护种罩。</div>
         <button class="primary-btn small-btn" data-action="decompose-flower" data-key="${esc(a.flowerKey)}" data-grade="${esc(grade)}">确认分解</button>
       </div>`;
     } else if (active === 'list') {

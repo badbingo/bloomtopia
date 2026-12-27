@@ -533,7 +533,7 @@
         stepText: '1/3',
         icon: '🪙',
         title: '钱包与货币',
-        detail: '这里显示你拥有的金币、花瓣、露水与星尘。商品会标价其中一种货币，余额不足时无法购买。',
+        detail: '这里显示你拥有的金币与星辰。商品会标价其中一种货币，余额不足时无法购买。',
         anchor: '#wallet',
         primaryTitle: '下一步',
         primaryAction: 'shop-next',
