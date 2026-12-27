@@ -345,7 +345,7 @@
     const shadowH = pot ? cq(pot.displayH * 0.24) : cq(20);
     const nameLabel = job ? `${BT.flowerTitle(job.flowerKey, job.flowerName)}` : pot ? BT.potName(pot.key) : '';
 
-    return `<div class="bt-plot-node ${selected ? 'selected' : ''} ${!pot ? 'diamond-plot' : ''}" data-plot-idx="${plot.index}" data-plot-zone="${esc(plot.zone || zone)}" title="${esc(nameLabel)}" style="left:${point.left.toFixed(2)}%;top:${point.top.toFixed(2)}%;z-index:${10 + depthOrder}">
+    return `<div class="bt-plot-node ${selected ? 'selected' : ''} ${!pot ? 'diamond-plot' : ''}" data-plot-idx="${plot.index}" data-plot-zone="${esc(plot.zone || zone)}" title="${esc(nameLabel)} · ${t('按住可拖动移动')}" style="left:${point.left.toFixed(2)}%;top:${point.top.toFixed(2)}%;z-index:${10 + depthOrder}">
       <div class="bt-node-anchor" style="position:absolute;left:0;top:0;width:0;height:0">
         ${selected ? `<div style="position:absolute;left:0;bottom:-4px;transform:translateX(-50%);width:${potWShadow};height:${shadowH};border-radius:50%;background:radial-gradient(ellipse,rgba(247,227,172,.42),transparent 70%);pointer-events:none"></div>` : ''}
         <div class="bt-ground-shadow" style="bottom:${cq(-2)};left:0;transform:translateX(-50%);width:${potWShadow};height:${shadowH};background:radial-gradient(ellipse at center,rgba(0,0,0,.52) 0%,rgba(0,0,0,.22) 52%,transparent 76%)"></div>
@@ -556,7 +556,7 @@
         ${job.pestType && !info.dead ? `<button type="button" class="bt-btn bt-btn-sm bt-btn-primary" data-ga="care" data-kind="pest" data-index="${plot.index}">🐛 ${t('除虫')}</button>` : ''}
       </div>
       ${!info.dead && !info.ready && ferts.length ? `<div style="margin-top:10px" class="bt-row"><span class="bt-muted" style="font-size:11px">${t('营养液加速：')}</span>${ferts.slice(0, 2).map((f) => `<button type="button" class="bt-btn bt-btn-xs bt-btn-ghost" data-ga="care" data-kind="fertilize" data-item-key="${esc(f.itemKey)}" data-index="${plot.index}">${esc(f.name)} (${f.quantity})</button>`).join('')}</div>` : ''}
-      <div class="bt-muted" style="font-size:11px;margin-top:10px">${t('长按花盆可拖动调整位置 · 收获后花盆会收回花架，可再次摆放')}</div>`;
+      <div class="bt-muted" style="font-size:11px;margin-top:10px">${t('直接按住花盆拖动可移动位置 · 收获后花盆会收回花架，可再次摆放')}</div>`;
   };
 
   BT.renderQuickSeedRow = function (plot) {
@@ -1254,47 +1254,56 @@
     if (ok) await BT.plantSeedIntoPlot(free.index, seed);
   }
 
-  // Pointer-based pot repositioning (mouse drag >10px, touch long-press 380ms)
+  // Pointer-based pot repositioning: direct drag with mouse or touch (>8px), or touch long-press
   (function setupPotPointerMove() {
     let st = null;
     document.addEventListener('pointerdown', (ev) => {
       if (ev.button !== undefined && ev.button !== 0) return;
+      if (ev.target.closest && ev.target.closest('button[data-ga], [data-ga="close-modal"]')) return;
       const node = ev.target.closest && ev.target.closest('.bt-plot-node');
-      if (!node) return;
+      if (!node || node.classList.contains('bt-bare-slot')) return;
       const idx = Number(node.dataset.plotIdx);
       const plot = (view && view.garden?.plots || []).find((p) => Number(p.index) === idx);
       if (!plot || (!plot.placedPotKey && !plot.job)) return;
+      if (ev.target.closest('.bt-plot-badge.ready')) return;
       const stage = document.getElementById('bt-stage');
       if (!stage) return;
-      st = { idx, node, stage, sx: ev.clientX, sy: ev.clientY, pid: ev.pointerId, dragging: false, touch: ev.pointerType === 'touch', timer: null, cancelled: false };
+      if (st) clearTimeout(st.timer);
+      st = { idx, node, stage, sx: ev.clientX, sy: ev.clientY, pid: ev.pointerId, dragging: false, touch: ev.pointerType === 'touch', timer: null, moved: false };
       if (st.touch) {
         st.timer = setTimeout(() => {
-          if (!st || st.cancelled) return;
-          st.dragging = true;
-          try { st.node.setPointerCapture(st.pid); } catch (e) {}
-          st.node.classList.add('bt-plot-dragging');
-          if (navigator.vibrate) { try { navigator.vibrate(15); } catch (e) {} }
-        }, 380);
+          if (!st || st.moved) return;
+          beginDrag();
+        }, 300);
       }
     }, true);
+
+    function beginDrag() {
+      if (!st) return;
+      st.dragging = true;
+      clearTimeout(st.timer);
+      try { st.node.setPointerCapture(st.pid); } catch (e) {}
+      st.node.classList.add('bt-plot-dragging');
+      if (st.touch && navigator.vibrate) { try { navigator.vibrate(12); } catch (e) {} }
+    }
 
     document.addEventListener('pointermove', (ev) => {
       if (!st || ev.pointerId !== st.pid) return;
       const dist = Math.hypot(ev.clientX - st.sx, ev.clientY - st.sy);
       if (!st.dragging) {
-        if (st.touch) {
-          if (dist > 9) { st.cancelled = true; clearTimeout(st.timer); st = null; }
-          return;
-        }
-        if (dist < 10) return;
-        st.dragging = true;
-        try { st.node.setPointerCapture(st.pid); } catch (e) {}
-        st.node.classList.add('bt-plot-dragging');
+        if (dist < 8) return;
+        beginDrag();
       }
-      if (st.dragging) {
+      if (st && st.dragging) {
         const rect = st.stage.getBoundingClientRect();
-        const leftPct = Math.max(4, Math.min(96, ((ev.clientX - rect.left) / rect.width) * 100));
-        const topPct = Math.max(20, Math.min(94, ((ev.clientY - rect.top) / rect.height) * 100));
+        // Offset relative to grab point on pot so pot doesn't jump its foot to finger
+        const dx = ev.clientX - st.sx;
+        const dy = ev.clientY - st.sy;
+        const baseLeft = Number(st.node.dataset.origLeft || 0) || (parseFloat(st.node.style.left) || 50);
+        const baseTop = Number(st.node.dataset.origTop || 0) || (parseFloat(st.node.style.top) || 55);
+        if (st.baseLeft === undefined) { st.baseLeft = parseFloat(st.node.style.left) || baseLeft; st.baseTop = parseFloat(st.node.style.top) || baseTop; }
+        const leftPct = Math.max(12, Math.min(90, st.baseLeft + (dx / rect.width) * 100));
+        const topPct = Math.max(32, Math.min(90, st.baseTop + (dy / rect.height) * 100));
         st.node.style.left = `${leftPct}%`;
         st.node.style.top = `${topPct}%`;
         st.lastLeft = leftPct;
@@ -1309,17 +1318,19 @@
       clearTimeout(st.timer);
       const state = st;
       st = null;
-      if (!state.dragging) return;
+      try { state.node.releasePointerCapture(state.pid); } catch (e) {}
       state.node.classList.remove('bt-plot-dragging');
+      if (!state.dragging) return;
       BT._suppressStageClickUntil = Date.now() + 450;
       if (cancelled || !state.moved) {
-        renderContent();
+        BT.renderContent();
         return;
       }
       const norm = lawnNormalizedFromPointClamped(BT.state.zone, state.lastLeft, state.lastTop);
-      await BT.act(() => apiAdapter.movePlot(state.idx, norm.nx, norm.ny), null, { skipExtras: true });
-      await reload().catch(() => {});
-      BT.renderContent();
+      const nx = Math.round(norm.nx * 1000) / 1000;
+      const ny = Math.round(norm.ny * 1000) / 1000;
+      const ok = await BT.act(() => apiAdapter.movePlot(state.idx, nx, ny), t('花盆位置已调整'), { skipExtras: true });
+      if (!ok) BT.renderContent();
     };
     document.addEventListener('pointerup', (ev) => finish(ev, false), true);
     document.addEventListener('pointercancel', (ev) => finish(ev, true), true);

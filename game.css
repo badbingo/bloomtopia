@@ -1087,3 +1087,24 @@ html, body.bt-body {
   .bt-seg { flex-wrap: wrap; }
   .bt-tray { max-height: 330px; overflow-y: auto; }
 }
+
+/* Fix pot hit-testing: children carry pointer events inside zero-size anchor */
+.bt-plot-node .bt-pot-back,
+.bt-plot-node .bt-pot-front,
+.bt-plot-node .bt-plant-anchor,
+.bt-plot-node .bt-plot-badge,
+.bt-plot-node .bt-bare-marker {
+  pointer-events: auto;
+  cursor: grab;
+  touch-action: none;
+}
+.bt-plot-node .bt-plot-badge { cursor: pointer; }
+.bt-plot-node .bt-ground-shadow { pointer-events: none !important; }
+.bt-plot-node.bt-plot-dragging { z-index: 300 !important; }
+.bt-plot-node.bt-plot-dragging .bt-pot-back,
+.bt-plot-node.bt-plot-dragging .bt-pot-front,
+.bt-plot-node.bt-plot-dragging .bt-plant-anchor {
+  cursor: grabbing !important;
+  filter: drop-shadow(0 14px 18px rgba(0,0,0,.42)) brightness(1.06);
+}
+.bt-plot-node.bt-plot-dragging .bt-plant-art { animation-play-state: paused; }
