@@ -1088,6 +1088,11 @@
       const idx = Number(plotNode.dataset.plotIdx);
       const plot = (view.garden?.plots || []).find((p) => Number(p.index) === idx);
       if (!plot) return;
+      if (plot.unlocked === false) {
+        const req = BT.plotRequiredLevel ? BT.plotRequiredLevel(plot.index) : 1;
+        toast(t('该地块尚未开垦，需 Lv{0} 解锁（完成任务、签到与收获可升级）', [req]), true);
+        return;
+      }
       if (BT.state.decorKey) {
         toast(t('请先把摆件放在草坪空位，或点取消摆件'), true);
         return;

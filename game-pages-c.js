@@ -23,6 +23,8 @@
       { id: 'events', icon: '🎉', title: '活动与赛季', sub: '限时活动里程碑奖励' },
       { id: 'notifications', icon: '🔔', title: '消息通知', sub: '好友互动与系统信件' },
       { id: 'ledger', icon: '📒', title: '经济账本', sub: '每一笔金币与星辰去向' },
+      { id: 'checkin', icon: '📅', title: '每日签到福利', sub: '七日新芽礼 · 30日循环礼 · 星芒券与花盆' },
+      { id: 'levels', icon: '🎖️', title: '等级与解锁', sub: '50 级成长奖励 · 解锁矩阵' },
       { id: 'settings', icon: '⚙️', title: '设置与账号', sub: '昵称 · 账号绑定登录 · 礼物码' },
     ];
     return `

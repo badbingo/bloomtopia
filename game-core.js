@@ -347,7 +347,7 @@
     social: 'social', leaderboard: 'social', events: 'more', more: 'more',
     floristry: 'more', market: 'more', world: 'more', gacha: 'more', pass: 'more',
     story: 'more', letters: 'more', diamond: 'more', codex: 'more', notifications: 'more',
-    ledger: 'more', settings: 'more', weekly: 'more',
+    ledger: 'more', settings: 'more', weekly: 'more', checkin: 'more', levels: 'more',
   };
   BT.activeMainTab = function () {
     const cur = typeof activeTab !== 'undefined' ? activeTab : 'garden';
