@@ -1,0 +1,92 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>Support – Bloomtopia</title>
+  <meta name="description" content="Customer support, purchase help and FAQ for Bloomtopia (花屿) iOS game." />
+  <meta name="theme-color" content="#0b2119" />
+  <link rel="icon" type="image/png" href="/assets/ui/bloom-logo-badge.png" />
+  <style>
+    :root { color-scheme: dark; --bg:#0b2119; --card:#102c22; --border:rgba(214,185,117,.28); --gold:#e3c787; --text:#edf4ef; --muted:#b8ccc1; }
+    * { box-sizing:border-box; }
+    body { margin:0; font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text","PingFang SC","Helvetica Neue",Arial,sans-serif; background:radial-gradient(1200px 600px at 50% -10%,#173e2e,#0b2119); color:var(--text); line-height:1.75; }
+    .wrap { max-width:840px; margin:0 auto; padding:40px 22px 64px; }
+    .top { display:flex; align-items:center; justify-content:space-between; gap:16px; flex-wrap:wrap; margin-bottom:28px; }
+    .brand { display:flex; align-items:center; gap:12px; text-decoration:none; color:var(--gold); font-weight:600; letter-spacing:.04em; }
+    .brand img { width:36px; height:36px; border-radius:9px; }
+    button { background:rgba(227,199,135,.12); color:var(--gold); border:1px solid var(--border); border-radius:999px; padding:7px 16px; font-size:13px; cursor:pointer; }
+    h1 { font-size:30px; margin:0 0 6px; color:#fff; }
+    .meta { color:var(--muted); font-size:14px; margin-bottom:24px; }
+    .card { background:rgba(16,44,34,.86); border:1px solid var(--border); border-radius:18px; padding:26px 28px; margin-bottom:20px; }
+    h2 { font-size:19px; color:var(--gold); margin:0 0 10px; }
+    p, li { font-size:15.5px; color:var(--text); }
+    ul { padding-left:22px; margin:8px 0; }
+    a { color:#f0d58e; }
+    .zh { display:none; }
+    body.show-zh .en { display:none; }
+    body.show-zh .zh { display:block; }
+    footer { text-align:center; color:var(--muted); font-size:13px; margin-top:28px; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="top">
+      <a class="brand" href="/"><img src="/assets/ui/bloom-logo-badge.png" alt="Bloomtopia logo" /> Bloomtopia · 花屿</a>
+      <button id="langBtn" type="button" onclick="document.body.classList.toggle('show-zh');this.textContent=document.body.classList.contains('show-zh')?'Switch to English':'切换为简体中文'">切换为简体中文</button>
+    </div>
+
+    <section class="en">
+      <h1>Support &amp; FAQ</h1>
+      <div class="meta">Bloomtopia (花屿) · iOS App · We typically reply within 2–3 business days.</div>
+
+      <div class="card">
+        <h2>Contact Us</h2>
+        <p>Email: <a href="mailto:Owenjass@gmail.com">Owenjass@gmail.com</a></p>
+        <p>When reporting a problem, please include: your in-game nickname or player ID, iPhone model and iOS version, and a short description or screenshot of the issue. <strong>Never send us your password.</strong></p>
+      </div>
+
+      <div class="card">
+        <h2>Frequently Asked Questions</h2>
+        <ul>
+          <li><strong>How do I restore a purchase or move to a new iPhone?</strong><br/>Open the in-game Shop and tap <strong>Restore Purchases</strong>. Sign in with the same Apple Account used for the original App Store purchase. Non-consumables and still-valid unexpired pass receipts are verified with Apple and re-linked to your Bloomtopia game account. Our server deduplicates by transaction ID, so restoring never grants duplicate items or days.</li>
+          <li><strong>Why doesn't my monthly pass appear in iOS Settings &gt; Subscriptions?</strong><br/>Starlight Monthly Pass and Deluxe Gardener Pass are <strong>non-renewing 30-day passes</strong>. They are charged once at purchase and <strong>never auto-renew or auto-charge</strong>, so iOS does not list them under automatic subscriptions. Your pass expiry date is displayed on the Shop pass banner. Buying an active pass again extends its expiry by 30 days.</li>
+          <li><strong>How does the upgrade to Deluxe Gardener Pass work?</strong><br/>When your Starlight Monthly Pass is active, an upgrade option appears in the Shop. Purchasing it unlocks Gardening Assistant Deluxe benefits for your current pass's remaining time without extending its expiry date.</li>
+          <li><strong>How does the Season Pass work?</strong><br/>The Season Pass unlocks the premium reward track for the current in-game season and lasts until that season ends. It can be unlocked once per season and does not auto-renew.</li>
+          <li><strong>Where can I get a refund?</strong><br/>App Store refunds are handled by Apple. Please visit <a href="https://reportaproblem.apple.com" target="_blank" rel="noopener">reportaproblem.apple.com</a> and sign in with your Apple Account.</li>
+          <li><strong>How do I switch between English and Chinese?</strong><br/>Go to Account &amp; Settings in the game and choose your preferred language (English or 简体中文).</li>
+          <li><strong>How do I delete my account?</strong><br/>In the App, open <strong>Account &amp; Settings → Delete account</strong> and confirm. This permanently deletes login credentials and sessions, unbinds push tokens, and anonymizes your nickname and profile.</li>
+          <li><strong>Reporting inappropriate content or behavior</strong><br/>In game contests you can tap the Report button on an entry. You can also email <a href="mailto:Owenjass@gmail.com">Owenjass@gmail.com</a> with screenshots and the player's nickname so we can investigate and take action.</li>
+        </ul>
+      </div>
+    </section>
+
+    <section class="zh">
+      <h1>客服支持与常见问题</h1>
+      <div class="meta">Bloomtopia（花屿） · iOS 应用 · 我们通常会在 2–3 个工作日内回复邮件。</div>
+
+      <div class="card">
+        <h2>联系我们</h2>
+        <p>邮箱：<a href="mailto:Owenjass@gmail.com">Owenjass@gmail.com</a></p>
+        <p>反馈问题时，请附上：游戏内昵称或玩家 ID、iPhone 机型与 iOS 版本、问题简述或截图。<strong>请勿发送你的账号密码。</strong></p>
+      </div>
+
+      <div class="card">
+        <h2>常见问题</h2>
+        <ul>
+          <li><strong>如何恢复购买或更换新 iPhone？</strong><br/>进入游戏内「Shop / 商城」页面，点击<strong>「恢复购买 / Restore Purchases」</strong>，并使用最初付款的同一个 Apple 账户登录。非消耗型商品与尚未到期的月卡权益会经苹果票据验证后重新关联到你的游戏账号。服务器按交易号幂等去重，恢复不会重复发放奖励或叠加天数。</li>
+          <li><strong>为什么月卡不在 iOS「设置 &gt; 订阅」里？</strong><br/>星光月卡与园丁典藏月卡属于<strong>非续期 30 天月卡</strong>：只在购买时扣费一次，<strong>绝不自动续期或自动扣款</strong>，因此不会显示在 iOS 自动订阅列表中。有效期会显示在游戏内商城的月卡状态栏上；有效期内再次购买可按顺延规则延长时长。</li>
+          <li><strong>月卡升级园丁典藏月卡是怎么算的？</strong><br/>当星光月卡处于有效期内时，商城会显示补差升级入口。购买升级包后会在当前月卡剩余有效期内解锁园丁典藏月卡权益，不额外延长原月卡到期时间。</li>
+          <li><strong>花艺季票的有效期规则是什么？</strong><br/>季票解锁当季进阶奖励轨道，有效期跟随服务器当季（约 28 天一季）结束，每季购买一次，不自动续费。</li>
+          <li><strong>如何申请退款？</strong><br/>App Store 退款由苹果统一处理，请访问 <a href="https://reportaproblem.apple.com" target="_blank" rel="noopener">reportaproblem.apple.com</a> 使用你的 Apple 账户申请。</li>
+          <li><strong>如何切换中英文界面？</strong><br/>进入游戏内「账号与设置」（Account &amp; Settings）选择 English 或简体中文。</li>
+          <li><strong>如何注销账号？</strong><br/>在游戏内打开<strong>「账号与设置 → 注销账号」</strong>（英文：Account &amp; Settings → Delete account）并确认。注销将清除登录凭据与会话、解绑推送令牌并匿名化昵称与个人资料，操作不可恢复。</li>
+          <li><strong>举报不当内容或行为</strong><br/>在赛事条目上你可以直接点击「举报」按钮；也可发送邮件至 <a href="mailto:Owenjass@gmail.com">Owenjass@gmail.com</a> 并附截图与相关玩家昵称，我们会核实处理。</li>
+        </ul>
+      </div>
+    </section>
+
+    <footer>© 2026 Bloomtopia · <a href="/">Home 首页</a> · <a href="/privacy/">Privacy Policy 隐私政策</a></footer>
+  </div>
+</body>
+</html>
