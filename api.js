@@ -49,15 +49,21 @@ const AUTH_PRESERVED_CODES = new Set([
   'REFRESH_TOKEN_ALREADY_USED',
 ]);
 
-// ---------- 轻量埋点（内存队列 + 批量上报，绝不阻塞或影响游戏逻辑） ----------
+// ---------- 轻量埋点（内存队列 + 批量上报 + 心跳，绝不阻塞或影响游戏逻辑） ----------
 const BloomAnalytics = (() => {
-  const MAX_QUEUE = 50;
+  const MAX_QUEUE = 200;
+  const BATCH_SIZE = 50; // 服务端单次上限 50 条
   const FLUSH_THRESHOLD = 10;
   const FLUSH_INTERVAL_MS = 5000;
+  const HEARTBEAT_INTERVAL_MS = 60000;
   const SESSION_KEY = 'bloomtopia-analytics-session-id';
   let queue = [];
   let inFlight = null;
+  let refreshInFlight = null;
   let fallbackSessionId = '';
+  let retryAfterMs = 0;
+  let lastFlushToken = null;
+  let lastAuthRefreshAt = 0;
 
   function makeId() {
     try {
@@ -89,13 +95,75 @@ const BloomAnalytics = (() => {
     return m ? Number(m[1]) : 0;
   }
 
+  // 401 时不丢事件，单飞触发一次 refreshSession 换新 token；绝不因埋点调用 clearAuth 把玩家踢下线
+  function tryRefreshAuthToken() {
+    try {
+      if (refreshInFlight || typeof apiAdapter === 'undefined') return;
+      if (!apiAdapter.refreshToken || typeof apiAdapter.refreshSession !== 'function') return;
+      if (Date.now() - lastAuthRefreshAt < 60000) return;
+      lastAuthRefreshAt = Date.now();
+      refreshInFlight = Promise.resolve()
+        .then(() => apiAdapter.refreshSession())
+        .then(() => {
+          retryAfterMs = 0;
+          if (queue.length) Promise.resolve().then(() => flush()).catch(() => {});
+        })
+        .catch(() => {})
+        .then(() => { refreshInFlight = null; });
+    } catch (err) {
+      refreshInFlight = null;
+    }
+  }
+
+  function requeueFront(batch, maxRetries) {
+    const retryItems = batch
+      .filter((ev) => (ev._retries || 0) < maxRetries)
+      .map((ev) => Object.assign({}, ev, { _retries: (ev._retries || 0) + 1 }));
+    if (!retryItems.length) return;
+    // 合并到队首（保留原事件发生时间 ts），超出队列上限时优先淘汰最早的心跳保业务事件
+    queue = retryItems.concat(queue);
+    while (queue.length > MAX_QUEUE) {
+      const hbIdx = queue.findIndex((ev) => ev.name === 'session_heartbeat');
+      queue.splice(hbIdx >= 0 ? hbIdx : queue.length - 1, 1);
+    }
+  }
+
+  function handleFlushError(err, batch) {
+    try {
+      const status = statusOf(err);
+      if (status === 401) {
+        requeueFront(batch, 12);
+        retryAfterMs = Date.now() + 60000;
+        tryRefreshAuthToken();
+        return;
+      }
+      if (status === 429 || status === 408) {
+        requeueFront(batch, 8);
+        retryAfterMs = Date.now() + 30000;
+        return;
+      }
+      if (status >= 400 && status < 500) {
+        // 400 等报文格式错误重试无意义，丢弃避免死循环
+        return;
+      }
+      // 网络异常或 5xx：退避后有限重试
+      requeueFront(batch, 6);
+      retryAfterMs = Date.now() + 10000;
+    } catch (e) { /* ignore */ }
+  }
+
   function flush() {
     try {
       if (inFlight) return inFlight;
       if (!queue.length) return Promise.resolve();
       if (typeof apiAdapter === 'undefined' || !apiAdapter.token) return Promise.resolve();
+      if (apiAdapter.token !== lastFlushToken) {
+        lastFlushToken = apiAdapter.token;
+        retryAfterMs = 0;
+      }
+      if (Date.now() < retryAfterMs) return Promise.resolve();
 
-      const batch = queue.splice(0, MAX_QUEUE);
+      const batch = queue.splice(0, BATCH_SIZE);
       const sid = getSessionId();
       const body = {
         platform: 'web',
@@ -111,26 +179,12 @@ const BloomAnalytics = (() => {
       inFlight = Promise.resolve()
         .then(() => apiAdapter.request('POST', '/analytics/events', body))
         .catch((err) => {
-          try {
-            const status = statusOf(err);
-            if (status === 400 || status === 401 || status === 429 || (status >= 400 && status < 500)) {
-              // 参数/鉴权/限流错误直接丢弃本批，不重试
-              return;
-            }
-            // 网络或 5xx：最多保留一小批合并重试一次
-            const retryItems = batch
-              .filter((ev) => (ev._retries || 0) < 1)
-              .slice(0, 20)
-              .map((ev) => Object.assign({}, ev, { _retries: (ev._retries || 0) + 1 }));
-            if (retryItems.length) {
-              queue = retryItems.concat(queue).slice(0, MAX_QUEUE);
-            }
-          } catch (e) { /* ignore */ }
+          handleFlushError(err, batch);
         })
         .then(
           () => {
             inFlight = null;
-            if (queue.length >= FLUSH_THRESHOLD) {
+            if (queue.length && Date.now() >= retryAfterMs) {
               Promise.resolve().then(() => flush()).catch(() => {});
             }
           },
@@ -152,7 +206,10 @@ const BloomAnalytics = (() => {
         ts: Date.now(),
         _retries: 0,
       });
-      if (queue.length > MAX_QUEUE) queue = queue.slice(queue.length - MAX_QUEUE);
+      if (queue.length > MAX_QUEUE) {
+        const hbIdx = queue.findIndex((ev) => ev.name === 'session_heartbeat');
+        queue.splice(hbIdx >= 0 ? hbIdx : 0, 1);
+      }
       if (queue.length >= FLUSH_THRESHOLD) {
         Promise.resolve().then(() => flush()).catch(() => {});
       }
@@ -167,10 +224,24 @@ const BloomAnalytics = (() => {
   } catch (err) { /* ignore */ }
 
   try {
+    const hbTimer = setInterval(() => {
+      try {
+        if (typeof document !== 'undefined' && document.visibilityState !== 'visible') return;
+        trackEvent('session_heartbeat', { visibility: 'visible' });
+      } catch (e) { /* ignore */ }
+    }, HEARTBEAT_INTERVAL_MS);
+    if (hbTimer && typeof hbTimer.unref === 'function') hbTimer.unref();
+  } catch (err) { /* ignore */ }
+
+  try {
     if (typeof document !== 'undefined' && document.addEventListener) {
       document.addEventListener('visibilitychange', () => {
         try {
-          if (document.visibilityState === 'hidden') flush().catch(() => {});
+          if (document.visibilityState === 'hidden') {
+            flush().catch(() => {});
+          } else if (document.visibilityState === 'visible') {
+            trackEvent('session_heartbeat', { visibility: 'visible', reason: 'foreground' });
+          }
         } catch (e) { /* ignore */ }
       });
     }
@@ -947,10 +1018,12 @@ const apiAdapter = {
       `/tutorial/steps/${encodeURIComponent(key)}/complete`,
       {},
     );
+    safeTrackEvent('tutorial_step', { stepKey: String(key || '') });
   },
 
   async skipTutorial() {
     await this.request('POST', '/tutorial/skip', {});
+    safeTrackEvent('tutorial_skip', {});
   },
 
   async startTutorial() {
