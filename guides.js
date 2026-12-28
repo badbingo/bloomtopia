@@ -805,6 +805,7 @@
     }
 
     const overlay = computeOverlay();
+    root.classList.toggle('guide-cine-active', !!(overlay && overlay.kind === 'intro'));
     if (overlay && window.BloomModernGuide && overlay.kind !== 'intro' && overlay.kind !== 'epilogue') {
       if (root.innerHTML !== '') root.innerHTML = '';
       overlaySig = '';
