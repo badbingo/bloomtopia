@@ -1175,7 +1175,21 @@
       cancelAnimationFrame(raf);
       window.removeEventListener('resize', resize);
       if (host._cineCleanup) host._cineCleanup = null;
-      const payload = Object.assign({ plotIndex: st.plotIndex, completed: true }, extra || {});
+      const isReplay = !!(opts.isReplay || (extra && extra.isReplay));
+      const payload = Object.assign({ plotIndex: st.plotIndex, completed: true, isReplay }, extra || {});
+      if (!isReplay) {
+        // 本地立即放行（写 localStorage 标记），服务端完成接口与埋点异步发出，弱网不阻塞
+        try {
+          if (window.BloomOpeningSync) {
+            window.BloomOpeningSync.complete({
+              isReplay: false,
+              completed: payload.completed !== false && !payload.skippedBeforePlant,
+              skipped: !!payload.skippedBeforePlant || payload.completed === false,
+              plotIndex: payload.plotIndex,
+            });
+          }
+        } catch (e) { /* ignore */ }
+      }
       if (typeof opts.onFinish === 'function') {
         await opts.onFinish(payload);
       } else if (typeof opts.onStart === 'function') {
@@ -1377,7 +1391,7 @@
     Object.values(ART).forEach((u) => { const img = new Image(); img.src = u; });
     setBg(ART.s1, true);
     renderFilmLike();
-    resumeIfGrowing();
+    if (!opts.isReplay) resumeIfGrowing();
   }
 
   window.BloomCinematic = { mount };

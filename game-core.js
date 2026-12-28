@@ -211,6 +211,8 @@
   };
   BT.friendlyError = function (raw) {
     raw = String(raw || '');
+    // 服务端按 x-lang 返回的中文业务提示（花种未解锁/除虫肥料不足/分解被拒/花艺超上限等）直接透传给玩家
+    if (!BT.isEn() && /[一-龥]/.test(raw)) return raw;
     for (const code of Object.keys(ERR_MAP)) {
       if (raw.includes(code)) return BT.isEn() ? ERR_MAP[code][1] : ERR_MAP[code][0];
     }

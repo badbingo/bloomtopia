@@ -235,6 +235,13 @@
     writeJSON(storyKey(), state);
   }
 
+  function syncOpeningDone(opts) {
+    try {
+      if (typeof mode !== 'undefined' && mode === 'demo') return;
+      if (window.BloomOpeningSync) window.BloomOpeningSync.complete(opts || { completed: true });
+    } catch (err) { /* 忽略序章服务端同步异常，不影响本地流程 */ }
+  }
+
   function shouldStartStory() {
     if (!view || !view.garden) return false;
     const plots = view.garden.plots || [];
@@ -339,6 +346,7 @@
         }
       }
       if (changed) saveStory(state);
+      if (changed && state.phase === 'completed') syncOpeningDone({ completed: true, plotIndex: state.plotIndex });
       lastStoryPhase = state.phase;
       return;
     }
@@ -678,6 +686,10 @@
 
   async function handleCinePrologueFinish(result) {
     const info = result || {};
+    if (info.isReplay) {
+      // 纯影像回放：不标记完成、不回传服务端、不上报完成埋点
+      return;
+    }
     const state = loadStory() || { phase: 'intro', plotIndex: null, watered: false, fertilized: false, epilogueSeen: false };
     if (info.skippedBeforePlant) {
       state.phase = 'skipped';
@@ -690,6 +702,7 @@
       state.epilogueSeen = true;
     }
     saveStory(state);
+    syncOpeningDone({ skipped: !!info.skippedBeforePlant, completed: !info.skippedBeforePlant && info.completed !== false, plotIndex: state.plotIndex });
     writeJSON('bloom.guestNudgeUntil', Date.now() + 30 * 60 * 1000);
     overlaySig = '';
     refreshOverlay();
@@ -732,7 +745,7 @@
            <div class="epilogue-reward-chips">
              <span>${esc(T('🪙 金币 +300'))}</span><span>${esc(T('✨ 星辰 +30'))}</span><span>${esc(T('🌱 种子 ×3'))}</span>
            </div>
-           <div class="epilogue-reward-note">${esc(T('保留当前花园进度，恢复满速生长，正式成为注册玩家。'))}</div>
+           <div class="epilogue-reward-note">${esc(T('保留当前花园进度，正式成为花屿注册玩家，与 App 实时同步。'))}</div>
          </div>`
       : '';
     return `
@@ -973,6 +986,7 @@
         state.plotIndex = null;
         saveStory(state);
       }
+      syncOpeningDone({ skipped: true, completed: false, plotIndex: null });
       clearStoryNotify();
       overlaySig = '';
       refreshOverlay();
@@ -1003,6 +1017,7 @@
         state.epilogueSeen = true;
         saveStory(state);
       }
+      syncOpeningDone({ completed: true, plotIndex: state ? state.plotIndex : null });
       overlaySig = '';
       refreshOverlay();
       return;
@@ -1118,6 +1133,7 @@
     state.epilogueSeen = false;
     state.flowerKey = (reveal && reveal.flowerKey) || state.flowerKey || 'stardust_pea';
     saveStory(state);
+    syncOpeningDone({ completed: true, plotIndex: index });
     clearStoryNotify();
     overlaySig = '';
     refreshOverlay();
@@ -1143,6 +1159,7 @@
       state.phase = 'completed';
       state.epilogueSeen = true;
       saveStory(state);
+      syncOpeningDone({ completed: true, plotIndex: state.plotIndex });
     }
     overlaySig = '';
     refreshOverlay();

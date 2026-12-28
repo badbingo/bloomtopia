@@ -514,12 +514,31 @@
   // ==========================================================================
   // 4. SIMPLE FLOWER ORDERS (鲜花订单)
   // ==========================================================================
+  let pendingAbandonOrderId = null;
+
+  function applyOrdersPayload(data) {
+    if (!data || typeof data !== 'object') return;
+    if (!view.orders) view.orders = { activeOrders: [], history: [] };
+    if (Array.isArray(data)) {
+      view.orders.activeOrders = data;
+      return;
+    }
+    if (Array.isArray(data.activeOrders)) view.orders.activeOrders = data.activeOrders;
+    if (data.dailyCompleted !== undefined) view.orders.dailyCompleted = data.dailyCompleted;
+    if (data.dailyLimit !== undefined) view.orders.dailyLimit = data.dailyLimit;
+  }
+
   BT.pages.orders = function () {
     const active = view.orders?.activeOrders || [];
     const history = view.orders?.history || [];
+    const dailyCompleted = view.orders?.dailyCompleted;
+    const dailyLimit = Number(view.orders?.dailyLimit || 20);
+    const dailyBadge = (dailyCompleted !== undefined && dailyCompleted !== null)
+      ? `<span class="bt-badge bt-badge-gold" style="margin-left:8px;vertical-align:middle">${t('今日订单')} ${Number(dailyCompleted)}/${dailyLimit}</span>`
+      : '';
     return `
       <div class="bt-page-head">
-        <div><h1 class="bt-page-title">📦 ${t('鲜花订单')}</h1><p class="bt-page-desc">${t('收集订单所需的花朵并交付，获得丰厚金币与星辰奖励（与 App 订单板同步）。')}</p></div>
+        <div><h1 class="bt-page-title">📦 ${t('鲜花订单')}${dailyBadge}</h1><p class="bt-page-desc">${t('收集订单所需的花朵并交付，获得丰厚金币与星辰奖励（与 App 订单板同步）。')}</p></div>
         <button type="button" class="bt-btn bt-btn-primary" data-ga="nav" data-target="floristry">💐 ${t('花艺创作订单 ›')}</button>
       </div>
       <div class="bt-grid bt-grid-3" style="margin-bottom:22px">
@@ -539,7 +558,10 @@
           </div>
           <div class="bt-between">
             ${BT.rewardHtml(o.rewards, true)}
-            <button type="button" class="bt-btn bt-btn-sm ${o.canComplete ? 'bt-btn-primary' : ''}" data-ga="order-complete" data-id="${esc(o.id)}" ${!o.canComplete ? 'disabled' : ''}>${t('交付订单')}</button>
+            <div class="bt-row" style="gap:6px">
+              ${(o.status === 'ACTIVE' || !o.status) ? `<button type="button" class="bt-btn bt-btn-sm bt-btn-ghost" data-ga="order-abandon" data-id="${esc(o.id)}" title="${t('放弃当前订单并立即换一张新订单')}">${t('放弃')}</button>` : ''}
+              <button type="button" class="bt-btn bt-btn-sm ${o.canComplete ? 'bt-btn-primary' : ''}" data-ga="order-complete" data-id="${esc(o.id)}" ${!o.canComplete ? 'disabled' : ''}>${t('交付订单')}</button>
+            </div>
           </div>
         </div>`).join('')}
       </div>
@@ -551,7 +573,45 @@
       </div>`;
   };
   BT.actions['order-complete'] = async (el) => {
-    await BT.act(() => apiAdapter.completeOrder(el.dataset.id), t('订单交付成功，奖励已入账！'));
+    const orderId = el.dataset.id;
+    await BT.act(() => apiAdapter.completeOrder(orderId), t('订单交付成功，奖励已入账！'), {
+      after: async () => {
+        try { window.BloomAnalytics?.trackEvent('order_complete', { orderId }); } catch (e) {}
+      },
+    });
+  };
+  BT.actions['order-abandon'] = (el) => {
+    const id = el.dataset.id;
+    if (!id) return;
+    pendingAbandonOrderId = id;
+    BT.openModal({
+      type: 'confirm',
+      text: t('确定放弃这张订单吗？放弃后会立即为你更换一张新订单。'),
+      onOk: 'order-abandon-confirm',
+    });
+  };
+  BT.actions['order-abandon-confirm'] = async (el) => {
+    const id = pendingAbandonOrderId || (el && el.dataset && el.dataset.id);
+    if (!id || BT.busy) return;
+    if (el) el.disabled = true;
+    const ok = await BT.act(async () => {
+      const res = await apiAdapter.abandonOrder(id);
+      applyOrdersPayload(res);
+      return res;
+    }, t('已放弃订单，已为你更换一张新订单'), {
+      keepModal: true,
+      after: async () => {
+        try { window.BloomAnalytics?.trackEvent('order_abandon', { orderId: id }); } catch (e) {}
+      },
+    });
+    pendingAbandonOrderId = null;
+    if (el) el.disabled = false;
+    if (ok) {
+      BT.closeModal();
+      BT.renderAll();
+    } else {
+      BT.renderContent();
+    }
   };
 
   // ==========================================================================
@@ -573,6 +633,7 @@
           <p>${t('挑选当季鲜花、搭配花瓶与配饰，为客人创作满载心意的花束。搭配越契合主题花语，星级评分与奖励越高！')}</p>
         </div>
       </div>
+      <div class="bt-muted" style="font-size:12px;margin:-10px 0 14px">${t('完成次数说明：周主题每周最多完成 2 次，日常花艺每天最多完成 8 次；达到上限后需等下周或明天再来。')}</div>
       <h3 class="bt-card-title" style="margin-bottom:12px">🌸 ${t('进行中的花艺委托')} (${orders.length})</h3>
       <div class="bt-grid bt-grid-2" style="margin-bottom:26px">
         ${orders.map((o) => `<div class="bt-card bt-card-pad">

@@ -49,6 +49,291 @@ const AUTH_PRESERVED_CODES = new Set([
   'REFRESH_TOKEN_ALREADY_USED',
 ]);
 
+// ---------- 轻量埋点（内存队列 + 批量上报，绝不阻塞或影响游戏逻辑） ----------
+const BloomAnalytics = (() => {
+  const MAX_QUEUE = 50;
+  const FLUSH_THRESHOLD = 10;
+  const FLUSH_INTERVAL_MS = 5000;
+  const SESSION_KEY = 'bloomtopia-analytics-session-id';
+  let queue = [];
+  let inFlight = null;
+  let fallbackSessionId = '';
+
+  function makeId() {
+    try {
+      if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
+        return crypto.randomUUID();
+      }
+    } catch (err) { /* ignore */ }
+    return `sess-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
+  }
+
+  function getSessionId() {
+    try {
+      let id = sessionStorage.getItem(SESSION_KEY);
+      if (!id) {
+        id = makeId();
+        sessionStorage.setItem(SESSION_KEY, id);
+      }
+      return id;
+    } catch (err) {
+      if (!fallbackSessionId) fallbackSessionId = makeId();
+      return fallbackSessionId;
+    }
+  }
+
+  function statusOf(err) {
+    if (!err) return 0;
+    if (typeof err.status === 'number') return err.status;
+    const m = String(err.message || '').match(/[（(](\d{3})[）)]/);
+    return m ? Number(m[1]) : 0;
+  }
+
+  function flush() {
+    try {
+      if (inFlight) return inFlight;
+      if (!queue.length) return Promise.resolve();
+      if (typeof apiAdapter === 'undefined' || !apiAdapter.token) return Promise.resolve();
+
+      const batch = queue.splice(0, MAX_QUEUE);
+      const sid = getSessionId();
+      const body = {
+        platform: 'web',
+        events: batch.map((ev) => ({
+          name: ev.name,
+          props: ev.props && typeof ev.props === 'object' ? ev.props : {},
+          ts: ev.ts,
+          sessionId: sid,
+          platform: 'web',
+        })),
+      };
+
+      inFlight = Promise.resolve()
+        .then(() => apiAdapter.request('POST', '/analytics/events', body))
+        .catch((err) => {
+          try {
+            const status = statusOf(err);
+            if (status === 400 || status === 401 || status === 429 || (status >= 400 && status < 500)) {
+              // 参数/鉴权/限流错误直接丢弃本批，不重试
+              return;
+            }
+            // 网络或 5xx：最多保留一小批合并重试一次
+            const retryItems = batch
+              .filter((ev) => (ev._retries || 0) < 1)
+              .slice(0, 20)
+              .map((ev) => Object.assign({}, ev, { _retries: (ev._retries || 0) + 1 }));
+            if (retryItems.length) {
+              queue = retryItems.concat(queue).slice(0, MAX_QUEUE);
+            }
+          } catch (e) { /* ignore */ }
+        })
+        .then(
+          () => {
+            inFlight = null;
+            if (queue.length >= FLUSH_THRESHOLD) {
+              Promise.resolve().then(() => flush()).catch(() => {});
+            }
+          },
+          () => { inFlight = null; }
+        );
+      return inFlight;
+    } catch (err) {
+      inFlight = null;
+      return Promise.resolve();
+    }
+  }
+
+  function trackEvent(name, props) {
+    try {
+      if (typeof name !== 'string' || !name.trim()) return;
+      queue.push({
+        name: name.trim().slice(0, 64),
+        props: props && typeof props === 'object' ? props : {},
+        ts: Date.now(),
+        _retries: 0,
+      });
+      if (queue.length > MAX_QUEUE) queue = queue.slice(queue.length - MAX_QUEUE);
+      if (queue.length >= FLUSH_THRESHOLD) {
+        Promise.resolve().then(() => flush()).catch(() => {});
+      }
+    } catch (err) { /* 埋点绝不影响业务 */ }
+  }
+
+  try {
+    const timer = setInterval(() => {
+      try { flush().catch(() => {}); } catch (e) { /* ignore */ }
+    }, FLUSH_INTERVAL_MS);
+    if (timer && typeof timer.unref === 'function') timer.unref();
+  } catch (err) { /* ignore */ }
+
+  try {
+    if (typeof document !== 'undefined' && document.addEventListener) {
+      document.addEventListener('visibilitychange', () => {
+        try {
+          if (document.visibilityState === 'hidden') flush().catch(() => {});
+        } catch (e) { /* ignore */ }
+      });
+    }
+  } catch (err) { /* ignore */ }
+
+  return {
+    trackEvent,
+    flush,
+    getSessionId,
+    _debugQueueLength: () => queue.length,
+  };
+})();
+if (typeof window !== 'undefined') window.BloomAnalytics = BloomAnalytics;
+
+function safeTrackEvent(name, props) {
+  try {
+    BloomAnalytics.trackEvent(name, props);
+  } catch (err) { /* ignore */ }
+}
+
+let bloomAppOpenTracked = false;
+function trackAppOpenOnce() {
+  try {
+    if (bloomAppOpenTracked || !apiAdapter.token) return;
+    bloomAppOpenTracked = true;
+    safeTrackEvent('app_open', { platform: 'web' });
+  } catch (err) { /* ignore */ }
+}
+
+// ---------- 序章完成跨端同步（本地立即放行，服务端异步 + pendingSync 补发） ----------
+const BloomOpeningSync = (() => {
+  let inFlight = null;
+  let lastTrackAt = 0;
+
+  function isDemo() {
+    try { return typeof mode !== 'undefined' && mode === 'demo'; } catch (e) { return false; }
+  }
+
+  function playerScope() {
+    return isDemo() ? 'demo' : `api:${apiAdapter.deviceId || 'guest'}`;
+  }
+
+  function guideStoryKey() {
+    return `bloomtopia-garden-story-v2:${playerScope()}`;
+  }
+
+  function mirrorKey() {
+    const uid = (apiAdapter.user && (apiAdapter.user.id || apiAdapter.user.playerId)) || apiAdapter.deviceId || 'guest';
+    return `bloom.story.${uid}`;
+  }
+
+  function readJson(key, fallback) {
+    try {
+      const raw = localStorage.getItem(key);
+      return raw ? JSON.parse(raw) : fallback;
+    } catch (e) { return fallback; }
+  }
+
+  function writeJson(key, val) {
+    try { localStorage.setItem(key, JSON.stringify(val)); } catch (e) { /* ignore */ }
+  }
+
+  function isLocalSeen(st) {
+    if (!st) return false;
+    return !!(st.seen === true || st.epilogueSeen === true || st.phase === 'completed' || st.phase === 'skipped');
+  }
+
+  function writePendingFlag(pending) {
+    const mKey = mirrorKey();
+    const mirror = readJson(mKey, {}) || {};
+    mirror.pendingSync = !!pending;
+    writeJson(mKey, mirror);
+    const gKey = guideStoryKey();
+    const gs = readJson(gKey, null);
+    if (gs && typeof gs === 'object') {
+      gs.pendingSync = !!pending;
+      writeJson(gKey, gs);
+    }
+  }
+
+  function sendToServer() {
+    if (inFlight) return inFlight;
+    if (!apiAdapter.token || isDemo()) return Promise.resolve(false);
+    const req = Promise.resolve()
+      .then(() => apiAdapter.completeOpening())
+      .then(
+        () => { writePendingFlag(false); return true; },
+        () => { writePendingFlag(true); return false; }
+      );
+    inFlight = req.then(
+      (v) => { inFlight = null; return v; },
+      () => { inFlight = null; return false; }
+    );
+    return inFlight;
+  }
+
+  // 非 isReplay 的真实完成/跳过分支调用：立即写本地标记，后台异步上报服务端与埋点
+  function complete(opts) {
+    opts = opts || {};
+    if (opts.isReplay) return Promise.resolve(false);
+    const finalCompleted = opts.skipped || opts.skippedBeforePlant ? false : opts.completed !== false;
+
+    try {
+      const gKey = guideStoryKey();
+      const st = readJson(gKey, null) || { plotIndex: null, watered: false, fertilized: false, epilogueSeen: false };
+      if (opts.plotIndex !== undefined && opts.plotIndex !== null) st.plotIndex = Number(opts.plotIndex);
+      st.phase = finalCompleted ? 'completed' : 'skipped';
+      st.epilogueSeen = true;
+      st.pendingSync = true;
+      writeJson(gKey, st);
+      writeJson(mirrorKey(), { seen: true, completed: finalCompleted, phase: st.phase, pendingSync: true, ts: Date.now() });
+
+      const now = Date.now();
+      if (now - lastTrackAt > 1000) {
+        lastTrackAt = now;
+        safeTrackEvent('opening_complete', { completed: finalCompleted });
+      }
+    } catch (e) { /* ignore */ }
+
+    try {
+      if (isDemo()) {
+        writePendingFlag(false);
+        return Promise.resolve(false);
+      }
+      return sendToServer().catch(() => false);
+    } catch (e) {
+      return Promise.resolve(false);
+    }
+  }
+
+  // 初始化且已登录后调用：有 pendingSync 且本地已标记看过时补发
+  function retryPending() {
+    try {
+      if (!apiAdapter.token || isDemo()) return Promise.resolve(false);
+      const gs = readJson(guideStoryKey(), null);
+      const mirror = readJson(mirrorKey(), null);
+      const hasPending = !!((gs && gs.pendingSync) || (mirror && mirror.pendingSync));
+      const localSeen = isLocalSeen(gs) || isLocalSeen(mirror);
+      if (!hasPending || !localSeen) return Promise.resolve(false);
+      return sendToServer().catch(() => false);
+    } catch (e) {
+      return Promise.resolve(false);
+    }
+  }
+
+  // 服务端已完成序章（例如 iOS 已看过）且本地未开始/未种植时，避免跨端重播
+  function applyServerSeen(openingStatus) {
+    try {
+      if (!openingStatus || openingStatus.openingSeen !== true || isDemo()) return;
+      const gKey = guideStoryKey();
+      const st = readJson(gKey, null);
+      if (st && st.pendingSync) return;
+      if (isLocalSeen(st)) return;
+      if (st && ['plant', 'care', 'waiting', 'harvest'].indexOf(st.phase) !== -1) return;
+      writeJson(gKey, Object.assign({}, st || {}, { phase: 'skipped', plotIndex: null, epilogueSeen: true }));
+      writeJson(mirrorKey(), { seen: true, completed: false, phase: 'skipped', pendingSync: false, ts: Date.now() });
+    } catch (e) { /* ignore */ }
+  }
+
+  return { complete, retryPending, applyServerSeen };
+})();
+if (typeof window !== 'undefined') window.BloomOpeningSync = BloomOpeningSync;
+
 const apiAdapter = {
   base: resolveBloomApiBase(),
   token: sessionStorage.getItem('bloomtopia-token') || null,
@@ -119,7 +404,9 @@ const apiAdapter = {
         body: body ? JSON.stringify(body) : undefined,
       });
     } catch (err) {
-      throw new Error('无法连接后端，请确认 API 地址可访问');
+      const netErr = new Error('无法连接后端，请确认 API 地址可访问');
+      netErr.isNetworkError = true;
+      throw netErr;
     }
 
     let data = null;
@@ -130,18 +417,23 @@ const apiAdapter = {
     }
 
     if (!res.ok) {
-      const message = data?.message;
-      const code = Array.isArray(message) ? message[0] : message;
+      const rawMsg = data?.message;
+      const code =
+        rawMsg && typeof rawMsg === 'object' && !Array.isArray(rawMsg)
+          ? rawMsg.code || data?.code
+          : data?.code || (typeof rawMsg === 'string' && /^[A-Z0-9_]+$/.test(rawMsg) ? rawMsg : undefined);
       if (res.status === 401 && AUTH_PRESERVED_CODES.has(code)) {
-        throw new Error(code);
+        throw Object.assign(new Error(code), { status: res.status, code });
       }
       if (res.status === 401) {
-        throw new Error('登录已过期或未授权，请重新连接后端');
+        throw Object.assign(new Error('登录已过期或未授权，请重新连接后端'), { status: res.status, code: code || 'UNAUTHORIZED' });
       }
-      const text = Array.isArray(message)
-        ? message.join('；')
-        : message || `请求失败（${res.status}）`;
-      throw new Error(text);
+      const text = Array.isArray(rawMsg)
+        ? rawMsg.join('；')
+        : typeof rawMsg === 'string' && rawMsg
+          ? rawMsg
+          : (rawMsg && typeof rawMsg.message === 'string' && rawMsg.message) || code || `请求失败（${res.status}）`;
+      throw Object.assign(new Error(text), { status: res.status, code });
     }
 
     if (data?.serverTime) {
@@ -180,6 +472,8 @@ const apiAdapter = {
       language: 'zh',
     });
     this.applyAuth(data);
+    if (data && data.isNew === true) safeTrackEvent('register', { method: 'guest' });
+    trackAppOpenOnce();
     return data;
   },
 
@@ -188,6 +482,7 @@ const apiAdapter = {
     if (!refreshToken) throw new Error('INVALID_REFRESH_TOKEN');
     const data = await this.request('POST', '/auth/refresh', { refreshToken });
     this.applyAuth(data);
+    trackAppOpenOnce();
     return data;
   },
 
@@ -208,6 +503,8 @@ const apiAdapter = {
       language: window.BloomI18n ? window.BloomI18n.getLang() : 'zh',
     });
     this.applyAuth(data);
+    safeTrackEvent('register', { method: 'register' });
+    trackAppOpenOnce();
     return data;
   },
 
@@ -217,6 +514,7 @@ const apiAdapter = {
       password,
     });
     this.applyAuth(data);
+    trackAppOpenOnce();
     return data;
   },
 
@@ -250,6 +548,7 @@ const apiAdapter = {
       // 退出登录时即使服务端令牌已失效也继续清理本地会话
     }
     this.clearAuth();
+    bloomAppOpenTracked = false;
     this.deviceId = `web-${Math.random().toString(36).slice(2, 10)}`;
     localStorage.setItem('bloomtopia-device-id', this.deviceId);
   },
@@ -287,6 +586,7 @@ const apiAdapter = {
       giftReceived,
       giftSent,
       announcements,
+      openingStatus,
     ] = await Promise.all([
       this.request('GET', '/auth/me').catch(() => null),
       this.request('GET', '/economy/wallet'),
@@ -316,7 +616,15 @@ const apiAdapter = {
       this.request('GET', '/flowers/gifts?box=received').catch(() => null),
       this.request('GET', '/flowers/gifts?box=sent').catch(() => null),
       this.request('GET', '/flowers/announcements').catch(() => null),
+      this.request('GET', '/story/opening').catch(() => null),
     ]);
+    try {
+      BloomOpeningSync.applyServerSeen(openingStatus);
+      trackAppOpenOnce();
+      setTimeout(() => {
+        BloomOpeningSync.retryPending().catch(() => {});
+      }, 0);
+    } catch (err) { /* ignore */ }
 
     const w = walletRes.wallet;
     const [visitors, myMessages] = await Promise.all([
@@ -376,8 +684,9 @@ const apiAdapter = {
       inventory,
       breeding,
       orders: {
-        activeOrders: orders.activeOrders || [],
-        history: history.orders || [],
+        ...(orders && typeof orders === 'object' && !Array.isArray(orders) ? orders : {}),
+        activeOrders: Array.isArray(orders) ? orders : (orders?.activeOrders || []),
+        history: history?.orders || [],
       },
       ledger: {
         entries: ledger.entries || [],
@@ -500,6 +809,26 @@ const apiAdapter = {
       `/orders/${encodeURIComponent(id)}/complete`,
       {},
     );
+  },
+
+  async getOrders() {
+    return this.request('GET', '/orders');
+  },
+
+  async abandonOrder(id) {
+    return this.request(
+      'POST',
+      `/orders/${encodeURIComponent(id)}/abandon`,
+      {},
+    );
+  },
+
+  async getOpening() {
+    return this.request('GET', '/story/opening');
+  },
+
+  async completeOpening() {
+    return this.request('POST', '/story/opening/complete', {});
   },
 
   async claimAchievement(key) {
@@ -677,3 +1006,5 @@ const apiAdapter = {
     localStorage.setItem('bloomtopia-push-token-map', JSON.stringify(map));
   },
 };
+
+if (typeof window !== 'undefined') window.apiAdapter = apiAdapter;

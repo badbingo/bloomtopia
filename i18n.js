@@ -71,7 +71,7 @@
     '🪙 金币 +300': '🪙 Coins +300',
     '✨ 星辰 +30': '✨ Stardust +30',
     '🌱 种子 ×3': '🌱 Seeds ×3',
-    '保留当前花园进度，恢复满速生长，正式成为注册玩家。': 'Keep your current garden progress, restore full-speed growth, and become an official player.',
+    '保留当前花园进度，正式成为花屿注册玩家，与 App 实时同步。': 'Keep your current garden progress and become an official Bloomtopia player, synced with the app in real time.',
 
     // 商店 / 实验室引导
     '钱包与货币': 'Wallet & Currencies',
@@ -154,7 +154,7 @@
 
     // 游客横幅 / 奖励
     '你正以游客身份来到花屿': 'You’re visiting Bloomtopia as a guest',
-    '游客只有 1 颗生命种子、生长更慢。注册正式账号立得 300 金币 · 30 星辰 · 3 颗种子，恢复满速并永久保存花园。': 'Guests start with just 1 living seed, and later flowers grow more slowly. Register a full account to get 300 coins, 30 stardust, and 3 seeds—plus full-speed growth and permanent garden saves.',
+    '全端 1 倍速生长。注册正式账号立得 300 金币 · 30 星辰 · 3 颗种子，永久保存花园并跨设备同步。': '1x growth speed on all platforms. Register for 300 coins, 30 stardust & 3 seeds—permanently save and sync your garden across devices.',
     '注册领奖励': 'Register for Rewards',
     '游客账号': 'Guest Account',
     '正式账号': 'Full Account',
@@ -163,6 +163,48 @@
     // 登录页 / 连接态
     '正在自动连接 Bloomtopia 正式后台并完成游客登录…': 'Connecting to Bloomtopia and signing in as a guest…',
     '正在连接 Bloomtopia 正式后台并完成游客登录…': 'Connecting to Bloomtopia and signing in as a guest…',
+
+    // P0 体验急救：养护 / 晨露唤醒 / 订单放弃 / 花艺上限
+    '浇水完成，水分 +30': 'Watered! Moisture +30',
+    '除虫完成：1 次清除并防虫 24 小时': 'Pests cleared in 1 tap! 24-hour pest protection',
+    '花园整理完成，不会丢失种植记录': 'Garden tidied up. Planting records are kept.',
+    '今日晨露唤醒已使用，明天再来吧': 'Morning Dew Awakening has already been used today. Come back tomorrow!',
+    '待整理': 'Needs Tidying',
+    '水分低于 15 进入口渴小憩，减速 50%，浇水后恢复全速': 'Below 15 moisture: Thirsty Rest (50% slower). Water to restore full speed.',
+    '口渴小憩': 'Thirsty Rest',
+    '当前暂无可直接播种的花种，可前往「种子袋」使用专属种子播种。': 'No flowers available for direct planting right now. Use special seeds from the Seed Bag.',
+    '可整理后重新种植（不丢失种植记录）': 'Can be tidied and replanted (planting records kept)',
+    '口渴小憩 · 减速 50%（不会枯死）': 'Thirsty Rest · 50% slower (never dies)',
+    '花园整理：清理后可重新种植，不会丢失图鉴与种植记录': 'Garden Tidy-up: clear to replant without losing codex or planting records',
+    '花园整理': 'Garden Tidy-up',
+    '浇水 +30 水分，浇水后恢复全速生长': 'Watering +30 moisture; restores full-speed growth',
+    '浇水 +30 水分': 'Watering +30 moisture',
+    '除虫 1 次清除并防虫 24 小时': '1-tap pest removal with 24-hour pest protection',
+    '营养液加速（15%/30%）：': 'Growth boost (15%/30%):',
+    '速生营养液减少剩余时间 15%、盛放精华减少 30%': 'Rapid Growth Solution cuts remaining time by 15%; Bloom Essence by 30%',
+    '口渴减速50%但不会枯死，品质最低70': 'Thirst slows growth by 50% but never kills; quality floor is 70',
+    '基础蒸发约 5/小时，温室约 4、池塘约 3': 'Evaporation ~5/hr (Greenhouse ~4, Pond ~3)',
+    '花园整理不会丢失图鉴与历史种植记录': 'Garden tidy-up never removes your codex or planting history',
+    '晨露唤醒：全园剩余生长时间推进 20%（最多 60 分钟）': 'Morning Dew Awakening: advances remaining growth by 20% for all flowers (up to 60 min)',
+    '晨露唤醒': 'Morning Dew Awakening',
+    '晨露已用': 'Dew Used',
+    '绑定邮箱立领 +300 金币 · +30 星辰 · 种子×3，永久保存进度，与 App 互通': 'Bind your email for +300 coins, +30 stardust & 3 seeds. Save progress forever, synced with the app.',
+    '晨露唤醒，全园加速生长！': 'Morning Dew Awakening! Growth accelerated across your garden!',
+    '已唤醒 {0} 株生长中的花：剩余生长时间推进 20%（最多 60 分钟）': '{0} growing flowers awakened: remaining growth advanced by 20% (up to 60 min)',
+    '每天可使用 1 次 · 晨露唤醒不会立即秒熟': 'Once per day · advances growth rather than instantly ripening',
+    '每日惊喜 · 晨露唤醒': 'Daily Surprise · Morning Dew Awakening',
+    '今日订单': "Today's Orders",
+    '放弃': 'Abandon',
+    '已放弃': 'Abandoned',
+    '放弃当前订单并立即换一张新订单': 'Abandon this order and get a new one immediately',
+    '确定放弃这张订单吗？放弃后会立即为你更换一张新订单。': 'Abandon this order? A brand-new order will replace it right away.',
+    '已放弃订单，已为你更换一张新订单': 'Order abandoned. A new order has been added.',
+    '完成次数说明：周主题每周最多完成 2 次，日常花艺每天最多完成 8 次；达到上限后需等下周或明天再来。': 'Limits: Weekly Theme up to 2 times per week, Daily Floristry up to 8 times per day. Come back next week or tomorrow once reached.',
+    '提示：使用鲜花作为亲本会消耗 1 朵对应花朵库存；使用标本作为亲本会消耗 1 份标本并保留其基因。新手前 3 次培育加速至 5 分钟内完成。': 'Tip: Fresh-flower parents consume 1 bloom; specimen parents consume 1 specimen and keep genes. Your first 3 breeding sessions finish within 5 minutes.',
+    '对生长中的地块使用，减少剩余生长时间 15%。': 'Use on a growing plot to cut remaining growth time by 15%.',
+    '浓缩的盛放精华，减少剩余生长时间 30%。': 'Concentrated bloom essence that cuts remaining growth time by 30%.',
+    '养护规则：花永不因缺水、缺肥或虫患枯死（健康最低 40、品质最低 70）。水分低于 15 会进入「口渴小憩」减速 50%，浇水 +30 水分后恢复全速（基础蒸发约 5/小时，温室约 4、池塘约 3）。': 'Care rules: Flowers never die from lack of water, nutrients or pests (min health 40, min quality 70). Below 15 moisture they enter Thirsty Rest (50% slower); watering adds +30 moisture and restores full speed (~5/hr evaporation, ~4 greenhouse, ~3 pond).',
+    '除虫 1 次清除并防虫 24 小时；速生营养液减少剩余生长时间 15%、盛放精华减少 30%。每日「晨露唤醒」推进全园剩余生长时间 20%（最多 60 分钟），全端统一 1 倍生长速度。新手前 3 次培育加速至 5 分钟内完成。': 'Pests are cleared in 1 tap with 24h protection. Rapid Growth Solution cuts remaining time by 15%, Bloom Essence by 30%. Daily Morning Dew Awakening advances all remaining growth by 20% (up to 60 min), at a unified 1x speed. First 3 breeding sessions finish within 5 minutes.',
   };
 
   function normalize(lang) {

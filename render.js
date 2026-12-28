@@ -251,7 +251,7 @@ function renderGarden(view, mode) {
         <span class="guest-reminder-icon">🌱</span>
         <div class="guest-reminder-text">
           <strong>${esc(tr('你正以游客身份来到花屿'))}</strong>
-          <p>${esc(tr('游客只有 1 颗生命种子、生长更慢。注册正式账号立得 300 金币 · 30 星辰 · 3 颗种子，恢复满速并永久保存花园。'))}</p>
+          <p>${esc(tr('全端 1 倍速生长。注册正式账号立得 300 金币 · 30 星辰 · 3 颗种子，永久保存花园并跨设备同步。'))}</p>
         </div>
         <button class="primary-btn small-btn" data-action="open-bind">${esc(tr('注册领奖励'))}</button>
       </div>`
@@ -1114,7 +1114,7 @@ function renderOrders(view) {
               <span class="badge ${expired ? 'red' : 'green'}">${expired ? tr('已过期') : tr('进行中')}</span>
             </div>
             <div class="stack" style="gap:6px">${reqs}</div>
-            <div class="row between">${rewardChips(order.rewards)}<button class="primary-btn small-btn" data-action="complete-order" data-order="${esc(order.id)}" ${order.canComplete && !expired ? '' : 'disabled'}>${tr('交付订单')}</button></div>
+            <div class="row between">${rewardChips(order.rewards)}<div class="row" style="gap:6px">${order.status === 'ACTIVE' || !order.status ? `<button class="ghost-btn small-btn" data-action="abandon-order" data-order="${esc(order.id)}" ${expired ? 'disabled' : ''}>${tr('放弃')}</button>` : ''}<button class="primary-btn small-btn" data-action="complete-order" data-order="${esc(order.id)}" ${order.canComplete && !expired ? '' : 'disabled'}>${tr('交付订单')}</button></div></div>
             <div class="muted tiny">${tr('过期时间：')}${esc(formatTime(order.expiresAt))}</div>
           </div>`;
         })
@@ -1760,7 +1760,7 @@ function renderAuthModal(view) {
            <div class="auth-reward-chips">
              <span>🪙 金币 +300</span><span>✨ 星辰 +30</span><span>🌱 种子 ×3</span>
            </div>
-           <div class="auth-reward-note">游客当前只有 1 颗种子且生长较慢；注册后恢复满速生长、永久保存花园进度并跨设备登录。</div>
+           <div class="auth-reward-note">全端统一 1 倍速生长；注册可永久保存花园进度并跨设备登录。</div>
          </div>
          <button class="primary-btn auth-submit-btn" data-action="auth-tab" data-tab="bind">注册正式账号 · 领取注册礼</button>
          <div class="auth-split-actions">
@@ -1823,7 +1823,7 @@ function renderAuthModal(view) {
           <div class="auth-reward-chips">
             <span>🪙 金币 +300</span><span>✨ 星辰 +30</span><span>🌱 种子 ×3（星尘豌豆 / 月铃花 / 金阳蕾丝）</span>
           </div>
-          <div class="auth-reward-note">保留当前游客花园的全部进度，正式成为注册玩家；恢复满速生长并可跨设备登录。</div>
+          <div class="auth-reward-note">保留当前游客花园的全部进度，正式成为注册玩家，可跨设备登录同步。</div>
         </div>
         <label class="auth-field"><span>用户名</span>
           <input id="auth-username" class="auth-input" type="text" autocomplete="username" maxlength="20" placeholder="3-20 位字母、数字或下划线" />
@@ -1889,7 +1889,7 @@ function renderModals(view) {
         <div class="guide-eyebrow">正式玩家注册礼</div>
         <div class="reward-seal">🌸</div>
         <h2 style="margin:2px 0 6px">欢迎成为正式花匠！</h2>
-        <p class="reward-sub">注册礼已送到你的仓库，生长速度恢复满速，花园进度永久保存。</p>
+        <p class="reward-sub">注册礼已送到你的仓库，花园进度永久保存并支持跨设备同步。</p>
         <div class="reward-chips">
           <span class="reward-chip coin"><i>🪙</i>金币 +${esc(reward.coins ?? 0)}</span>
           <span class="reward-chip star"><i>✨</i>星辰 +${esc(reward.stardust ?? 0)}</span>

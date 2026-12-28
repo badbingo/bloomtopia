@@ -91,7 +91,7 @@
             <div style="font-family:var(--bt-serif);font-size:28px;color:var(--bt-gold);text-align:center">×</div>
             ${parentSlot(t('亲本 B · 父本'), bb, 'b')}
           </div>
-          <p class="bt-muted" style="font-size:11.5px;margin:10px 0 0">${t('提示：使用鲜花作为亲本会消耗 1 朵对应花朵库存；使用标本作为亲本会消耗 1 份标本并保留其基因。')}</p>
+          <p class="bt-muted" style="font-size:11.5px;margin:10px 0 0">${t('提示：使用鲜花作为亲本会消耗 1 朵对应花朵库存；使用标本作为亲本会消耗 1 份标本并保留其基因。新手前 3 次培育加速至 5 分钟内完成。')}</p>
 
           <div style="margin-top:16px">
             <div class="bt-between" style="margin-bottom:8px">
@@ -360,10 +360,16 @@
   BT.actions['lab-cross'] = async () => {
     if (!BT.lab.a || !BT.lab.b) return;
     const items = BT.lab.items.slice();
+    const aKey = BT.lab.a.key || BT.lab.a.speciesKey || null;
+    const bKey = BT.lab.b.key || BT.lab.b.speciesKey || null;
     const ok = await BT.act(
       () => BT.api('POST', '/breeding/cross', crossRequestBody()),
       t('培育已开始！胚珠正在孕育新的生命'),
-      { after: async () => { window.BloomGuides?.onLabCrossed?.(); if (window.BTGuide) BTGuide.notify('cross'); } }
+      { after: async () => {
+        try { window.BloomAnalytics?.trackEvent('breed', { parentA: aKey, parentB: bKey }); } catch (e) {}
+        window.BloomGuides?.onLabCrossed?.();
+        if (window.BTGuide) BTGuide.notify('cross');
+      } }
     );
     if (ok) { BT.lab.items = []; BT.lab.preview = null; BT.renderAll(); }
   };
@@ -477,11 +483,18 @@
       </div>` : `<div class="bt-empty">${t('没有找到匹配的商品')}</div>`}`;
   };
 
+  BT.shopItemDesc = function (it) {
+    if (!it) return '';
+    if (it.key === 'fertilizer_growth') return t('对生长中的地块使用，减少剩余生长时间 15%。');
+    if (it.key === 'fertilizer_bloom') return t('浓缩的盛放精华，减少剩余生长时间 30%。');
+    return it.description || '';
+  };
+
   function renderShopItemCard(it) {
     const isPot = it.itemType === 'FLOWER_POT';
     const owned = Number(it.owned || 0);
     const name = isPot ? BT.potName(it.key) : it.name;
-    const desc = isPot ? BT.potDesc(it.key) : it.description;
+    const desc = isPot ? BT.potDesc(it.key) : BT.shopItemDesc(it);
     let art = '';
     if (isPot) art = `<img src="${BT.potImg(it.key)}" alt="${esc(name)}" loading="lazy" />`;
     else if (it.itemType === 'DECORATION') art = `<div style="width:100px;height:100px">${decorationSvg(it.key)}</div>`;
@@ -516,7 +529,7 @@
     const body = `<div style="text-align:center;margin-bottom:16px">
         <div style="height:110px;display:grid;place-items:center">${isPot ? `<img src="${BT.potImg(it.key)}" style="max-height:105px" alt="" />` : it.flowerKey ? BT.avatar(it.flowerKey, { size: 96 }) : `<div style="font-size:56px">🌿</div>`}</div>
         <div style="font-weight:700;font-size:18px;color:var(--bt-gold-bright)">${esc(name)}</div>
-        <p class="bt-muted" style="font-size:12.5px;margin-top:6px">${esc(isPot ? BT.potDesc(it.key) : it.description || '')}</p>
+        <p class="bt-muted" style="font-size:12.5px;margin-top:6px">${esc(isPot ? BT.potDesc(it.key) : BT.shopItemDesc(it))}</p>
       </div>
       ${!isPot ? `<div class="bt-between" style="justify-content:center;gap:16px;margin:14px 0">
         <button type="button" class="bt-btn" data-ga="buy-qty" data-delta="-1" ${qty <= 1 ? 'disabled' : ''}>−</button>

@@ -138,6 +138,7 @@ const STATUS_LABELS = {
   ACTIVE: '进行中',
   COMPLETED: '已完成',
   EXPIRED: '已过期',
+  ABANDONED: '已放弃',
 };
 
 const NOTIFICATION_TYPE_LABELS = {
@@ -577,7 +578,7 @@ const SHOP_ITEMS = [
   {
     key: 'fertilizer_growth',
     name: '速生营养液',
-    description: '对生长中的地块使用，立即缩短 60 秒生长时间。',
+    description: '对生长中的地块使用，减少剩余生长时间 15%。',
     itemType: 'FERTILIZER',
     currency: 'coins',
     price: 25,
@@ -587,7 +588,7 @@ const SHOP_ITEMS = [
   {
     key: 'fertilizer_bloom',
     name: '盛放精华',
-    description: '浓缩的盛放精华，立即缩短 180 秒生长时间。',
+    description: '浓缩的盛放精华，减少剩余生长时间 30%。',
     itemType: 'FERTILIZER',
     currency: 'coins',
     price: 60,

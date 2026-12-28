@@ -1060,6 +1060,7 @@ document.addEventListener('click', async (event) => {
         else await apiAdapter.plant(index, plantInput);
       }, '播种成功');
       if (ok) {
+        try { window.BloomAnalytics?.trackEvent('plant', { flowerKey, source: 'flowerKey' }); } catch (e) {}
         window.selectedPlotIndex = null;
         window.pendingSpot = null;
         window.BloomGuides?.onGardenPlanted?.(index);
@@ -1108,6 +1109,7 @@ document.addEventListener('click', async (event) => {
         playChime(reveal.grade === 'LEGENDARY' ? 'legendary' : reveal.grade === 'RARE' ? 'rare' : 'harvest');
       }, '收获成功，奖励已入账');
       if (!ok) return;
+      try { window.BloomAnalytics?.trackEvent('harvest', { flowerKey: reveal?.flowerKey || flowerKey || null }); } catch (e) {}
       window.BloomGuides?.onGardenHarvested?.(index, reveal);
       if (reveal) {
         window.harvestReveal = reveal;
@@ -1121,7 +1123,7 @@ document.addEventListener('click', async (event) => {
       const ok = await runAction(async () => {
         if (mode === 'demo') demoActions.water(index);
         else await apiAdapter.water(index);
-      }, '浇水完成，水分 +10');
+      }, '浇水完成，水分 +30');
       if (ok) window.BloomGuides?.onGardenAction?.('water', index);
       return;
     }
@@ -1231,7 +1233,10 @@ document.addEventListener('click', async (event) => {
         if (mode === 'demo') demoActions.cross(a, b, options);
         else await apiAdapter.cross(a, b, options);
       }, '已送入遗传实验室，培育完成后领取种子');
-      if (ok) window.BloomGuides?.onLabCrossed?.();
+      if (ok) {
+        try { window.BloomAnalytics?.trackEvent('breed', { parentA: a, parentB: b }); } catch (e) {}
+        window.BloomGuides?.onLabCrossed?.();
+      }
       return;
     }
 
@@ -1241,19 +1246,39 @@ document.addEventListener('click', async (event) => {
       if (!emptyPlot) throw new Error('没有空地块，请先收获成熟的花');
       const seedPlantInput = { seedId };
       if (!emptyPlot.placedPotKey) seedPlantInput.potKey = 'pot_clay_basic';
-      await runAction(async () => {
+      const ok = await runAction(async () => {
         if (mode === 'demo') demoActions.plant(emptyPlot.index, seedPlantInput);
         else await apiAdapter.plant(emptyPlot.index, seedPlantInput);
       }, '种子已播种');
+      if (ok) {
+        try { window.BloomAnalytics?.trackEvent('plant', { source: 'seed' }); } catch (e) {}
+      }
       return;
     }
 
     if (action === 'complete-order') {
       const orderId = btn.dataset.order;
-      await runAction(async () => {
+      const ok = await runAction(async () => {
         if (mode === 'demo') demoActions.completeOrder(orderId);
         else await apiAdapter.completeOrder(orderId);
       }, '订单完成，奖励已发放');
+      if (ok) {
+        try { window.BloomAnalytics?.trackEvent('order_complete', { orderId }); } catch (e) {}
+      }
+      return;
+    }
+
+    if (action === 'abandon-order') {
+      const orderId = btn.dataset.order;
+      if (!orderId || !window.confirm('确定放弃这张订单吗？放弃后会立即为你更换一张新订单。')) return;
+      btn.disabled = true;
+      const ok = await runAction(async () => {
+        if (mode === 'api') await apiAdapter.abandonOrder(orderId);
+      }, '已放弃订单，已为你更换一张新订单');
+      btn.disabled = false;
+      if (ok) {
+        try { window.BloomAnalytics?.trackEvent('order_abandon', { orderId }); } catch (e) {}
+      }
       return;
     }
 
@@ -1723,6 +1748,8 @@ setInterval(tickTimers, 500);
   window.BloomI18n?.applyStaticDom?.();
   window.BloomGuides?.applyDebugParams?.();
   await reload();
+  // 序章完成补发：已登录且本地已标记看过且存在 pendingSync 时，异步补发服务端完成接口
+  try { window.BloomOpeningSync?.retryPending?.().catch(() => {}); } catch (e) { /* 忽略 */ }
   render();
   window.BloomGuides?.init?.();
   if (!view) {

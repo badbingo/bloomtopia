@@ -556,6 +556,10 @@
             <button type="button" class="bt-btn bt-btn-primary" data-ga="start-guide">✨ ${t('开启网页新手互动引导')}</button>
             <button type="button" class="bt-btn" data-ga="refresh-data">↻ ${t('立即从服务器同步最新进度')}</button>
           </div>
+          <div class="bt-muted" style="font-size:12px;line-height:1.8;margin-top:12px">
+            <p style="margin:0 0 6px">${t('养护规则：花永不因缺水、缺肥或虫患枯死（健康最低 40、品质最低 70）。水分低于 15 会进入「口渴小憩」减速 50%，浇水 +30 水分后恢复全速（基础蒸发约 5/小时，温室约 4、池塘约 3）。')}</p>
+            <p style="margin:0">${t('除虫 1 次清除并防虫 24 小时；速生营养液减少剩余生长时间 15%、盛放精华减少 30%。每日「晨露唤醒」推进全园剩余生长时间 20%（最多 60 分钟），全端统一 1 倍生长速度。新手前 3 次培育加速至 5 分钟内完成。')}</p>
+          </div>
         </div>
       </div>`;
   };

@@ -99,6 +99,26 @@
     );
   };
 
+  // 「花种播种」列表以服务端 garden.flowers 为准（服务端已筛好可直种花），时长优先用服务端 growSeconds
+  BT.serverSpeciesList = function () {
+    const gf = view.garden && view.garden.flowers;
+    if (!Array.isArray(gf)) {
+      return BT.codexList().filter((f) => f.discovered && f.rarity !== 'LEGENDARY' && !flowerIsDiamondSpecies(f.key))
+        .map((f) => Object.assign({}, f, { growSeconds: Number(f.growSeconds || 0) }));
+    }
+    return gf.map((sf) => {
+      const key = sf.key || sf.flowerKey;
+      const local = (typeof flowerByKey === 'function' && flowerByKey(key)) || null;
+      return {
+        key,
+        name: sf.name || (local && local.name) || key,
+        rarity: sf.rarity || (local && local.rarity) || 'COMMON',
+        growSeconds: Number(sf.growSeconds ?? (local && local.growSeconds) ?? 0),
+        yieldCoins: sf.yieldCoins ?? (local && local.yieldCoins),
+      };
+    }).filter((f) => !!f.key);
+  };
+
   BT.plantSeedIntoPlot = async function (plotIndex, seedOpt) {
     const seed = seedOpt || BT.state.armedSeed;
     if (!seed) {
@@ -144,6 +164,7 @@
           BT.state.armedSeed = null;
           BT.state.selectedPlotIndex = plot.index;
           window.selectedPlotIndex = plot.index;
+          try { window.BloomAnalytics?.trackEvent('plant', { flowerKey: seed.flowerKey || null, source: seed.seedId ? 'seed' : 'flowerKey' }); } catch (e) {}
           if (window.BTGuide) BTGuide.notify('planted');
           window.BloomGuides?.onGardenPlanted?.(plot.index);
           // Pot item creation / seed consumption updates inventory & breeding seeds — reload already refreshed view
@@ -170,7 +191,7 @@
     if (kind === 'harvest') return BT.harvestPlot(idx);
     return BT.act(
       () => BT.api('POST', `/garden/plots/${idx}/${url}`, kind === 'fertilize' ? { itemKey: itemKey || 'basic_fertilizer' } : {}),
-      { water: t('浇水完成，水分增加'), fertilize: t('施肥完成，花儿更有精神了'), pest: t('已除虫，继续观察植株健康'), clear: t('已清理枯萎植株') }[kind],
+      { water: t('浇水完成，水分 +30'), fertilize: t('施肥完成，花儿更有精神了'), pest: t('除虫完成：1 次清除并防虫 24 小时'), clear: t('花园整理完成，不会丢失种植记录') }[kind],
       {
         after: async () => {
           window.BloomGuides?.onGardenAction?.(kind, idx);
@@ -186,6 +207,7 @@
       async () => {
         const res = await BT.api('POST', `/garden/plots/${Number(index)}/harvest`);
         const h = res && res.harvested;
+        try { window.BloomAnalytics?.trackEvent('harvest', { flowerKey: (h && h.flowerKey) || null }); } catch (e) {}
         if (h) {
           setTimeout(() => {
             BT.openModal({ type: 'harvest', data: h, plotIndex: Number(index) });
@@ -217,6 +239,9 @@
             if (h) { count++; coins += Number(h.coins || 0); lastH = h; }
           } catch (e) { /* skip already harvested */ }
         }
+        if (count > 0) {
+          try { window.BloomAnalytics?.trackEvent('harvest', { count, source: 'harvest_all' }); } catch (e) {}
+        }
         if (lastH) setTimeout(() => BT.openModal({ type: 'harvest', data: lastH, batchCount: count, batchCoins: coins, plotIndex: lastH.index }), 40);
         return { count, coins };
       },
@@ -245,14 +270,14 @@
 
   BT.bloomBurst = async function () {
     if (BT.core.burst && !BT.core.burst.available) {
-      toast(t('今日花潮已使用，明天再来吧'), true);
+      toast(t('今日晨露唤醒已使用，明天再来吧'), true);
       return;
     }
     await BT.act(
       async () => {
         const r = await BT.api('POST', '/garden/bloom-burst', {});
         playChimeSafe('burst');
-        BT.openModal({ type: 'burstResult', count: r?.affectedCount || 0 });
+        BT.openModal({ type: 'burstResult', count: r?.affectedCount || r?.count || 0 });
         return r;
       },
       null,
@@ -324,16 +349,16 @@
 
       const badgeBottom = cq(boxBottomBase + artHpx + 8);
       if (info.dead) {
-        badgePart = `<span class="bt-plot-badge pest" style="bottom:${badgeBottom};left:0">🥀 ${t('枯萎 · 点击清理')}</span>`;
+        badgePart = `<span class="bt-plot-badge" style="bottom:${badgeBottom};left:0">🌿 ${t('待整理')}</span>`;
       } else if (job.pestType) {
         badgePart = `<span class="bt-plot-badge pest" style="bottom:${badgeBottom};left:0">🐛 ${esc(job.pestType)}</span>`;
       } else if (info.ready) {
         badgePart = `<span class="bt-plot-badge ready" style="bottom:${badgeBottom};left:0">✨ ${t('可收获')}</span>`;
       } else {
-        const moistureLow = Number(job.moisture ?? 80) < 35;
+        const moistureLow = Number(job.moisture ?? 80) < 15;
         badgePart = `<span class="bt-plot-badge" style="bottom:${badgeBottom};left:0" data-bt-grow-finish="${info.finish}" data-bt-grow-start="${info.started}" data-bt-auto-reload="1"><span data-bt-count>${BT.dur(info.remaining)}</span></span>`;
         if (moistureLow) {
-          badgePart += `<span class="bt-plot-badge pest" style="bottom:${cq(boxBottomBase + artHpx + 34)};left:0">💧 ${t('缺水')}</span>`;
+          badgePart += `<span class="bt-plot-badge pest" title="${esc(t('水分低于 15 进入口渴小憩，减速 50%，浇水后恢复全速'))}" style="bottom:${cq(boxBottomBase + artHpx + 34)};left:0">💧 ${t('口渴小憩')}</span>`;
         }
       }
     } else if (pot) {
@@ -424,8 +449,7 @@
         groups[key].ids.push(sd.id);
       });
       const seedList = Object.values(groups);
-      const codexFlowers = BT.codexList().filter((f) => f.discovered && !flowerIsDiamondSpecies(f.key) && f.rarity !== 'LEGENDARY');
-      const allSpecies = codexFlowers.length ? codexFlowers : FLOWERS.filter((f) => f.rarity !== 'LEGENDARY').slice(0, 8).map((f) => ({ key: f.key, name: flowerName(f.key), rarity: f.rarity }));
+      const allSpecies = BT.serverSpeciesList();
 
       const tab = s.seedBagTab;
       let contentHtml = '';
@@ -449,7 +473,7 @@
         contentHtml = `<div class="bt-seed-grid">${allSpecies.map((f) => {
           const key = f.key || f.flowerKey;
           const sel = s.armedSeed && s.armedSeed.kind === 'species' && s.armedSeed.flowerKey === key;
-          const growSec = flowerByKey(key).growSeconds || f.growSeconds || 0;
+          const growSec = Number(f.growSeconds ?? 0);
           return `<div class="bt-seed-chip ${sel ? 'selected' : ''}" draggable="true" data-drag-seed="1" data-seed-kind="species" data-species="${esc(key)}" data-ga="pick-species-chip" role="button" tabindex="0">
             <span class="bt-seed-avatar">${BT.avatar(key, { size: 38, rarity: flowerSpeciesRarity(key) })}</span>
             <span class="bt-seed-info">
@@ -457,7 +481,7 @@
               <span class="bt-seed-sub"><span>${esc(BT.longDur(growSec))}</span> ${BT.rarityBadge(f.rarity || flowerSpeciesRarity(key))}</span>
             </span>
           </div>`;
-        }).join('')}</div>`;
+        }).join('')}</div>${allSpecies.length ? '' : `<div class="bt-empty">${t('当前暂无可直接播种的花种，可前往「种子袋」使用专属种子播种。')}</div>`}`;
       }
 
       return `<div class="bt-tray" data-guide-id="seed-bag">
@@ -540,7 +564,7 @@
         </div>
       </div>
       <div class="bt-row" style="justify-content:space-between;margin-bottom:8px">
-        <span class="bt-muted" style="font-size:12px">${info.dead ? t('植株已枯萎') : info.ready ? '🌟 ' + t('已经盛开，可以收获啦！') : t('成长进度')} </span>
+        <span class="bt-muted" style="font-size:12px">${info.dead ? t('可整理后重新种植（不丢失种植记录）') : info.ready ? '🌟 ' + t('已经盛开，可以收获啦！') : (moisture < 15 ? t('口渴小憩 · 减速 50%（不会枯死）') : t('成长进度'))} </span>
         <span class="bt-gold-text" style="font-weight:700;font-size:12.5px" data-bt-grow-finish="${info.finish}" data-bt-grow-start="${info.started}" data-bt-self="1"><span data-bt-count>${info.ready ? t('可收获') : BT.dur(info.remaining)}</span></span>
       </div>
       <div class="bt-progress gold" style="margin-bottom:12px"><i style="width:${info.pct}%"></i></div>
@@ -549,14 +573,15 @@
       <div class="bt-stat-row"><span>❤️ ${t('健康')}</span><div class="bt-progress ${health < 50 ? 'gold' : ''}"><i style="width:${health}%"></i></div><span>${health}%</span></div>
       ${job.pestType ? `<div class="bt-badge bt-badge-danger" style="margin-top:10px">🐛 ${t('发现虫害：')}${esc(job.pestType)}</div>` : ''}
       <div class="bt-row" style="margin-top:14px;gap:7px">
-        ${info.dead ? `<button type="button" class="bt-btn bt-btn-sm" data-ga="care" data-kind="clear" data-index="${plot.index}">${t('清理枯株')}</button>`
+        ${info.dead ? `<button type="button" class="bt-btn bt-btn-sm" data-ga="care" data-kind="clear" data-index="${plot.index}" title="${esc(t('花园整理：清理后可重新种植，不会丢失图鉴与种植记录'))}">${t('花园整理')}</button>`
           : info.ready ? `<button type="button" class="bt-btn bt-btn-sm bt-btn-primary" data-ga="care" data-kind="harvest" data-index="${plot.index}" data-guide-id="care-harvest">🧺 ${t('收获')}</button>`
-          : `<button type="button" class="bt-btn bt-btn-sm ${moisture < 95 ? 'bt-btn-jade' : ''}" data-ga="care" data-kind="water" data-index="${plot.index}" data-guide-id="care-water" ${moisture >= 100 ? 'disabled' : ''}>💧 ${t('浇水')}</button>
+          : `<button type="button" class="bt-btn bt-btn-sm ${moisture < 95 ? 'bt-btn-jade' : ''}" data-ga="care" data-kind="water" data-index="${plot.index}" data-guide-id="care-water" title="${esc(t('浇水 +30 水分，浇水后恢复全速生长'))}" ${moisture >= 100 ? 'disabled' : ''}>💧 ${t('浇水')}</button>
              <button type="button" class="bt-btn bt-btn-sm" data-ga="care" data-kind="fertilize" data-index="${plot.index}" data-guide-id="care-fertilize" ${nutrients >= 100 ? 'disabled' : ''}>🌿 ${t('施肥')}</button>`}
-        ${job.pestType && !info.dead ? `<button type="button" class="bt-btn bt-btn-sm bt-btn-primary" data-ga="care" data-kind="pest" data-index="${plot.index}">🐛 ${t('除虫')}</button>` : ''}
+        ${job.pestType && !info.dead ? `<button type="button" class="bt-btn bt-btn-sm bt-btn-primary" data-ga="care" data-kind="pest" data-index="${plot.index}" title="${esc(t('除虫 1 次清除并防虫 24 小时'))}">🐛 ${t('除虫')}</button>` : ''}
       </div>
-      ${!info.dead && !info.ready && ferts.length ? `<div style="margin-top:10px" class="bt-row"><span class="bt-muted" style="font-size:11px">${t('营养液加速：')}</span>${ferts.slice(0, 2).map((f) => `<button type="button" class="bt-btn bt-btn-xs bt-btn-ghost" data-ga="care" data-kind="fertilize" data-item-key="${esc(f.itemKey)}" data-index="${plot.index}">${esc(f.name)} (${f.quantity})</button>`).join('')}</div>` : ''}
-      <div class="bt-muted" style="font-size:11px;margin-top:10px">${t('直接按住花盆拖动可移动位置 · 收获后花盆会收回花架，可再次摆放')}</div>`;
+      ${!info.dead && !info.ready && ferts.length ? `<div style="margin-top:10px" class="bt-row"><span class="bt-muted" style="font-size:11px" title="${esc(t('速生营养液减少剩余时间 15%、盛放精华减少 30%'))}">${t('营养液加速（15%/30%）：')}</span>${ferts.slice(0, 2).map((f) => `<button type="button" class="bt-btn bt-btn-xs bt-btn-ghost" title="${esc(t('速生营养液减少剩余时间 15%、盛放精华减少 30%'))}" data-ga="care" data-kind="fertilize" data-item-key="${esc(f.itemKey)}" data-index="${plot.index}">${esc(f.name)} (${f.quantity})</button>`).join('')}</div>` : ''}
+      ${!info.dead ? `<div class="bt-muted" style="font-size:11px;margin-top:10px;line-height:1.6">${t('口渴减速50%但不会枯死，品质最低70')} · ${t('浇水 +30 水分')}（${t('基础蒸发约 5/小时，温室约 4、池塘约 3')}）<br>${t('除虫 1 次清除并防虫 24 小时')} · ${t('速生营养液减少剩余时间 15%、盛放精华减少 30%')}</div>` : `<div class="bt-muted" style="font-size:11px;margin-top:10px">${t('花园整理不会丢失图鉴与历史种植记录')}</div>`}
+      <div class="bt-muted" style="font-size:11px;margin-top:6px">${t('直接按住花盆拖动可移动位置 · 收获后花盆会收回花架，可再次摆放')}</div>`;
   };
 
   BT.renderQuickSeedRow = function (plot) {
@@ -568,8 +593,14 @@
           <span class="bt-seed-info"><span class="bt-seed-name">${esc(BT.flowerTitle(sd.speciesKey, sd.speciesName))}</span></span>
         </button>`).join('')}</div>`;
     }
-    const picks = ['stardust_pea', 'moonbell', 'ember_lily', 'honey_clover'];
-    return `<div class="bt-row" style="gap:6px">${picks.map((k) => `<button type="button" class="bt-btn bt-btn-xs" data-ga="plant-direct-species" data-species="${k}" data-index="${plot.index}">${esc(BT.flowerTitle(k))}</button>`).join('')}</div>`;
+    const species = BT.serverSpeciesList();
+    const speciesMap = {};
+    species.forEach((f) => { speciesMap[f.key] = f; });
+    const preferred = ['stardust_pea', 'moonbell', 'ember_lily', 'honey_clover'];
+    const picks = Array.isArray(view.garden?.flowers)
+      ? preferred.filter((k) => speciesMap[k]).concat(species.map((f) => f.key).filter((k) => !preferred.includes(k))).slice(0, 4)
+      : preferred;
+    return `<div class="bt-row" style="gap:6px;flex-wrap:wrap">${picks.map((k) => `<button type="button" class="bt-btn bt-btn-xs" title="${esc(BT.longDur((speciesMap[k] || {}).growSeconds || 0))}" data-ga="plant-direct-species" data-species="${k}" data-index="${plot.index}">${esc(BT.flowerTitle(k, speciesMap[k] && speciesMap[k].name))}</button>`).join('')}</div>`;
   };
 
   // ---------- Right Column Home Cards ----------
@@ -685,7 +716,7 @@
           </div>
           <div class="bt-row" style="gap:6px">
             <button type="button" class="bt-btn bt-btn-sm ${ready.length ? 'bt-btn-primary' : ''}" data-ga="nav" data-target="lab">${ready.length ? t('去领取种子') : t('进入实验室')}</button>
-            ${BT.core.burst?.available ? `<button type="button" class="bt-btn bt-btn-sm bt-btn-ghost" data-ga="bloom-burst" title="${t('让所有生长中的花立即盛开（每日一次）')}">🌊 ${t('花潮')}</button>` : ''}
+            ${BT.core.burst?.available ? `<button type="button" class="bt-btn bt-btn-sm bt-btn-ghost" data-ga="bloom-burst" title="${t('晨露唤醒：全园剩余生长时间推进 20%（最多 60 分钟）')}">🌅 ${t('晨露唤醒')}</button>` : ''}
           </div>
         </div>
       </div>
@@ -718,7 +749,7 @@
             <img src="./assets/cinematic/cine-vesper.jpg" style="width:52px;height:52px;border-radius:50%;object-fit:cover;border:2px solid var(--bt-gold)" alt="" />
             <div>
               <div style="font-weight:700;color:var(--bt-gold-bright);font-size:14px">${t('成为正式花匠，永久留住这片花园')}</div>
-              <div class="bt-muted" style="font-size:12px;margin-top:3px">${t('绑定邮箱立领 +300 金币 · +30 星辰 · 种子×3，恢复满速生长，进度与 App 互通')}</div>
+              <div class="bt-muted" style="font-size:12px;margin-top:3px">${t('绑定邮箱立领 +300 金币 · +30 星辰 · 种子×3，永久保存进度，与 App 互通')}</div>
             </div>
           </div>
           <button type="button" class="bt-btn bt-btn-primary" data-ga="open-auth" data-tab="bind">🎁 ${t('领取注册礼')}</button>
@@ -767,7 +798,7 @@
                 <button type="button" class="bt-dock-btn ${s.tray === 'decor' ? 'active' : ''}" data-ga="toggle-tray" data-tray="decor">🏮 ${t('装饰')}</button>
               </div>
               <div class="bt-dock-group">
-                <button type="button" class="bt-dock-btn burst ${BT.core.burst?.available ? 'ready' : ''}" data-ga="bloom-burst" title="${t('每日一次：让所有正在生长的花立即盛开！')}">🌊 <span class="bt-dock-label-sm-hide">${BT.core.burst?.available ? t('花潮涌动') : t('花潮已用')}</span></button>
+                <button type="button" class="bt-dock-btn burst ${BT.core.burst?.available ? 'ready' : ''}" data-ga="bloom-burst" title="${t('晨露唤醒：全园剩余生长时间推进 20%（最多 60 分钟）')}">🌅 <span class="bt-dock-label-sm-hide">${BT.core.burst?.available ? t('晨露唤醒') : t('晨露已用')}</span></button>
                 <button type="button" class="bt-dock-btn" data-ga="water-all">💧 <span class="bt-dock-label-sm-hide">${t('一键浇水')}</span></button>
                 <button type="button" class="bt-dock-btn ${readyAll ? 'active' : ''}" data-ga="harvest-all" style="${readyAll ? 'border-color:var(--bt-gold);color:var(--bt-gold-bright)' : ''}">🧺 ${t('收获')}${readyAll ? ` (${readyAll})` : ''}</button>
               </div>
@@ -780,6 +811,7 @@
               <div style="flex:1;min-width:200px">
                 <div style="font-family:var(--bt-serif);font-weight:700;color:var(--bt-gold-bright);font-size:16px">${t('种花第一步：先放一个花盆，再放进一颗种子')}</div>
                 <div class="bt-muted" style="font-size:12.5px;margin-top:4px">${t('点下方按钮打开花盆架，把喜欢的花盆摆到草坪上，再挑选一颗种子放进盆里。')}</div>
+                <div class="bt-muted" style="font-size:12px;margin-top:6px;color:#9fe0c0">${t('口渴减速50%但不会枯死，品质最低70')}</div>
               </div>
               <div class="bt-row" style="gap:8px">
                 <button type="button" class="bt-btn bt-btn-primary" data-ga="toggle-tray" data-tray="pots">${t('① 挑选花盆')}</button>
@@ -812,7 +844,7 @@
     const plot = (view.garden?.plots || []).find((p) => Number(p.index) === Number(m.plotIndex));
     if (!plot) return '';
     const seeds = (view.breeding?.seeds || []).filter((x) => !x.consumedAt);
-    const species = BT.codexList().filter((f) => f.discovered && f.rarity !== 'LEGENDARY' && !flowerIsDiamondSpecies(f.key));
+    const species = BT.serverSpeciesList();
     const diamond = plot.job && plot.job.grade === 'LEGENDARY';
     return BT.modalShell(
       t('给花盆选择一颗种子'),
@@ -879,11 +911,12 @@
 
   BT.modals.burstResult = (m) => {
     const body = `<div style="text-align:center;padding:10px 0">
-      <div style="font-size:58px;margin-bottom:8px">🌊🌸</div>
-      <h4 style="font-family:var(--bt-serif);font-size:24px;color:var(--bt-gold-bright);margin:0 0 10px">${t('花潮涌动，万花齐放！')}</h4>
-      <p class="bt-muted" style="font-size:14px">${t('{0} 朵正在生长的花同时盛开！快去花园收获它们吧。', [m.count])}</p>
+      <div style="font-size:58px;margin-bottom:8px">🌅💧</div>
+      <h4 style="font-family:var(--bt-serif);font-size:24px;color:var(--bt-gold-bright);margin:0 0 10px">${t('晨露唤醒，全园加速生长！')}</h4>
+      <p class="bt-muted" style="font-size:14px;line-height:1.7">${t('已唤醒 {0} 株生长中的花：剩余生长时间推进 20%（最多 60 分钟）', [m.count])}</p>
+      <p class="bt-muted" style="font-size:12px">${t('每天可使用 1 次 · 晨露唤醒不会立即秒熟')}</p>
     </div>`;
-    return BT.modalShell(t('每日惊喜 · 花潮'), body, `<button type="button" class="bt-btn bt-btn-lg bt-btn-primary" data-ga="close-modal">${t('去收获')}</button>`);
+    return BT.modalShell(t('每日惊喜 · 晨露唤醒'), body, `<button type="button" class="bt-btn bt-btn-lg bt-btn-primary" data-ga="close-modal">${t('知道了')}</button>`);
   };
 
   BT.modals.decorInfo = (m) => {
