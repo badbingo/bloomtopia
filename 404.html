@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Bloomtopia · 花信与邀请跳转</title>
+  <title>Bloomtopia · 花信、拉票与契约跳转</title>
   <style>
     body { margin:0; min-height:100vh; display:flex; align-items:center; justify-content:center; background:#092219; color:#f5ecd7; font-family:-apple-system,BlinkMacSystemFont,"PingFang SC",sans-serif; }
     .box { text-align:center; padding:32px; border-radius:18px; background:rgba(255,255,255,.05); border:1px solid rgba(228,196,116,.4); max-width:90vw; }
@@ -13,20 +13,26 @@
 <body>
   <div class="box">
     <div style="font-size:38px;margin-bottom:8px">💌</div>
-    <div id="msg">正在打开你的花信或邀请…</div>
+    <div id="msg">正在打开你的花信、花束拉票或双生契约…</div>
     <p><a id="fallback" href="/">点击进入 Bloomtopia 花园</a></p>
   </div>
   <script>
     (function () {
-      // GitHub Pages 对 /invite/CODE 与 /letter/CODE 短路径会渲染本页；
-      // 解析路径后跳回首页并附带标准 query，完成免输码绑定或 H5 花信展示。
+      // GitHub Pages 对 /invite/CODE、/letter/CODE、/contest/CODE、/twin/CODE 短路径会渲染本页；
+      // 解析路径后跳回首页并附带标准 query，完成免输码绑定、H5 花信、免登录投票或双生契约展示。
       var mInvite = location.pathname.match(/\/invite\/([^/?#]+)/i);
       var mLetter = location.pathname.match(/\/letter\/([^/?#]+)/i);
+      var mContest = location.pathname.match(/\/contest\/([^/?#]+)/i);
+      var mTwin = location.pathname.match(/\/twin\/([^/?#]+)/i);
       var target = '';
       if (mInvite) {
         target = '/?invite=' + encodeURIComponent(decodeURIComponent(mInvite[1]));
       } else if (mLetter) {
         target = '/?letter=' + encodeURIComponent(decodeURIComponent(mLetter[1]));
+      } else if (mContest) {
+        target = '/?contest=' + encodeURIComponent(decodeURIComponent(mContest[1]));
+      } else if (mTwin) {
+        target = '/?twin=' + encodeURIComponent(decodeURIComponent(mTwin[1]));
       }
       if (target) {
         if (location.hash) target += location.hash;
