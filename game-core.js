@@ -241,7 +241,7 @@
       })
       .catch((err) => {
         delete BT._promises[key];
-        BT.cache[key] = { __error: BT.friendlyError(err && err.message) };
+        BT.cache[key] = { __error: BT.friendlyError(err) };
         return BT.cache[key];
       });
     BT._promises[key] = p;
@@ -321,7 +321,7 @@
       if (successMsg) toast(typeof successMsg === 'function' ? successMsg(result) : successMsg);
       return result === undefined ? true : result;
     } catch (err) {
-      toast(BT.friendlyError(err && err.message), true);
+      toast(BT.friendlyError(err), true);
       if (!opts.keepModal) BT.renderModals();
       if (typeof renderContent === 'function' && opts.rerenderOnError) renderContent();
       return false;
@@ -666,10 +666,10 @@
     if (el.disabled) return;
     try {
       const r = handler(el, ev);
-      if (r && typeof r.catch === 'function') r.catch((err) => toast(BT.friendlyError(err && err.message), true));
+      if (r && typeof r.catch === 'function') r.catch((err) => toast(BT.friendlyError(err), true));
     } catch (err) {
       console.error('[BT action error]', act, err);
-      toast(BT.friendlyError(err && err.message), true);
+      toast(BT.friendlyError(err), true);
     }
   });
 

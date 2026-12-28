@@ -237,12 +237,17 @@ function currentNow() {
 
 function toast(message, isError = false) {
   const el = document.getElementById('toast');
+  if (!el) return;
+  if (isError && window.BT && BT.friendlyError) message = BT.friendlyError(String(message || ''));
   el.textContent = message;
   el.className = `toast${isError ? ' error' : ''}`;
+  el.style.pointerEvents = 'auto';
+  el.style.cursor = 'pointer';
   if (toastTimer) clearTimeout(toastTimer);
   toastTimer = setTimeout(() => {
     el.classList.add('hidden');
-  }, 2600);
+  }, isError ? 4200 : 2800);
+  el.onclick = () => { clearTimeout(toastTimer); el.classList.add('hidden'); };
 }
 
 async function reload() {

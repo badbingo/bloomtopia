@@ -13,6 +13,7 @@
   BT.labBody();
 
   function crossRequestBody() {
+    if (window.BT && BT.crossRequestBodyEnhanced) return BT.crossRequestBodyEnhanced();
     const L = BT.lab;
     const body = { parentAKey: L.a.key, parentBKey: L.b.key };
     if (L.a.specimenId) body.parentASpecimenId = L.a.specimenId;
@@ -51,6 +52,7 @@
   };
 
   function renderCrossTab(b) {
+    if (window.BT && BT.renderCrossTabEnhanced) return BT.renderCrossTabEnhanced(b, renderPreviewBox);
     const L = BT.lab;
     const a = L.a, bb = L.b;
     const cost = Number(b.breedingCostCoins || 20);
@@ -307,10 +309,10 @@
         <button type="button" class="bt-seg-btn ${tab === 'specimens' ? 'active' : ''}" data-ga="lab-pick-tab" data-tab="specimens">🏺 ${t('花之标本')} (${(b.specimens || []).length})</button>
       </div>
       <p class="bt-muted" style="font-size:12px;margin:0 0 12px">${tab === 'blooms' ? t('选择鲜花库存中的花朵（每次培育消耗 1 朵）。鲜花可通过收获花朵或商店购买获得。') : t('使用收获保留的标本亲本，完整继承基因与个体性状。')}</p>
-      ${list.length ? `<div class="bt-pick-grid">${list.map((item, i) => `<button type="button" class="bt-pick-cell" data-ga="lab-choose-parent" data-key="${esc(item.key)}" data-name="${esc(item.name || '')}" data-specimen-id="${esc(item.specimenId || '')}" data-quality="${item.quality || ''}" data-grade="${esc(item.grade || '')}">
+      ${list.length ? `<div class="bt-pick-grid">${list.map((item, i) => `<button type="button" class="bt-pick-cell" data-ga="lab-choose-parent" data-qty="${item.qty !== undefined ? item.qty : 1}" data-key="${esc(item.key)}" data-name="${esc(item.name || '')}" data-specimen-id="${esc(item.specimenId || '')}" data-quality="${item.quality || ''}" data-grade="${esc(item.grade || '')}">
         <div class="bt-pick-cell-art">${BT.avatar(item.key, { size: 60, traits: item.traits })}</div>
         <div style="font-weight:700">${esc(BT.flowerTitle(item.key, item.name))}</div>
-        <div class="bt-muted" style="font-size:10.5px;margin-top:3px">${item.specimenId ? `${item.grade ? BT.gradeName(item.grade) : ''} · ${item.quality}` : item.qty > 0 ? `${t('库存')} ×${item.qty}` : t('库存不足（收获或商店可得）')}</div>
+        <div class="bt-muted" style="font-size:10.5px;margin-top:3px">${item.specimenId ? `${item.grade ? BT.gradeName(item.grade) : ''} · ${item.quality}` : item.qty > 0 ? `${t('库存')} ×${item.qty}` : t('库存 0 · 点击查看怎么获得 ›')}</div>
       </button>`).join('')}</div>` : `<div class="bt-empty">${t('暂时没有可用的亲本，去花园收获花朵或商店购买鲜花吧！')}</div>`}`;
     return BT.modalShell(t('选择亲本花材'), body, `<button type="button" class="bt-btn" data-ga="close-modal">${t('取消')}</button>`);
   };

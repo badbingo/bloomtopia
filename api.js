@@ -433,7 +433,8 @@ const apiAdapter = {
         : typeof rawMsg === 'string' && rawMsg
           ? rawMsg
           : (rawMsg && typeof rawMsg.message === 'string' && rawMsg.message) || code || `请求失败（${res.status}）`;
-      throw Object.assign(new Error(text), { status: res.status, code });
+      const friendlyText = (window.BT && BT.friendlyError) ? BT.friendlyError({ message: text, code, status: res.status }) : text;
+      throw Object.assign(new Error(friendlyText || text), { status: res.status, code, rawMessage: text });
     }
 
     if (data?.serverTime) {
