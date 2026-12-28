@@ -1105,7 +1105,7 @@
       </div>
       <div style="font-size:12px;color:rgba(247,240,220,.8);text-align:center">${esc(e.recipeText || '')}</div>
       ${e.note ? `<div style="font-size:14px;font-style:italic;text-align:center;color:#e6c778;margin:12px 0">“${esc(e.note)}”</div>` : ''}
-      <div data-testid="p6-h5-votes" style="text-align:center;font-size:20px;font-weight:900;color:#e6c778;margin:10px 0">${t('已收到')} ${e.votesCount || 0} ${t('票')} · ${t('被复刻')} ${e.remixCount || 0} ${t('次')}</div>
+      <div data-testid="p6-h5-votes" style="text-align:center;font-size:20px;font-weight:900;color:#e6c778;margin:10px 0">${t('已收到')} ${e.votesCount || 0} ${t('票')} · ${t('已被复刻')} ${e.remixCount || 0}</div>
 
       ${H.notice ? `<div data-testid="p6-h5-notice" style="margin:10px 0;padding:10px 12px;border-radius:10px;background:rgba(110,200,150,.16);border:1px solid rgba(140,220,170,.35);font-size:13px;color:#a8f0c8">${esc(H.notice)}</div>` : ''}
       ${H.thanksMsg ? `<div data-testid="p6-h5-thanks-msg" style="margin:10px 0;padding:10px 12px;border-radius:10px;background:rgba(230,199,120,.16);font-size:13px;color:#f7d98c">${esc(H.thanksMsg)}</div>` : ''}
