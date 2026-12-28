@@ -25,7 +25,9 @@
       var mContest = location.pathname.match(/\/contest\/([^/?#]+)/i);
       var mTwin = location.pathname.match(/\/twin\/([^/?#]+)/i);
       var target = '';
-      if (mInvite) {
+      if (location.pathname === '/return' || location.pathname === '/return/' || location.pathname === '/return-gift') {
+        target = '/?openReturnGift=1';
+      } else if (mInvite) {
         target = '/?invite=' + encodeURIComponent(decodeURIComponent(mInvite[1]));
       } else if (mLetter) {
         target = '/?letter=' + encodeURIComponent(decodeURIComponent(mLetter[1]));
