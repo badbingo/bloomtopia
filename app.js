@@ -805,6 +805,10 @@ document.addEventListener('click', async (event) => {
 
     if (action === 'open-scene-gallery') {
       window.sceneDetailOpen = false;
+      if (window.BT && typeof BT.openBackpack === 'function') {
+        BT.openBackpack('scenes');
+        return;
+      }
       window.sceneGalleryOpen = true;
       render();
       return;

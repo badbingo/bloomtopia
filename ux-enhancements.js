@@ -1646,3 +1646,593 @@
     </div>`;
   };
 })();
+
+// ==========================================================================
+// 背包快捷中心（与 iOS 对齐）：金币星尘钱包 + 8 格快捷入口 + 图标宫格 + 固定详情卡
+// 内嵌花种图鉴与场景图鉴，并集成「花屿写真」明信片拍摄
+// ==========================================================================
+(function () {
+  const BT = window.BT;
+  if (!BT) return;
+  const t = BT.t;
+  const esc = BT.esc;
+
+  const BAG = {
+    tab: 'items',
+    cat: 'ALL',
+    selItemId: null,
+    selFlowerKey: null,
+    codexRarity: 'ALL',
+    selScene: null,
+    itemsCache: null,
+    fetching: false,
+    codexFetching: false,
+    photo: { style: 0, zone: 'main' },
+  };
+
+  const CATS = [
+    ['ALL', '全部'],
+    ['SEED', '种子'],
+    ['FERTILIZER', '肥料'],
+    ['FLOWER_POT', '花盆'],
+    ['DECORATION', '装饰'],
+  ];
+
+  const SHORTCUTS = [
+    { key: 'shop', icon: '🛒', label: '购物', bg: 'linear-gradient(135deg,#2f8f61,#15543b)' },
+    { key: 'recharge', icon: '💳', label: '充值', bg: 'linear-gradient(135deg,#9371d6,#5a3e9e)' },
+    { key: 'photo', icon: '📷', label: '花屿写真', bg: 'linear-gradient(135deg,#4b9fd6,#295f99)' },
+    { key: 'sow', icon: '🌱', label: '去播种', bg: 'linear-gradient(135deg,#58a86a,#287648)' },
+    { key: 'pots', icon: '🪴', label: '摆花盆', bg: 'linear-gradient(135deg,#bd8a59,#7a542f)' },
+    { key: 'decor', icon: '🏮', label: '摆装饰', bg: 'linear-gradient(135deg,#e6b24a,#b88022)' },
+    { key: 'flowerCodex', icon: '🌺', label: '花种图鉴', bg: 'linear-gradient(135deg,#3b9e94,#1b5e58)' },
+    { key: 'sceneCodex', icon: '🖼', label: '场景图鉴', bg: 'linear-gradient(135deg,#708fd9,#435c9e)' },
+  ];
+
+  function rarityOf(key) {
+    try { return typeof flowerSpeciesRarity === 'function' ? flowerSpeciesRarity(key) : undefined; } catch (_) { return undefined; }
+  }
+
+  function speciesPool() {
+    const pool = [];
+    try { if (typeof BT.serverSpeciesList === 'function') pool.push(...BT.serverSpeciesList()); } catch (_) {}
+    try { for (const f of BT.codexList()) if (!pool.some((x) => (x.key || x.flowerKey) === f.key)) pool.push(f); } catch (_) {}
+    return pool.map((f) => ({ key: f.key || f.flowerKey, name: f.name, rarity: f.rarity || rarityOf(f.key) }));
+  }
+
+  function matchFlowerKey(item) {
+    const key = String(item.itemKey || '');
+    const pool = speciesPool().filter((f) => f.key).sort((a, b) => String(b.key).length - String(a.key).length);
+    const direct = pool.find((f) => f.key === key);
+    if (direct) return direct.key;
+    const sub = pool.find((f) => String(f.key).length >= 4 && key.indexOf(f.key) !== -1);
+    if (sub) return sub.key;
+    if (item.name) {
+      const byName = pool.find((f) => f.name && f.name === item.name);
+      if (byName) return byName.key;
+      try {
+        const byLocal = pool.find((f) => BT.flowerTitle(f.key, f.name) === item.name);
+        if (byLocal) return byLocal.key;
+      } catch (_) {}
+    }
+    return null;
+  }
+
+  function typeHint(type) {
+    switch (type) {
+      case 'SEED': return t('播种时拖入花盆即可使用');
+      case 'FERTILIZER': return t('可用于花田批量施肥或单株照料');
+      case 'FLOWER_POT': return t('花盆样式已解锁，可重复摆放');
+      case 'DECORATION': return t('摆放在花园场景中提升美观度');
+      default: return '';
+    }
+  }
+
+  function collectItems() {
+    const raw = (BAG.itemsCache || (view && view.inventory && view.inventory.items) || []).filter((it) => Number(it.quantity) > 0);
+    const out = raw.map((it) => {
+      const type = it.itemType || '';
+      return {
+        id: `inv|${type}|${it.itemKey || ''}|${it.name || ''}`,
+        itemType: type,
+        itemKey: it.itemKey || '',
+        name: it.name || it.itemKey || '',
+        description: it.description || '',
+        quantity: Number(it.quantity) || 0,
+        flowerKey: type === 'SEED' ? matchFlowerKey(it) : null,
+        exclusive: false,
+        grade: null,
+      };
+    });
+    // 专属培育种子（带基因与品级的种子袋）
+    const seedGroups = {};
+    ((view && view.breeding && view.breeding.seeds) || []).forEach((sd) => {
+      if (sd.consumedAt) return;
+      const gk = `${sd.speciesKey}|${sd.grade || ''}`;
+      if (!seedGroups[gk]) seedGroups[gk] = { flowerKey: sd.speciesKey, name: sd.speciesName, grade: sd.grade || '', count: 0, firstId: sd.id, gk };
+      seedGroups[gk].count++;
+    });
+    Object.values(seedGroups).forEach((g) => {
+      out.push({
+        id: `xseed|${g.gk}`,
+        itemType: 'SEED',
+        itemKey: g.flowerKey,
+        flowerKey: g.flowerKey,
+        name: BT.flowerTitle(g.flowerKey, g.name),
+        description: t('专属培育种子，播种后保留独特基因与品级。') + (g.grade ? ` · ${BT.gradeName(g.grade)}` : ''),
+        quantity: g.count,
+        exclusive: true,
+        grade: g.grade || null,
+        seedId: g.firstId,
+        groupKey: g.gk,
+      });
+    });
+    const rank = (tp) => ({ SEED: 0, FERTILIZER: 1, FLOWER_POT: 2, DECORATION: 3 }[tp] ?? 4);
+    out.sort((a, b) => {
+      const ra = rank(a.itemType);
+      const rb = rank(b.itemType);
+      if (ra !== rb) return ra - rb;
+      return b.quantity - a.quantity;
+    });
+    return out;
+  }
+
+  function fertilizerIcon(size) {
+    return `<svg width="${size}" height="${size}" viewBox="0 0 40 40" aria-hidden="true">
+      <rect x="10" y="11" width="20" height="24" rx="6" fill="#3c86b8"/>
+      <rect x="15" y="6" width="10" height="6" rx="2" fill="#25648d"/>
+      <path d="M20 18 C16 23 15 26 15 27.5 A5 5 0 0 0 25 27.5 C25 26 24 23 20 18Z" fill="#d9f0ff"/>
+    </svg>`;
+  }
+
+  function itemIconHtml(entry, size, forDetail) {
+    if (entry.itemType === 'FLOWER_POT') {
+      return `<img src="${BT.potImg(entry.itemKey)}" style="width:${size}px;height:${size + 2}px;object-fit:contain;display:block" alt="" draggable="false">`;
+    }
+    if (entry.itemType === 'SEED' && entry.flowerKey) {
+      return `<span style="display:inline-flex;align-items:center;justify-content:center">${BT.avatar(entry.flowerKey, { size, rarity: rarityOf(entry.flowerKey), grade: entry.grade || undefined })}</span>`;
+    }
+    if (entry.itemType === 'DECORATION') {
+      return `<span class="bag-deco-art" style="width:${size}px;height:${size}px;display:inline-flex;align-items:center;justify-content:center">${typeof decorationSvg === 'function' ? decorationSvg(entry.itemKey) : '🏮'}</span>`;
+    }
+    if (entry.itemType === 'FERTILIZER') return fertilizerIcon(size);
+    if (entry.flowerKey) return `<span style="display:inline-flex">${BT.avatar(entry.flowerKey, { size, rarity: rarityOf(entry.flowerKey) })}</span>`;
+    return fertilizerIcon(size);
+  }
+
+  function catTitle(type) {
+    const found = CATS.find((c) => c[0] === type);
+    return t(found ? found[1] : '物品');
+  }
+
+  function quickActionFor(entry) {
+    if (entry.itemType === 'SEED') return { action: 'sow-item', label: t('去播种') };
+    if (entry.itemType === 'FLOWER_POT') return { action: 'place-pots', label: t('去摆放') };
+    if (entry.itemType === 'DECORATION') return { action: 'place-decor', label: t('去摆放装饰') };
+    return null;
+  }
+
+  function walletHtml() {
+    const w = (view && view.wallet) || {};
+    return `<div class="bag-wallet">
+      <div class="bag-w-metric">
+        <span class="bag-w-icon" style="color:#f5c84c">●</span>
+        <div><div class="bag-w-label">${t('金币')}</div><div class="bag-w-val">${BT.num(w.coins || 0)}</div></div>
+      </div>
+      <div class="bag-w-div"></div>
+      <div class="bag-w-metric">
+        <span class="bag-w-icon" style="color:#c5b0ff">✦</span>
+        <div><div class="bag-w-label">${t('星辰')}</div><div class="bag-w-val">${BT.num(w.stardust || 0)}</div></div>
+      </div>
+      <button type="button" class="bag-w-topup" data-ga="bag-shortcut" data-act="recharge">＋ ${t('充值')}</button>
+    </div>`;
+  }
+
+  function shortcutsHtml() {
+    return `<div class="bag-sc-head"><span class="bag-sc-title">${t('快捷中心')}</span><span class="bag-sc-sub">${t('常用功能一键直达')}</span></div>
+      <div class="bag-shortcuts">${SHORTCUTS.map((s) => `<button type="button" class="bag-sc-btn" data-ga="bag-shortcut" data-act="${s.key}" data-testid="bag-sc-${s.key}">
+        <span class="bag-sc-ic" style="background:${s.bg}">${s.icon}</span><span class="bag-sc-label">${t(s.label)}</span>
+      </button>`).join('')}</div>`;
+  }
+
+  function itemDetailHtml(entry) {
+    const qa = quickActionFor(entry);
+    const meta = entry.itemType === 'FLOWER_POT'
+      ? `${t('已解锁')} · ${catTitle(entry.itemType)}`
+      : `${t('持有 {0}', [entry.quantity])} · ${entry.exclusive ? t('专属种子') : catTitle(entry.itemType)}`;
+    return `<div class="bag-detail" data-testid="bag-detail-card">
+      <div class="bag-detail-top">
+        <div class="bag-detail-icon">${itemIconHtml(entry, 42, true)}</div>
+        <div style="min-width:0;flex:1">
+          <div class="bag-detail-name">${esc(entry.name)}</div>
+          <div class="bag-detail-meta">${esc(meta)}</div>
+        </div>
+        ${qa ? `<button type="button" class="bag-detail-btn" data-ga="bag-item-do" data-act="${qa.action}" data-id="${esc(entry.id)}" data-testid="bag-detail-action">${qa.label}</button>` : ''}
+      </div>
+      <div class="bag-detail-desc">${esc(entry.description || typeHint(entry.itemType))}</div>
+    </div>`;
+  }
+
+  function itemsTabHtml() {
+    const all = collectItems();
+    const filtered = BAG.cat === 'ALL' ? all : all.filter((x) => x.itemType === BAG.cat);
+    let selected = filtered.find((x) => x.id === BAG.selItemId) || filtered[0] || null;
+    const catBar = `<div class="bag-cat-bar">${CATS.map(([k, label]) => `<button type="button" class="bag-cat-chip ${BAG.cat === k ? 'active' : ''}" data-ga="bag-cat" data-cat="${k}">${t(label)}</button>`).join('')}</div>`;
+    const grid = filtered.length
+      ? `<div class="bag-item-grid">${filtered.map((it) => {
+          const sel = selected && selected.id === it.id;
+          const badge = it.itemType === 'FLOWER_POT' ? '' : `<span class="bag-qty">×${it.quantity}</span>`;
+          return `<button type="button" class="bag-cell ${sel ? 'selected' : ''}" data-ga="bag-select-item" data-id="${esc(it.id)}" title="${esc(it.name)}" aria-label="${esc(it.name)}" data-testid="bag-item-cell">${itemIconHtml(it, 38, false)}${badge}</button>`;
+        }).join('')}</div>`
+      : `<div class="bag-empty">${t('这个分类暂时没有物品')}<div style="margin-top:8px;font-size:12px">${t('点击上方「购物」前往商店补充道具吧')}</div></div>`;
+    return `${walletHtml()}${shortcutsHtml()}${catBar}<div class="bag-mid-scroll">${grid}</div>${selected ? itemDetailHtml(selected) : ''}`;
+  }
+
+  function codexTabHtml() {
+    const list = BT.codexList();
+    const rf = BAG.codexRarity;
+    const filtered = list.filter((f) => rf === 'ALL' || f.rarity === rf || (rf === 'LEGENDARY' && f.rarity === 'DIAMOND'));
+    const rarities = [['ALL', '全部'], ['COMMON', '普通'], ['UNCOMMON', '高级'], ['RARE', '稀有'], ['LEGENDARY', '传说/钻石']];
+    const selected = filtered.find((f) => f.key === BAG.selFlowerKey) || filtered.find((f) => f.discovered) || filtered[0] || null;
+    const rBar = `<div class="bag-rarity-bar">${rarities.map(([k, l]) => `<button type="button" class="bag-cat-chip ${rf === k ? 'active' : ''}" data-ga="bag-codex-rarity" data-rarity="${k}">${t(l)}</button>`).join('')}</div>`;
+    const grid = filtered.length
+      ? `<div class="bag-item-grid">${filtered.map((f) => {
+          const sel = selected && selected.key === f.key;
+          return `<button type="button" class="bag-cell ${sel ? 'selected' : ''} ${f.discovered ? '' : 'undiscovered'}" data-ga="bag-select-flower" data-key="${esc(f.key)}" title="${esc(f.discovered ? (f.name || f.key) : t('尚未发现'))}" data-testid="bag-codex-cell">
+            <span class="bag-cell-ic">${f.discovered ? BT.avatar(f.key, { size: 38, rarity: f.rarity }) : '<span style="font-size:27px;color:#7f8878;line-height:1">?</span>'}</span>
+            ${f.discovered ? '<span class="bag-qty" style="background:rgba(30,120,70,.92)">✓</span>' : ''}
+          </button>`;
+        }).join('')}</div>`
+      : `<div class="bag-empty">${t('图鉴数据加载中，请稍候…')}</div>`;
+    let detail = '';
+    if (selected) {
+      const title = selected.discovered ? BT.flowerTitle(selected.key, selected.name) : t('尚未发现');
+      const desc = selected.discovered ? (selected.description || '') : t('在花园中培育或收获后点亮图鉴记录。');
+      const canPlant = selected.discovered && selected.rarity !== 'LEGENDARY' && selected.rarity !== 'DIAMOND';
+      detail = `<div class="bag-detail" data-testid="bag-codex-detail">
+        <div class="bag-detail-top">
+          <div class="bag-detail-icon">${selected.discovered ? BT.avatar(selected.key, { size: 44, rarity: selected.rarity }) : '<span style="font-size:24px">❔</span>'}</div>
+          <div style="min-width:0;flex:1">
+            <div class="bag-detail-name">${esc(title)}</div>
+            <div class="bag-detail-meta">⏱ ${esc(BT.longDur(Number(selected.growSeconds || 0)))}</div>
+          </div>
+          ${canPlant ? `<button type="button" class="bag-detail-btn" data-ga="bag-codex-plant" data-key="${esc(selected.key)}">${t('去种下')}</button>` : ''}
+        </div>
+        <div class="bag-detail-desc">${esc(desc)}</div>
+      </div>`;
+    }
+    return `${rBar}<div class="bag-mid-scroll">${grid}</div>${detail}`;
+  }
+
+  function scenesTabHtml() {
+    let world = { level: 1, tier: 1, tierInfo: { name: '初芽' } };
+    try { world = sceneWorldInfo(view); } catch (_) {}
+    if (!BAG.selScene) BAG.selScene = { zone: (BT.state && BT.state.zone) || 'main', tier: world.tier };
+    let selDef = SCENE_TIERS.find((d) => d.tier === BAG.selScene.tier) || SCENE_TIERS[0];
+    const selZone = BAG.selScene.zone;
+    const selMeta = SCENE_EFFECTS[selZone] || SCENE_EFFECTS.main;
+    const unlocked = selDef.minLevel <= world.level || selDef.tier <= world.tier;
+    const blocks = SCENE_ZONES.map((z) => {
+      const meta = SCENE_EFFECTS[z] || SCENE_EFFECTS.main;
+      const cards = SCENE_TIERS.map((def) => {
+        const isUn = def.minLevel <= world.level || def.tier <= world.tier;
+        const sel = selZone === z && selDef.tier === def.tier;
+        return `<button type="button" class="bag-tier-card ${isUn ? '' : 'locked'} ${sel ? 'selected' : ''}" style="background-image:url('${sceneBackgroundUrl(z, def.tier)}')" data-ga="bag-select-scene" data-zone="${z}" data-tier="${def.tier}" title="${esc(sceneDisplayName(z, def.tier))}" data-testid="bag-scene-tier">
+          <span class="bag-tier-tag">T${def.tier}</span>${isUn ? '' : '<span class="bag-tier-lock">🔒</span>'}
+        </button>`;
+      }).join('');
+      return `<div class="bag-scene-zone"><div style="font-weight:700;font-size:13px;color:var(--bt-gold-bright)">${meta.icon || '🌿'} ${esc(t(SCENE_ZONE_TITLES[z] || z))}</div><div class="bag-scene-tiers">${cards}</div></div>`;
+    }).join('');
+    return `<div class="bag-mid-scroll">${blocks}</div>
+      <div class="bag-detail" data-testid="bag-scene-detail">
+        <div class="bag-detail-top">
+          <div class="bag-detail-thumb" style="background-image:url('${sceneBackgroundUrl(selZone, selDef.tier)}')"></div>
+          <div style="min-width:0;flex:1">
+            <div class="bag-detail-name">${esc(t(sceneDisplayName(selZone, selDef.tier)))}</div>
+            <div class="bag-detail-meta">Lv.${selDef.tier} ${esc(t(selDef.name))} · ${unlocked ? t('已解锁') : t('Lv.{0} 解锁', [selDef.minLevel])}</div>
+          </div>
+          ${unlocked ? `<button type="button" class="bag-detail-btn" data-ga="bag-go-zone" data-zone="${selZone}">${t('前往场景')}</button>` : ''}
+        </div>
+        <div class="bag-detail-desc">${esc(t(selMeta.tagline || ''))}</div>
+      </div>`;
+  }
+
+  BT.modals.backpack = function () {
+    let content = itemsTabHtml();
+    if (BAG.tab === 'seeds') content = codexTabHtml();
+    else if (BAG.tab === 'scenes') content = scenesTabHtml();
+    const seg = `<div class="bt-seg bag-seg">
+      <button type="button" class="bt-seg-btn ${BAG.tab === 'items' ? 'active' : ''}" data-ga="bag-tab" data-tab="items" data-testid="bag-tab-items">${t('背包')}</button>
+      <button type="button" class="bt-seg-btn ${BAG.tab === 'seeds' ? 'active' : ''}" data-ga="bag-tab" data-tab="seeds" data-testid="bag-tab-seeds">${t('花种图鉴')}</button>
+      <button type="button" class="bt-seg-btn ${BAG.tab === 'scenes' ? 'active' : ''}" data-ga="bag-tab" data-tab="scenes" data-testid="bag-tab-scenes">${t('场景图鉴')}</button>
+    </div>`;
+    return BT.modalShell(`${BAG.tab === 'items' ? '🎒 ' + t('我的背包') : BAG.tab === 'seeds' ? '🌺 ' + t('花种图鉴') : '🖼 ' + t('场景图鉴')}`, `${seg}${content}`);
+  };
+
+  function rerenderModal(keepScroll) {
+    if (!BT.modal || BT.modal.type !== 'backpack') return;
+    const prev = document.querySelector('.bt-bag-modal .bag-mid-scroll');
+    const top = prev ? prev.scrollTop : 0;
+    BT.renderModals();
+    if (keepScroll) {
+      const next = document.querySelector('.bt-bag-modal .bag-mid-scroll');
+      if (next) next.scrollTop = top;
+    }
+  }
+
+  function ensureCodexLoaded() {
+    if (!BT.codexList().length && !BAG.codexFetching) {
+      BAG.codexFetching = true;
+      BT.api('GET', '/codex').then((res) => {
+        if (res) { try { view.codex = res; } catch (_) {} }
+      }).catch(() => {}).finally(() => { BAG.codexFetching = false; rerenderModal(false); });
+    }
+  }
+
+  function setBagTab(tab) {
+    BAG.tab = tab;
+    if (tab === 'seeds') ensureCodexLoaded();
+    rerenderModal(false);
+  }
+
+  async function loadFreshBagItems() {
+    if (BAG.fetching) return;
+    BAG.fetching = true;
+    try {
+      const [inv, wal] = await Promise.all([
+        BT.api('GET', '/economy/inventory').catch(() => null),
+        BT.api('GET', '/economy/wallet').catch(() => null),
+      ]);
+      if (inv && Array.isArray(inv.items)) {
+        BAG.itemsCache = inv.items;
+        try { view.inventory = Object.assign({}, view.inventory || {}, inv); } catch (_) {}
+      }
+      if (wal && wal.wallet) {
+        try { view.wallet = wal.wallet; } catch (_) {}
+        if (typeof BT.renderHUD === 'function') BT.renderHUD();
+      }
+    } finally {
+      BAG.fetching = false;
+      rerenderModal(true);
+    }
+  }
+
+  BT.openBackpack = function (tab) {
+    BAG.tab = ['items', 'seeds', 'scenes'].includes(tab) ? tab : 'items';
+    BT.openModal({ type: 'backpack', sizeClass: 'lg bt-bag-modal' });
+    if (BAG.tab === 'seeds') ensureCodexLoaded();
+    loadFreshBagItems();
+  };
+
+  BT.actions['open-backpack'] = function (el) {
+    BT.openBackpack((el && el.dataset && el.dataset.tab) || 'items');
+  };
+
+  const prevNavAction = BT.actions['nav'];
+  BT.actions['nav'] = function (el) {
+    if (el && el.dataset && el.dataset.target === 'backpack') {
+      BT.openBackpack('items');
+      return;
+    }
+    if (prevNavAction) return prevNavAction.apply(this, arguments);
+    BT.go(el.dataset.target);
+  };
+
+  BT.actions['bag-tab'] = (el) => setBagTab(el.dataset.tab || 'items');
+  BT.actions['bag-cat'] = (el) => { BAG.cat = el.dataset.cat || 'ALL'; BAG.selItemId = null; rerenderModal(false); };
+  BT.actions['bag-select-item'] = (el) => { BAG.selItemId = el.dataset.id || null; rerenderModal(true); };
+  BT.actions['bag-select-flower'] = (el) => { BAG.selFlowerKey = el.dataset.key || null; rerenderModal(true); };
+  BT.actions['bag-codex-rarity'] = (el) => { BAG.codexRarity = el.dataset.rarity || 'ALL'; BAG.selFlowerKey = null; rerenderModal(false); };
+  BT.actions['bag-select-scene'] = (el) => { BAG.selScene = { zone: el.dataset.zone, tier: Number(el.dataset.tier) || 1 }; rerenderModal(true); };
+
+  BT.actions['bag-go-zone'] = (el) => {
+    const zone = el.dataset.zone || 'main';
+    BT.closeModal();
+    BT.go('garden');
+    if (typeof BT.switchZone === 'function') BT.switchZone(zone);
+  };
+
+  BT.actions['bag-codex-plant'] = (el) => {
+    const key = el.dataset.key;
+    BT.closeModal();
+    BT.state.armedSeed = { kind: 'species', flowerKey: key, grade: null };
+    BT.state.tray = 'seeds';
+    BT.state.seedBagTab = 'species';
+    BT.state.decorKey = null;
+    BT.go('garden');
+    BT.renderContent();
+  };
+
+  function goGardenWithTray(tray) {
+    BT.closeModal();
+    BT.state.tray = tray;
+    if (tray === 'seeds') {
+      const hasExclusive = ((view && view.breeding && view.breeding.seeds) || []).some((s) => !s.consumedAt);
+      BT.state.seedBagTab = hasExclusive ? 'seeds' : 'species';
+    }
+    BT.go('garden');
+    BT.renderContent();
+  }
+
+  function goRechargeShop() {
+    BT.closeModal();
+    BT.state.showGiftPacks = true;
+    BT.go('shop');
+    BT.renderContent();
+    const jump = () => {
+      const el = document.querySelector('.shop-gift-drawer') || document.getElementById('shop-gift-packs');
+      if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    };
+    setTimeout(jump, 260);
+    setTimeout(jump, 1050);
+  }
+
+  BT.actions['bag-shortcut'] = (el) => {
+    const act = el.dataset.act;
+    if (act === 'shop') { BT.closeModal(); BT.go('shop'); }
+    else if (act === 'recharge') goRechargeShop();
+    else if (act === 'photo') BT.openModal({ type: 'bagPhotoStudio', sizeClass: 'lg' });
+    else if (act === 'sow') goGardenWithTray('seeds');
+    else if (act === 'pots') goGardenWithTray('pots');
+    else if (act === 'decor') goGardenWithTray('decor');
+    else if (act === 'flowerCodex') setBagTab('seeds');
+    else if (act === 'sceneCodex') setBagTab('scenes');
+  };
+
+  BT.actions['bag-item-do'] = (el) => {
+    const id = el.dataset.id || '';
+    const all = collectItems();
+    const item = all.find((x) => x.id === id);
+    if (!item) { goGardenWithTray('seeds'); return; }
+    if (item.itemType === 'SEED') {
+      BT.closeModal();
+      if (item.exclusive) {
+        BT.state.armedSeed = { kind: 'bag', seedId: item.seedId, flowerKey: item.flowerKey, grade: item.grade || null, groupKey: item.groupKey };
+        BT.state.seedBagTab = 'seeds';
+      } else if (item.flowerKey) {
+        BT.state.armedSeed = { kind: 'species', flowerKey: item.flowerKey, grade: null };
+        BT.state.seedBagTab = 'species';
+      } else {
+        BT.state.armedSeed = null;
+      }
+      BT.state.tray = 'seeds';
+      BT.state.decorKey = null;
+      BT.go('garden');
+      BT.renderContent();
+    } else if (item.itemType === 'FLOWER_POT') {
+      goGardenWithTray('pots');
+    } else if (item.itemType === 'DECORATION') {
+      goGardenWithTray('decor');
+    }
+  };
+
+  // ---------------- 花屿写真：花园实景明信片（纯前端生成，可下载高清 PNG） ----------------
+  const PHOTO_STYLES = [
+    { name: '香槟雅金', bg: '#0d261d', line: '#e8c778', title: '#fff1cf', sub: '#d9c391' },
+    { name: '森野晨光', bg: '#f6efdc', line: '#2d5c46', title: '#1f4a37', sub: '#5d6b52' },
+    { name: '星夜秘境', bg: '#141c38', line: '#9fb8ff', title: '#e4ebff', sub: '#9fb8ff' },
+  ];
+  BAG.photo.zone = (BT.state && BT.state.zone) || 'main';
+
+  BT.modals.bagPhotoStudio = function () {
+    setTimeout(drawBagPhoto, 30);
+    const stIdx = BAG.photo.style % PHOTO_STYLES.length;
+    const zoneBtns = SCENE_ZONES.map((z) => `<button type="button" class="bt-seg-btn ${BAG.photo.zone === z ? 'active' : ''}" data-ga="bag-photo-zone" data-zone="${z}">${t(SCENE_ZONE_TITLES[z] || z)}</button>`).join('');
+    const styleBtns = PHOTO_STYLES.map((s, i) => `<button type="button" class="bt-seg-btn ${stIdx === i ? 'active' : ''}" data-ga="bag-photo-style" data-style="${i}">${t(s.name)}</button>`).join('');
+    const body = `<div style="display:flex;justify-content:center"><div style="width:fit-content;border-radius:14px;overflow:hidden;box-shadow:0 14px 34px rgba(0,0,0,.4);background:#0d261d;line-height:0">
+        <canvas id="bag-photo-canvas" width="1080" height="760" style="width:auto;max-width:100%;max-height:min(42vh,380px);height:auto;display:block"></canvas>
+      </div></div>
+      <div style="margin-top:12px;display:flex;flex-direction:column;gap:10px">
+        <div><div class="bt-muted" style="font-size:12px;margin-bottom:5px">${t('相纸主题')}</div><div class="bt-seg">${styleBtns}</div></div>
+        <div><div class="bt-muted" style="font-size:12px;margin-bottom:5px">${t('拍摄场景')}</div><div class="bt-seg">${zoneBtns}</div></div>
+        <div class="bt-muted" style="font-size:12px">${t('以当前花园场景实景冲洗明信片写真，可直接保存到本地相册。')}</div>
+      </div>`;
+    const foot = `<button type="button" class="bt-btn" data-ga="open-backpack">${t('返回背包')}</button>
+      <button type="button" class="bt-btn bt-btn-primary" data-ga="bag-photo-save" data-testid="bag-photo-save">💾 ${t('保存高清写真')}</button>`;
+    return BT.modalShell('📷 ' + t('花屿写真'), body, foot);
+  };
+
+  function drawBagPhoto() {
+    const canvas = document.getElementById('bag-photo-canvas');
+    if (!canvas || !canvas.getContext) return;
+    const ctx = canvas.getContext('2d');
+    const st = PHOTO_STYLES[BAG.photo.style % PHOTO_STYLES.length];
+    let tier = 1;
+    try { tier = sceneWorldInfo(view).tier || 1; } catch (_) {}
+    const zone = BAG.photo.zone || 'main';
+
+    ctx.fillStyle = st.bg;
+    ctx.fillRect(0, 0, 1080, 760);
+    // 先画临时底色，图片加载后再绘制实景
+    const drawArt = (img) => {
+      ctx.save();
+      roundRectPath(ctx, 34, 34, 1012, 576, 14);
+      ctx.clip();
+      if (img) {
+        const iw = img.width || 1200;
+        const ih = img.height || 800;
+        const scale = Math.max(1012 / iw, 576 / ih);
+        const dw = iw * scale;
+        const dh = ih * scale;
+        ctx.drawImage(img, 34 + (1012 - dw) / 2, 34 + (576 - dh) / 2, dw, dh);
+      } else {
+        const g = ctx.createLinearGradient(0, 0, 1080, 760);
+        g.addColorStop(0, '#2a5c47');
+        g.addColorStop(1, '#10281e');
+        ctx.fillStyle = g;
+        ctx.fillRect(34, 34, 1012, 576);
+      }
+      const grad = ctx.createLinearGradient(0, 410, 0, 610);
+      grad.addColorStop(0, 'rgba(6,20,14,0)');
+      grad.addColorStop(1, 'rgba(6,20,14,0.72)');
+      ctx.fillStyle = grad;
+      ctx.fillRect(34, 400, 1012, 210);
+      ctx.fillStyle = '#fff4d4';
+      ctx.font = 'bold 38px "PingFang SC", "Noto Sans CJK SC", serif';
+      ctx.fillText(t(sceneDisplayName(zone, tier)), 66, 576);
+      ctx.restore();
+      ctx.strokeStyle = st.line;
+      ctx.lineWidth = 2.5;
+      roundRectPath(ctx, 34, 34, 1012, 576, 14);
+      ctx.stroke();
+
+      // 底部明信片文字区
+      const nick = (view && view.account && (view.account.nickname || view.account.username)) || t('花匠');
+      ctx.fillStyle = st.title;
+      ctx.font = 'bold 30px "PingFang SC", "Noto Sans CJK SC", sans-serif';
+      ctx.fillText(`${nick} · ${t('花屿写真')}`, 40, 668);
+      ctx.fillStyle = st.sub;
+      ctx.font = '19px "PingFang SC", "Noto Sans CJK SC", sans-serif';
+      ctx.fillText(`Bloomtopia · ${t(SCENE_ZONE_TITLES[zone] || zone)} · Lv.${tier}`, 40, 704);
+      const now = new Date();
+      const dateStr = `${now.getFullYear()}.${String(now.getMonth() + 1).padStart(2, '0')}.${String(now.getDate()).padStart(2, '0')}`;
+      ctx.font = 'bold 26px Georgia, serif';
+      ctx.fillStyle = st.line;
+      ctx.textAlign = 'right';
+      ctx.fillText(dateStr, 1042, 668);
+      ctx.font = '18px Georgia, serif';
+      ctx.fillText('BLOOMTOPIA POSTCARD', 1042, 700);
+      ctx.textAlign = 'left';
+      canvas.dataset.ready = '1';
+    };
+    drawArt(null);
+    const img = new Image();
+    img.onload = () => drawArt(img);
+    img.src = sceneBackgroundUrl(zone, tier);
+  }
+
+  function roundRectPath(ctx, x, y, w, h, r) {
+    ctx.beginPath();
+    ctx.moveTo(x + r, y);
+    ctx.arcTo(x + w, y, x + w, y + h, r);
+    ctx.arcTo(x + w, y + h, x, y + h, r);
+    ctx.arcTo(x, y + h, x, y, r);
+    ctx.arcTo(x, y, x + w, y, r);
+    ctx.closePath();
+  }
+
+  BT.actions['bag-photo-style'] = (el) => {
+    BAG.photo.style = Number(el.dataset.style) || 0;
+    BT.renderModals();
+  };
+  BT.actions['bag-photo-zone'] = (el) => {
+    BAG.photo.zone = el.dataset.zone || 'main';
+    BT.renderModals();
+  };
+  BT.actions['bag-photo-save'] = () => {
+    const canvas = document.getElementById('bag-photo-canvas');
+    if (!canvas) return;
+    try {
+      const url = canvas.toDataURL('image/png');
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `花屿写真-${new Date().toISOString().slice(0, 10)}.png`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      toast(t('写真已保存到本地'));
+    } catch (e) {
+      toast(t('保存失败，请稍后重试'), true);
+    }
+  };
+})();

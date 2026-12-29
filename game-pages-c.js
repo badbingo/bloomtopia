@@ -9,6 +9,7 @@
   // ==========================================================================
   BT.pages.more = function () {
     const cards = [
+      { id: 'backpack', icon: '🎒', title: '背包中心', sub: '物品宫格 · 快捷功能 · 双图鉴与写真' },
       { id: 'floristry', icon: '💐', title: '花艺工坊', sub: '搭配花束 · 花艺评分订单', bg: "url('./assets/cinematic/cine-s3-heart.jpg')" },
       { id: 'market', icon: '🌹', title: '鲜花集市', sub: '出售分解 · 挂牌交易 · 拍卖' },
       { id: 'story', icon: '📖', title: '花园物语', sub: '晚星与阿屿 · 主线记忆剧情', bg: "url('./assets/cinematic/cine-s5-lantern.jpg')" },

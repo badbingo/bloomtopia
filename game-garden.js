@@ -814,6 +814,7 @@
 
             <div class="bt-stage-dock">
               <div class="bt-dock-group">
+                <button type="button" class="bt-dock-btn" data-ga="open-backpack" data-bag-entry="dock">🎒 ${t('背包')}</button>
                 <button type="button" class="bt-dock-btn ${s.tray === 'pots' && !s.decorKey ? 'active' : ''}" data-ga="toggle-tray" data-tray="pots" data-guide-id="dock-pots">🪴 ${t('花盆架')}</button>
                 <button type="button" class="bt-dock-btn ${s.tray === 'seeds' ? 'active' : ''}" data-ga="toggle-tray" data-tray="seeds" data-guide-id="dock-seeds">🌱 ${t('种子袋')}</button>
                 <button type="button" class="bt-dock-btn ${s.tray === 'decor' ? 'active' : ''}" data-ga="toggle-tray" data-tray="decor" data-guide-id="dock-decor">🏮 ${t('装饰')}</button>

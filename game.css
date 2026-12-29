@@ -1391,3 +1391,72 @@ html, body.bt-body {
   .bt-tool-fab .bt-wc-btn-img { width: 36px; height: 26px; }
   .bt-tray { max-height: min(240px, 34vh); }
 }
+
+/* ================= 背包快捷中心（图标宫格 + 下方详情 + 快捷方式 + 双图鉴） ================= */
+.bt-modal.bt-bag-modal { max-width: 760px; height: min(830px, calc(100vh - 36px)); max-height: calc(100vh - 36px); }
+.bt-modal.bt-bag-modal .bt-modal-head { flex-shrink: 0; }
+.bt-modal.bt-bag-modal .bt-modal-body { display: flex; flex-direction: column; flex: 1; min-height: 0; overflow: hidden; padding: 14px 18px 0; }
+.bag-seg { display: flex; width: 100%; }
+.bag-seg .bt-seg-btn { flex: 1; font-size: 13.5px; padding: 8px 6px; }
+.bag-wallet { display: flex; align-items: center; gap: 13px; background: linear-gradient(135deg, #103128, #071d16); border: 1px solid rgba(232,199,120,.45); border-radius: 16px; padding: 11px 14px; box-shadow: 0 6px 18px rgba(0,0,0,.25); margin-top: 12px; }
+.bag-w-metric { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.bag-w-icon { width: 32px; height: 32px; border-radius: 50%; display: grid; place-items: center; font-size: 16px; background: rgba(255,255,255,.08); flex-shrink: 0; }
+.bag-w-label { font-size: 11px; color: var(--bt-muted); line-height: 1.2; }
+.bag-w-val { font-size: 17px; font-weight: 800; color: var(--bt-gold-bright); line-height: 1.2; white-space: nowrap; }
+.bag-w-div { width: 1px; height: 30px; background: rgba(255,255,255,.14); flex-shrink: 0; }
+.bag-w-topup { margin-left: auto; flex-shrink: 0; border: 0; border-radius: 999px; background: linear-gradient(135deg, #f5d888, #d6aa48); color: #123325; font-size: 12.5px; font-weight: 800; padding: 7px 12px; cursor: pointer; }
+.bag-sc-head { display: flex; justify-content: space-between; align-items: baseline; margin: 12px 0 7px; }
+.bag-sc-title { font-size: 12.5px; font-weight: 800; color: #f0cf78; }
+.bag-sc-sub { font-size: 11px; color: var(--bt-muted); }
+.bag-shortcuts { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px 8px; }
+.bag-sc-btn { background: transparent; border: 0; padding: 1px 0; display: flex; flex-direction: column; align-items: center; gap: 4px; cursor: pointer; }
+.bag-sc-ic { width: 42px; height: 40px; border-radius: 12px; display: grid; place-items: center; font-size: 19px; box-shadow: 0 4px 10px rgba(0,0,0,.28), inset 0 0 0 1px rgba(255,255,255,.22); transition: transform .15s ease; }
+.bag-sc-btn:hover .bag-sc-ic { transform: translateY(-2px); }
+.bag-sc-label { font-size: 11.5px; font-weight: 600; color: #eef5ee; white-space: nowrap; }
+.bag-cat-bar { display: flex; gap: 6px; overflow-x: auto; padding: 10px 0 8px; scrollbar-width: none; border-bottom: 1px solid rgba(232,199,120,.12); flex-shrink: 0; }
+.bag-cat-bar::-webkit-scrollbar { display: none; }
+.bag-cat-chip { flex-shrink: 0; border-radius: 999px; border: 1px solid rgba(255,255,255,.13); background: rgba(255,255,255,.06); color: #e8f0ea; font-size: 12px; font-weight: 700; padding: 5px 11px; cursor: pointer; }
+.bag-cat-chip.active { background: linear-gradient(135deg, #f2d582, #d8ae4e); color: #0e2b20; border-color: transparent; }
+.bag-mid-scroll { flex: 1; min-height: 110px; overflow-y: auto; padding: 10px 2px 8px; scrollbar-width: thin; }
+.bag-item-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(66px, 1fr)); gap: 8px; }
+.bag-cell { position: relative; aspect-ratio: 1/1; border-radius: 13px; background: linear-gradient(160deg, #fffaf0, #eae0c7); border: 1.5px solid rgba(255,255,255,.45); box-shadow: 0 3px 8px rgba(0,0,0,.25); cursor: pointer; display: flex; align-items: center; justify-content: center; padding: 7px; transition: transform .13s ease, border-color .13s ease; }
+.bag-cell:hover { transform: translateY(-2px); }
+.bag-cell.selected { border: 2.5px solid #e8b642; box-shadow: 0 0 0 3px rgba(240,195,92,.25), 0 4px 12px rgba(0,0,0,.3); transform: scale(1.04); }
+.bag-cell.undiscovered { opacity: .8; }
+.bag-cell-ic { display: flex; align-items: center; justify-content: center; width: 100%; height: 100%; pointer-events: none; }
+.bag-qty { position: absolute; right: 3px; bottom: 3px; background: rgba(14,43,32,.92); color: #fff3d6; font-size: 10px; font-weight: 800; border-radius: 999px; padding: 1px 5px; line-height: 1.3; pointer-events: none; }
+.bag-deco-art .deco-svg { width: 100% !important; height: 100% !important; object-fit: contain; display: block; }
+.bag-empty { text-align: center; color: var(--bt-muted); padding: 28px 10px; font-size: 13px; }
+.bag-detail { flex-shrink: 0; background: linear-gradient(145deg, #fffaf0, #efe4c9); color: #243128; border-radius: 18px; padding: 12px 14px; margin-bottom: 14px; box-shadow: 0 8px 22px rgba(0,0,0,.28); border: 1px solid rgba(232,199,120,.65); }
+.bag-detail-top { display: flex; align-items: center; gap: 11px; }
+.bag-detail-icon { width: 54px; height: 54px; border-radius: 12px; background: rgba(173,209,165,.38); display: flex; align-items: center; justify-content: center; flex-shrink: 0; overflow: hidden; }
+.bag-detail-name { font-size: 15px; font-weight: 800; color: #1d2c23; line-height: 1.25; }
+.bag-detail-meta { font-size: 12px; font-weight: 700; color: #a87924; margin-top: 2px; }
+.bag-detail-desc { font-size: 12.5px; color: #5d6356; line-height: 1.5; margin: 7px 0 0; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.bag-detail-btn { flex-shrink: 0; border: 0; border-radius: 999px; background: #163f31; color: #fff; font-size: 12.5px; font-weight: 700; padding: 8px 14px; cursor: pointer; white-space: nowrap; text-decoration: none; display: inline-flex; align-items: center; justify-content: center; }
+.bag-detail-btn.ghost { background: rgba(22,63,49,.1); color: #163f31; }
+.bag-detail-btn:disabled { opacity: .5; cursor: not-allowed; }
+.bag-detail-thumb { width: 76px; height: 54px; border-radius: 10px; background-size: cover; background-position: center; flex-shrink: 0; border: 1px solid rgba(22,63,49,.2); }
+.bag-rarity-bar { display: flex; gap: 5px; flex-wrap: wrap; margin-bottom: 8px; flex-shrink: 0; }
+.bag-scene-zone { margin-bottom: 13px; }
+.bag-scene-tiers { display: grid; grid-template-columns: repeat(5, 1fr); gap: 8px; margin-top: 6px; }
+.bag-tier-card { aspect-ratio: 4/3; border-radius: 10px; background-size: cover; background-position: center; position: relative; cursor: pointer; border: 2px solid rgba(255,255,255,.2); overflow: hidden; padding: 0; }
+.bag-tier-card.locked { filter: grayscale(1) brightness(.72); }
+.bag-tier-card.selected { border-color: #f0c35c; box-shadow: 0 0 0 2px rgba(240,195,92,.38); }
+.bag-tier-tag { position: absolute; left: 4px; top: 4px; background: rgba(8,24,18,.8); color: #f5dc9e; font-size: 10px; font-weight: 700; padding: 1px 5px; border-radius: 6px; }
+.bag-tier-lock { position: absolute; inset: 0; display: grid; place-items: center; font-size: 18px; }
+@media (max-width: 640px) {
+  .bt-modal-backdrop { padding: 10px; }
+  .bt-modal.bt-bag-modal { height: calc(100vh - 20px); max-height: calc(100vh - 20px); border-radius: 20px; }
+  .bt-modal.bt-bag-modal .bt-modal-body { padding: 10px 12px 0; }
+  .bag-item-grid { grid-template-columns: repeat(5, 1fr); gap: 6px; }
+  .bag-cell { padding: 4px; border-radius: 11px; }
+  .bag-sc-ic { width: 38px; height: 36px; font-size: 17px; }
+  .bag-sc-label { font-size: 11px; }
+  .bag-scene-tiers { grid-template-columns: repeat(3, 1fr); }
+  .bag-wallet { gap: 8px; padding: 9px 10px; }
+  .bag-w-val { font-size: 15px; }
+  .bag-detail { padding: 10px; }
+  .bag-detail-icon { width: 46px; height: 46px; }
+}
+
