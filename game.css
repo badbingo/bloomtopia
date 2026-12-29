@@ -1392,6 +1392,18 @@ html, body.bt-body {
   .bt-tray { max-height: min(240px, 34vh); }
 }
 
+/* 纯书包插画入口：直接放在画面上，无圆形按钮底 */
+.bt-bag-stage-btn { position: absolute; left: 12px; top: 62px; z-index: 38; width: 66px; padding: 0; margin: 0; background: transparent; border: 0; cursor: pointer; transition: transform .16s ease; -webkit-tap-highlight-color: transparent; }
+.bt-bag-stage-btn img { width: 100%; height: auto; display: block; pointer-events: none; filter: drop-shadow(0 6px 10px rgba(0,0,0,.42)); }
+.bt-bag-stage-btn:hover { transform: scale(1.06); }
+.bt-bag-stage-btn:active { transform: scale(.95); }
+@media (max-width: 640px) {
+  .bt-bag-stage-btn { left: 8px; top: 58px; width: 50px; }
+}
+.bt-bag-top-btn { display: inline-flex; align-items: center; justify-content: center; width: 34px; height: 34px; padding: 0; margin: 0; background: transparent; border: 0; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.bt-bag-top-btn img { width: 30px; height: 32px; object-fit: contain; display: block; filter: drop-shadow(0 2px 4px rgba(0,0,0,.45)); transition: transform .15s ease; }
+.bt-bag-top-btn:hover img { transform: scale(1.1); }
+
 /* ================= 背包快捷中心（图标宫格 + 下方详情 + 快捷方式 + 双图鉴） ================= */
 .bt-modal.bt-bag-modal { max-width: 760px; height: min(830px, calc(100vh - 36px)); max-height: calc(100vh - 36px); }
 .bt-modal.bt-bag-modal .bt-modal-head { flex-shrink: 0; }

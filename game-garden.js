@@ -805,6 +805,7 @@
                 <button type="button" class="bt-tool-fab" data-ga="bt-batch-water" title="${esc(t('批量照料 · 一键浇水'))}"><span style="font-size:20px">💧</span><span class="bt-fab-mini-label">${t('批量浇水')}</span></button>
                 <button type="button" class="bt-tool-fab wc-fab" id="bt-watering-can-btn" data-guide-id="watering-can-btn" title="${esc(t('按住拖动浇水壶到花盆上方，停 1 秒喷水'))}"><img class="bt-wc-btn-img" src="./assets/ui/watering-can.png" alt=""/><span class="bt-fab-mini-label">${t('浇水壶')}</span></button>
               </div>` : ''}
+              ${!s.photoMode ? `<button type="button" class="bt-bag-stage-btn" data-ga="open-backpack" data-bag-entry="stage" title="${esc(t('我的背包 · 快捷中心'))}" aria-label="${esc(t('背包'))}" data-testid="stage-backpack-btn"><img src="./assets/ui/backpack-bag.png" alt=""/></button>` : ''}
             </div>
 
             ${s.armedSeed ? `<div class="bt-plant-armed-bar" style="margin-top:12px">
@@ -814,7 +815,6 @@
 
             <div class="bt-stage-dock">
               <div class="bt-dock-group">
-                <button type="button" class="bt-dock-btn" data-ga="open-backpack" data-bag-entry="dock">🎒 ${t('背包')}</button>
                 <button type="button" class="bt-dock-btn ${s.tray === 'pots' && !s.decorKey ? 'active' : ''}" data-ga="toggle-tray" data-tray="pots" data-guide-id="dock-pots">🪴 ${t('花盆架')}</button>
                 <button type="button" class="bt-dock-btn ${s.tray === 'seeds' ? 'active' : ''}" data-ga="toggle-tray" data-tray="seeds" data-guide-id="dock-seeds">🌱 ${t('种子袋')}</button>
                 <button type="button" class="bt-dock-btn ${s.tray === 'decor' ? 'active' : ''}" data-ga="toggle-tray" data-tray="decor" data-guide-id="dock-decor">🏮 ${t('装饰')}</button>

@@ -481,7 +481,7 @@
         <div style="display:none">${wallet.dew}</div>
       </div>
       <div class="bt-hud-actions">
-        <button type="button" class="bt-icon-btn" data-ga="open-backpack" data-bag-entry="hud" title="${t('我的背包 · 快捷中心')}" aria-label="${t('背包')}" style="font-size:17px">🎒</button>
+        <button type="button" class="bt-bag-top-btn" data-ga="open-backpack" data-bag-entry="hud" title="${t('我的背包 · 快捷中心')}" aria-label="${t('背包')}"><img src="./assets/ui/backpack-bag.png" alt=""/></button>
         <button type="button" id="btn-lang" class="bt-icon-btn bt-lang-btn lang-chip" data-ga="toggle-lang" aria-label="Switch language">${langLabel}</button>
         <button type="button" class="bt-icon-btn" data-ga="nav" data-target="notifications" title="${BT.t('通知')}">🔔${unread ? `<span class="bt-notify-dot">${unread > 99 ? '99+' : unread}</span>` : ''}</button>
         <button type="button" class="bt-icon-btn" data-ga="nav" data-target="tasks" title="${BT.t('任务中心')}">${claimableTasks ? '🎁' : '☀️'}${claimableTasks ? `<span class="bt-notify-dot">${claimableTasks > 99 ? '99+' : claimableTasks}</span>` : ''}</button>
