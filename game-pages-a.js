@@ -798,6 +798,8 @@
     if (res) { await BT.loadCoreExtras(true); BT.renderAll(); }
   };
   BT.actions['task-claim-all-daily'] = async () => {
+    const list = BT.core?.tasksToday?.daily?.tasks || [];
+    if (!list.some((q) => q.canClaim)) { toast(t('暂无可领取的奖励')); return; }
     await BT.act(() => BT.api('POST', '/tasks/daily/claim-all', {}), t('所有可领取的每日奖励已收入囊中！'));
   };
   BT.actions['task-chest'] = async (el) => {

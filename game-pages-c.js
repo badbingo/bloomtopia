@@ -101,7 +101,15 @@
   };
   BT.actions['resident-interact'] = (el) => BT.act(async () => {
     const r = await BT.api('POST', `/world/residents/${encodeURIComponent(el.dataset.key)}/interact`, {});
-    if (r) setTimeout(() => BT.openModal({ type: 'simpleHtml', title: t('住民心语'), html: `<div style="text-align:center"><p style="font-family:var(--bt-serif);font-size:16px;color:var(--bt-gold-bright)">“${esc(r.dialogue || r.quote || r.message || '')}”</p><div style="margin-top:10px">${BT.rewardHtml(r.rewards, false)}</div></div>` }), 60);
+    if (r) setTimeout(() => {
+      const line = r.dialogue || r.quote || r.message || t('……');
+      const reward = r.reward || r.rewards;
+      const extras = [];
+      if (r.affinity !== undefined && r.affinity !== null) extras.push(`${t('好感')} ${r.affinity} · Lv.${r.level || 1}`);
+      if (Number(r.acceleratedJobs) > 0) extras.push(t('花园授粉加速 {0} 秒', [r.acceleratedSeconds || 120]));
+      if (r.leveledUp) extras.push(t('好感升级！'));
+      BT.openModal({ type: 'simpleHtml', title: t('住民心语'), html: `<div style="text-align:center"><div style="font-size:34px;margin-bottom:2px">${esc((r.name || '花').slice(0, 1))}</div><p style="font-family:var(--bt-serif);font-size:16px;color:var(--bt-gold-bright);line-height:1.7">“${esc(line)}”</p><div class="bt-muted" style="font-size:11.5px;margin-top:6px">${esc(r.name || '')}${extras.length ? ' · ' + esc(extras.join(' · ')) : ''}</div><div style="margin-top:10px">${BT.rewardHtml(reward, false)}</div></div>` });
+    }, 60);
     return r;
   }, null, { after: () => BT.ensure('worldFull', () => BT.api('GET', '/world'), { force: true }) });
 

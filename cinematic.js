@@ -339,6 +339,68 @@
       lastCheck: 0, lastLang: lang(),
     };
 
+    // ---------- 序章断点续播：刷新/切后台重载后回到原处，不重播已看内容 ----------
+    const CINE_CK_KEY = 'bloomtopia-cine-progress-v1';
+    function saveCineProgress() {
+      if (opts.isReplay || st.closed) return;
+      try {
+        const snap = {
+          v: 1,
+          step: st.step === 'memory' ? 'grow' : st.step,
+          scene: st.scene,
+          line: st.line,
+          burnPhase: st.burnPhase,
+          burnLit: st.burnLit.slice(),
+          burnOpen: st.burnOpen,
+          burnLine: st.burnLine,
+          memIdx: st.memIdx,
+          memLine: st.memLine,
+        };
+        localStorage.setItem(CINE_CK_KEY, JSON.stringify(snap));
+      } catch (e) { /* ignore */ }
+    }
+    function clearCineProgress() {
+      try { localStorage.removeItem(CINE_CK_KEY); } catch (e) { /* ignore */ }
+    }
+    function readCineProgress() {
+      try {
+        const raw = localStorage.getItem(CINE_CK_KEY);
+        if (!raw) return null;
+        const snap = JSON.parse(raw);
+        return snap && snap.v === 1 ? snap : null;
+      } catch (e) { return null; }
+    }
+    function restoreCineProgress() {
+      const snap = readCineProgress();
+      if (!snap) return false;
+      const step = snap.step;
+      if (step === 'film' || step === 'climax') {
+        st.step = step;
+        st.scene = Math.min(Math.max(0, Number(snap.scene) || 0), ACTS.length - 1);
+        st.line = Math.max(0, Number(snap.line) || 0);
+        st.typed = 0;
+        renderFilmLike();
+        return true;
+      }
+      if (step === 'burn') {
+        st.step = 'burn';
+        st.burnPhase = snap.burnPhase === 'epilogue' ? 'epilogue' : 'embers';
+        st.burnLit = Array.isArray(snap.burnLit)
+          ? snap.burnLit.map(Number).filter((i) => [0, 1, 2].includes(i))
+          : [];
+        st.burnOpen = snap.burnOpen == null ? null : Number(snap.burnOpen);
+        st.burnLine = Math.max(0, Number(snap.burnLine) || 0);
+        st.burnTyped = 0;
+        renderBurn();
+        return true;
+      }
+      if (step === 'plant') { st.step = 'plant'; st.plantErr = null; renderPlant(); return true; }
+      if (step === 'gift') { st.step = 'gift'; st.giftReward = null; renderGift(); return true; }
+      if (step === 'convert') { st.step = 'convert'; renderConvert(); return true; }
+      // grow / bloom 由 resumeIfGrowing 按服务端任务状态恢复
+      return false;
+    }
+
     // ---------- Canvas 星尘 / 花瓣 ----------
     const canvas = $('[data-c2-canvas]');
     const ctx = canvas.getContext('2d');
@@ -572,6 +634,7 @@
       if (st.step === 'memory') {
         if (st.memLine < seq.length - 1) {
           st.memLine += 1; st.typed = 0;
+          saveCineProgress();
           renderFilmLike();
         } else {
           closeMemory();
@@ -580,6 +643,7 @@
       }
       if (st.line < seq.length - 1) {
         st.line += 1; st.typed = 0;
+        saveCineProgress();
         renderFilmLike();
       }
     }
@@ -603,6 +667,7 @@
       st.burnOpen = null;
       st.burnLine = 0;
       st.burnTyped = 0;
+      saveCineProgress();
       flash();
       chime('burn');
       renderBurn();
@@ -653,6 +718,7 @@
       st.burnOpen = idx;
       st.burnLine = 0;
       st.burnTyped = 0;
+      saveCineProgress();
       chime('spark');
       renderBurn();
     }
@@ -664,6 +730,7 @@
       st.burnOpen = null;
       st.burnLine = 0;
       st.burnTyped = 0;
+      saveCineProgress();
       chime('burn');
       if (st.burnLit.length >= 3) {
         clearTimeout(st.burnTimer);
@@ -672,6 +739,7 @@
           st.burnPhase = 'epilogue';
           st.burnLine = 0;
           st.burnTyped = 0;
+          saveCineProgress();
           flash();
           chime('bloom');
           renderBurn();
@@ -684,6 +752,7 @@
       clearTimeout(st.burnTimer);
       st.step = 'plant';
       st.line = 0; st.typed = 0; st.plantErr = null;
+      saveCineProgress();
       flash();
       chime('plant');
       renderPlant();
@@ -705,6 +774,7 @@
       if (st.burnLine < list.length - 1) {
         st.burnLine += 1;
         st.burnTyped = 0;
+        saveCineProgress();
         renderBurn();
         return;
       }
@@ -833,9 +903,12 @@
       st.finishAt = now + Math.max(rem, 0) * 1000;
       st.remaining = Math.max(rem, 0);
       st.busy = false;
+      saveCineProgress();
       // 新规则：种子需浇水激活后才随时间成熟；进入 60 秒唤醒演出时自动浇一次水
-      if (!st.autoWatered && st.plotIndex !== undefined && st.plotIndex !== null) {
+      const needAutoWater = !st.autoWatered && st.plotIndex !== undefined && st.plotIndex !== null && !(job && job.waterActivated === true);
+      if (needAutoWater) {
         st.autoWatered = true;
+        st.waterApiDone = true;
         api().request('POST', `/garden/plots/${st.plotIndex}/water`, {}).then(() => api().request('GET', '/garden')).then((g) => {
           if (st.closed || st.step !== 'grow') return;
           const j2 = (g.plots || []).find((pl) => Number(pl.index) === Number(st.plotIndex))?.job;
@@ -899,7 +972,11 @@
       st.rainTimer = setTimeout(() => rainEl.classList.remove('active'), 2800);
       chime('plant');
       toastNote(L('土是暖的……我能听见你的心跳。别走开，让我陪你待一会儿。'));
-      try { await api().request('POST', `/garden/plots/${st.plotIndex}/water`, {}); } catch (e) { /* 视觉反馈优先 */ }
+      // 序章进入生长时已自动浇过一次水，重复调用会返回 ALREADY_WATERED，这里只在尚未浇过时请求
+      if (!st.waterApiDone && !(st.job && st.job.waterActivated === true)) {
+        st.waterApiDone = true;
+        try { await api().request('POST', `/garden/plots/${st.plotIndex}/water`, {}); } catch (e) { /* 视觉反馈优先 */ }
+      }
       renderGrow();
     }
 
@@ -935,6 +1012,7 @@
       st.step = 'bloom';
       st.remaining = 0;
       st.shownMem = [true, true, true];
+      saveCineProgress();
       // 花开前 0.85 秒静默：整座岛屏住呼吸，随后光与声音一起醒来
       st.bloomSilent = true;
       renderBloom();
@@ -1000,6 +1078,7 @@
     function enterClimax() {
       st.step = 'climax';
       st.line = 0; st.typed = 0;
+      saveCineProgress();
       renderFilmLike();
     }
 
@@ -1186,6 +1265,7 @@
     async function finishNow(extra) {
       if (st.closed) return;
       st.closed = true;
+      clearCineProgress();
       clearInterval(st.interval);
       cancelAnimationFrame(raf);
       window.removeEventListener('resize', resize);
@@ -1257,7 +1337,7 @@
         const act = actEl.dataset.c2Act;
         if (act === 'nextScene') {
           if (st.step === 'climax') { openGiftStep(); return; }
-          if (st.scene < ACTS.length - 1) { st.scene += 1; st.line = 0; st.typed = 0; flash(); renderFilmLike(); }
+          if (st.scene < ACTS.length - 1) { st.scene += 1; st.line = 0; st.typed = 0; saveCineProgress(); flash(); renderFilmLike(); }
           else enterBurnStep();
         } else if (act === 'burnOrb') {
           tapBurnOrb(Number(actEl.dataset.idx || 0));
@@ -1277,7 +1357,7 @@
         } else if (act === 'openGift') {
           openGift();
         } else if (act === 'giftNext') {
-          if (isGuest()) { st.step = 'convert'; renderConvert(); }
+          if (isGuest()) { st.step = 'convert'; saveCineProgress(); renderConvert(); }
           else finishNow();
         } else if (act === 'showBind') {
           st.bindOpen = true; st.bindMsg = ''; renderConvert();
@@ -1327,6 +1407,7 @@
     function openGiftStep() {
       st.step = 'gift';
       st.giftReward = null;
+      saveCineProgress();
       renderGift();
     }
 
@@ -1405,8 +1486,19 @@
     // 先预载人物原画，保证切幕不闪白
     Object.values(ART).forEach((u) => { const img = new Image(); img.src = u; });
     setBg(ART.s1, true);
-    renderFilmLike();
-    if (!opts.isReplay) resumeIfGrowing();
+    (async () => {
+      if (!opts.isReplay) {
+        const resumedJob = await Promise.race([
+          resumeIfGrowing(),
+          new Promise((resolve) => setTimeout(() => resolve(false), 2500)),
+        ]);
+        if (resumedJob) return;
+        if (restoreCineProgress()) return;
+        const snap = readCineProgress();
+        if (snap && (snap.step === 'grow' || snap.step === 'bloom')) { enterClimax(); return; }
+      }
+      renderFilmLike();
+    })();
   }
 
   window.BloomCinematic = { mount };

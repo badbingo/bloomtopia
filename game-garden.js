@@ -1255,27 +1255,41 @@
     document.querySelectorAll('.bt-drag-over').forEach((n) => n.classList.remove('bt-drag-over'));
   });
 
+  function dropStageRect(ev) {
+    const stage = document.getElementById('bt-stage');
+    if (!stage) return null;
+    const rect = stage.getBoundingClientRect();
+    if (ev.clientX < rect.left || ev.clientX > rect.right || ev.clientY < rect.top || ev.clientY > rect.bottom) return null;
+    return { stage, rect };
+  }
+  function plotNodeAtPoint(ev) {
+    const fromTarget = ev.target && ev.target.closest && ev.target.closest('.bt-plot-node');
+    if (fromTarget) return fromTarget;
+    const el = document.elementFromPoint(ev.clientX, ev.clientY);
+    return el && el.closest ? el.closest('.bt-plot-node') : null;
+  }
+
   document.addEventListener('dragover', (ev) => {
     if (!BT._dragSeed && !BT._dragPotKey) return;
-    const stage = ev.target.closest && ev.target.closest('#bt-stage');
-    if (!stage) return;
+    const hit = dropStageRect(ev);
+    if (!hit) return;
     ev.preventDefault();
     ev.dataTransfer.dropEffect = BT._dragSeed ? 'copyMove' : 'copy';
     document.querySelectorAll('.bt-plot-node.bt-drag-over').forEach((n) => n.classList.remove('bt-drag-over'));
-    const plotNode = ev.target.closest('.bt-plot-node');
+    const plotNode = plotNodeAtPoint(ev);
     if (plotNode) plotNode.classList.add('bt-drag-over');
   });
 
   document.addEventListener('drop', async (ev) => {
-    const stage = ev.target.closest && ev.target.closest('#bt-stage');
-    if (!stage) return;
+    const hit = dropStageRect(ev);
+    if (!hit) return;
     ev.preventDefault();
     BT._suppressStageClickUntil = Date.now() + 400;
     document.querySelectorAll('.bt-plot-node.bt-drag-over').forEach((n) => n.classList.remove('bt-drag-over'));
-    const rect = stage.getBoundingClientRect();
+    const { stage, rect } = hit;
     const zone = BT.state.zone;
     const norm = lawnNormalizedFromPointClamped(zone, ((ev.clientX - rect.left) / rect.width) * 100, ((ev.clientY - rect.top) / rect.height) * 100);
-    const plotNode = ev.target.closest('.bt-plot-node');
+    const plotNode = plotNodeAtPoint(ev);
     const seed = BT._dragSeed;
     const potKey = BT._dragPotKey;
     BT._dragSeed = null;
@@ -1904,7 +1918,7 @@
       TDrag.seed = seed;
       TDrag.potKey = null;
     }
-  }, { passive: true });
+  }, { passive: false });
 
   function updateTDragHoverGlow(x, y) {
     document.querySelectorAll('.bt-drop-hover').forEach((n) => n.classList.remove('bt-drop-hover'));

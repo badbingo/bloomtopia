@@ -88,7 +88,7 @@
     };
 
     return `
-      <div class="bt-banner" style="background-image:url('./assets/ui/banner-tasks.jpg'), url('./assets/scenes/main_t1.jpg')">
+      <div class="bt-banner" style="background-image:url('./assets/ui/banner-event.jpg'), url('./assets/scenes/main_t1.jpg')">
         <div>
           <h1>📅 ${t('每日签到福利')}</h1>
           <p>${t('累计签到永不清零、漏签不清零。前 7 次签到领专属七日新芽礼（含星芒券十连与限定花盆），第 8 次起自动进入 30 日循环花朝礼！')}</p>
