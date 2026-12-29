@@ -332,7 +332,10 @@
 
     if (job && info) {
       const refH = pot ? pot.bloomTarget : 104;
-      const factor = STAGE_FACTOR[info.stage] || 1.2;
+      const isRareSvgStage = flowerSpeciesRarity(job.flowerKey) === 'RARE' && info.stage !== 'bloom' && !info.diamond;
+      const factor = isRareSvgStage
+        ? ({ seed: 1.05, sprout: 0.95, bud: 0.82 }[info.stage] || 0.82)
+        : (STAGE_FACTOR[info.stage] || 1.2);
       const artHpx = refH * factor * (info.diamond ? 1.08 : 1);
       const artH = cq(artHpx);
       const artW = cq(artHpx * 1.05);

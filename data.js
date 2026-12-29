@@ -1148,6 +1148,8 @@ function resolvePremiumFlowerArt(flowerKey, opts = {}) {
     };
   }
   if (rarity !== 'RARE') return null;
+  // 种子 / 嫩芽 / 花苞阶段用内联 SVG 绘制，避免 Bud 自带花器图与花盆重叠或把种子画成小盆栽
+  if (stage !== 'bloom') return null;
   const species = resolveRareSpecies(flowerKey, traits);
   const variantB = rareVariantB(species, flowerKey, traits);
   const baseName = variantB ? `Rare${species}B` : `Rare${species}`;
