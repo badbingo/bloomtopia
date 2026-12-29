@@ -413,23 +413,29 @@
       </div>
       ${monthlyBar}
       ${upgHtml.join('')}
-      <div class="bt-grid" style="grid-template-columns:repeat(auto-fill,minmax(245px,1fr));gap:12px">
+      <div class="bt-pack-grid">
         ${packs.map((pk) => {
           const desc = pk.description ? t(pk.description) : '';
           const perks = (pk.perks || []).slice(0, 3);
-          return `<div class="bt-card bt-card-pad" style="display:flex;flex-direction:column">
-            <div class="bt-between" style="margin-bottom:6px;gap:6px">
-              <b style="font-size:14px;color:var(--bt-gold-bright)">${iconFor(pk.kind)} ${esc(pk.name || '')}</b>
-              <span class="bt-badge bt-badge-gold" style="font-size:12px">${esc(pk.price || '')}</span>
+          const kind = pk.kind || 'default';
+          const tag = pk.tag ? t(pk.tag) : '';
+          const isMonthly = kind === 'monthly_dew' || kind === 'gardening_assistant';
+          const ribbon = kind === 'first_charge' ? t('首充限定') : kind === 'monthly_dew' ? t('超值月卡') : kind === 'gardening_assistant' ? t('尊享典藏') : kind === 'season_pass' ? t('赛季限定') : kind === 'season_pass_deluxe' ? t('典藏季票') : '';
+          const cta = pk.owned && isMonthly ? t('去 App 续费') : pk.owned ? t('已拥有') : isMonthly ? t('去 App 开通') : t('去 App 购买');
+          const showFirst = pk.firstPurchaseAvailable && !tag.includes('首购双倍');
+          return `<div class="bt-pack-card pk-${esc(kind)}${pk.owned ? ' is-owned' : ''}">
+            <div class="bt-pack-deco">${iconFor(kind)}</div>
+            <div class="bt-pack-head">
+              <span class="bt-pack-emblem">${iconFor(kind)}</span>
+              <b class="bt-pack-name">${esc(pk.name || '')}</b>
+              ${pk.owned ? `<span class="bt-pack-owned">✓ ${pk.entitlementKey ? t('已开通') : t('已购买')}</span>` : ribbon ? `<span class="bt-pack-ribbon">${esc(ribbon)}</span>` : ''}
             </div>
-            ${pk.tag ? `<div style="font-size:11px;color:#6ee7a0;margin-bottom:4px">${esc(pk.tag)}${pk.firstPurchaseAvailable ? ' · ' + t('首购双倍') : ''}</div>` : ''}
-            <div class="bt-muted" style="font-size:11.5px;line-height:1.5;flex:1;margin-bottom:8px">${esc(desc)}</div>
-            ${perks.length ? `<div style="font-size:11px;color:var(--bt-gold);margin-bottom:10px;line-height:1.5">✦ ${perks.map((x) => esc(t(x))).join('<br>✦ ')}</div>` : ''}
-            <div class="bt-between" style="gap:6px">
-              ${pk.owned ? `<span class="bt-badge bt-badge-jade" style="font-size:11px">✓ ${pk.entitlementKey ? t('已开通') : t('已购买')}</span>` : `<span class="bt-muted" style="font-size:10.5px">${esc(pk.kind === 'monthly_dew' || pk.kind === 'gardening_assistant' ? t('月卡可续费') : '')}</span>`}
-              <button type="button" class="bt-btn bt-btn-xs ${pk.kind === 'monthly_dew' || pk.kind === 'gardening_assistant' ? 'bt-btn-primary' : ''}" data-ga="p2-iap-guide" data-sku="${esc(pk.productId || '')}" data-name="${esc(pk.name || '')}">
-                ${pk.owned && (pk.kind === 'monthly_dew' || pk.kind === 'gardening_assistant') ? t('去 App 续费') : t('去 App 购买')}
-              </button>
+            ${(tag || showFirst) ? `<div class="bt-pack-badges">${tag ? `<span class="bt-pack-tag">${esc(tag)}</span>` : ''}${showFirst ? `<span class="bt-pack-first">${t('首购双倍')}</span>` : ''}</div>` : ''}
+            <div class="bt-pack-desc">${esc(desc)}</div>
+            ${perks.length ? `<div class="bt-pack-perks">✦ ${perks.map((x) => esc(t(x))).join('<br>✦ ')}</div>` : ''}
+            <div class="bt-pack-foot">
+              <span class="bt-pack-price">${esc(pk.price || '')}</span>
+              <button type="button" class="bt-btn bt-btn-sm bt-pack-cta" data-ga="p2-iap-guide" data-sku="${esc(pk.productId || '')}" data-name="${esc(pk.name || '')}">${esc(cta)}</button>
             </div>
           </div>`;
         }).join('')}
