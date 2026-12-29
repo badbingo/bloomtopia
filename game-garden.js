@@ -265,22 +265,8 @@
     );
   };
 
-  BT.waterAll = async function () {
-    const targets = (view.garden?.plots || []).filter((p) => p.job && !p.job.deadAt && Number(p.job.moisture ?? 100) < 98 && p.job.state !== 'READY');
-    if (!targets.length) {
-      toast(t('没有需要浇水的花（土壤水分都很充足）'));
-      return;
-    }
-    await BT.act(
-      async () => {
-        let n = 0;
-        for (const p of targets) {
-          try { await BT.api('POST', `/garden/plots/${p.index}/water`, {}); n++; } catch (e) {}
-        }
-        return n;
-      },
-      (n) => t('已为 {0} 盆花浇水', [n])
-    );
+  BT.waterAll = function () {
+    if (typeof BT.openBatchCare === 'function') BT.openBatchCare('water');
   };
 
   BT.bloomBurst = async function () {
@@ -822,7 +808,7 @@
                 <div style="position:absolute;inset:0;pointer-events:auto">${renderDecoNodes(zone)}</div>
               </div>
               ${!s.photoMode ? `<div class="bt-stage-toolrail">
-                <button type="button" class="bt-tool-fab" data-ga="bt-batch-water" title="${esc(t('批量照料 · 一键浇水'))}"><span style="font-size:20px">💧</span><span class="bt-fab-mini-label">${t('批量浇水')}</span></button>
+                <button type="button" class="bt-tool-fab" data-ga="bt-batch-water" title="${esc(t('批量照料 · 一键浇水'))}"><span style="font-size:20px">💧</span><span class="bt-fab-mini-label">${t('批量照料')}</span></button>
                 <button type="button" class="bt-tool-fab wc-fab" id="bt-watering-can-btn" data-guide-id="watering-can-btn" title="${esc(t('把水壶拖到花盆上松手即可浇花'))}" style="touch-action:none"><img class="bt-wc-btn-img" src="./assets/ui/watering-can.png" alt="" draggable="false"/><span class="bt-fab-mini-label">${t('浇花')}</span></button>
               </div>` : ''}
               ${!s.photoMode ? `<button type="button" class="bt-bag-stage-btn" data-ga="open-backpack" data-bag-entry="stage" title="${esc(t('我的背包 · 快捷中心'))}" aria-label="${esc(t('背包'))}" data-testid="stage-backpack-btn"><img src="./assets/ui/backpack-bag.png" alt=""/></button>` : ''}
@@ -841,7 +827,7 @@
               </div>
               <div class="bt-dock-group">
                 <button type="button" class="bt-dock-btn burst ${BT.core.burst?.available ? 'ready' : ''}" data-ga="bloom-burst" title="${t('晨露唤醒：全园剩余生长时间推进 20%（最多 60 分钟）')}">🌅 <span class="bt-dock-label-sm-hide">${BT.core.burst?.available ? t('晨露唤醒') : t('晨露已用')}</span></button>
-                <button type="button" class="bt-dock-btn" data-ga="water-all">💧 <span class="bt-dock-label-sm-hide">${t('一键浇水')}</span></button>
+                <button type="button" class="bt-dock-btn" data-ga="water-all" title="${esc(t('打开批量照料：智能浇水与一键施肥'))}">✨ <span class="bt-dock-label-sm-hide">${t('批量照料')}</span></button>
                 <button type="button" class="bt-dock-btn ${readyAll ? 'active' : ''}" data-ga="harvest-all" style="${readyAll ? 'border-color:var(--bt-gold);color:var(--bt-gold-bright)' : ''}">🧺 ${t('收获')}${readyAll ? ` (${readyAll})` : ''}</button>
               </div>
             </div>
@@ -1990,5 +1976,603 @@
 
 
   window.addEventListener('resize', () => syncTrayBurst());
+
+  // ==========================================================================
+  // 智能批量照料面板 & 多盆同步浇水 / 施肥动画
+  // ==========================================================================
+  const BC_ITEM_META = {
+    fertilizer_growth: { name: '速生营养液', c1: '#67d8ff', c2: '#2477e8', glow: 'rgba(95,200,255,.5)', benefit: '补养分 + 缩短生长时间 15%', note: '库存' },
+    fertilizer_bloom: { name: '盛放精华', c1: '#ffaddb', c2: '#c93d95', glow: 'rgba(255,130,205,.5)', benefit: '补养分 + 缩短生长时间 30%', note: '库存' },
+    basic_fertilizer: { name: '基础花肥', c1: '#9cf2a6', c2: '#2f9d55', glow: 'rgba(120,235,150,.5)', benefit: '只补养分 15，不缩短时间', note: '金币购买' },
+  };
+
+  function bcEnsureStyle() {
+    if (document.getElementById('bt-bc-style')) return;
+    const st = document.createElement('style');
+    st.id = 'bt-bc-style';
+    st.textContent = `
+      .bt-bc-panel { margin: -4px; }
+      .bt-bc-head { display:flex; align-items:flex-start; gap:12px; padding:20px 22px 14px; border-bottom:1px solid rgba(232,199,120,.18); background:linear-gradient(135deg,rgba(232,199,120,.10),rgba(20,56,40,.25)); position:relative; }
+      .bt-bc-head-ic { width:46px; height:46px; border-radius:50%; flex:none; display:grid; place-items:center; font-size:22px; background:radial-gradient(circle at 35% 30%, #2f7d5c, #123f2c); border:1.5px solid rgba(242,211,122,.65); box-shadow:0 0 18px rgba(232,199,120,.25); color:#f5d984; }
+      .bt-bc-title-row { display:flex; align-items:center; gap:8px; flex-wrap:wrap; font-family:var(--bt-serif); font-size:20px; font-weight:800; color:#f5dfa0; }
+      .bt-bc-pass { font-size:10.5px; font-family:var(--bt-sans, sans-serif); font-weight:700; padding:3px 9px; border-radius:99px; background:linear-gradient(90deg,#f3d27a,#d8ad44); color:#2b1f06; letter-spacing:.3px; }
+      .bt-bc-sub { font-size:12px; color:rgba(220,238,225,.78); margin-top:4px; line-height:1.5; }
+      .bt-bc-close { position:absolute; top:18px; right:18px; width:30px; height:30px; border-radius:50%; border:1px solid rgba(255,255,255,.14); background:rgba(255,255,255,.07); color:#eaf5ec; cursor:pointer; font-size:13px; }
+      .bt-bc-close:hover { background:rgba(255,255,255,.14); }
+      .bt-bc-body { padding:16px 22px 20px; }
+      .bt-bc-tabs { display:flex; gap:6px; padding:5px; border-radius:14px; background:rgba(4,18,12,.62); border:1px solid rgba(232,199,120,.18); margin-bottom:16px; }
+      .bt-bc-tab { flex:1; padding:10px 8px; border-radius:10px; border:none; background:transparent; color:#cfe3d5; font-size:14px; font-weight:700; cursor:pointer; transition:all .2s; }
+      .bt-bc-tab.active { background:linear-gradient(90deg,#f4d57e,#d9b14b); color:#2b2007; box-shadow:0 4px 14px rgba(232,199,120,.25); }
+      .bt-bc-card { border-radius:18px; padding:18px 16px 16px; background:radial-gradient(ellipse at 50% 22%, rgba(64,142,104,.30), rgba(10,34,24,.72) 72%); border:1.5px solid rgba(232,199,120,.42); box-shadow:inset 0 1px 0 rgba(255,255,255,.06); text-align:center; }
+      .bt-bc-hero-img { width:112px; height:80px; object-fit:contain; margin:0 auto 6px; filter:drop-shadow(0 8px 18px rgba(0,0,0,.38)) drop-shadow(0 0 18px rgba(140,220,255,.28)); }
+      .bt-bc-card h4 { margin:4px 0 8px; font-family:var(--bt-serif); font-size:18px; color:#f4e2a8; }
+      .bt-bc-desc { font-size:12.5px; color:rgba(220,238,226,.8); line-height:1.6; max-width:390px; margin:0 auto 14px; }
+      .bt-bc-stats { display:grid; grid-template-columns:repeat(3,1fr); gap:9px; }
+      .bt-bc-stat { border-radius:13px; padding:10px 6px; background:rgba(255,255,255,.06); border:1px solid rgba(255,255,255,.09); }
+      .bt-bc-stat b { display:block; font-size:17px; color:#f6e6b3; }
+      .bt-bc-stat.blue b { color:#8ee0ff; }
+      .bt-bc-stat.green b { color:#8ef0b6; }
+      .bt-bc-stat span { display:block; font-size:11px; color:rgba(215,232,220,.72); margin-top:3px; }
+      .bt-bc-opts { display:flex; flex-direction:column; gap:9px; margin-bottom:12px; }
+      .bt-bc-opt { display:flex; align-items:center; gap:12px; padding:11px 13px; border-radius:14px; background:rgba(8,28,19,.58); border:1.5px solid rgba(255,255,255,.10); cursor:pointer; text-align:left; color:inherit; transition:all .18s; }
+      .bt-bc-opt:hover { border-color:rgba(232,199,120,.4); }
+      .bt-bc-opt.active { border-color:#e8c778; background:linear-gradient(90deg,rgba(232,199,120,.15),rgba(20,58,40,.6)); box-shadow:0 0 18px rgba(232,199,120,.14); }
+      .bt-bc-opt.empty { opacity:.55; }
+      .bt-bc-opt-info { flex:1; min-width:0; }
+      .bt-bc-opt-name { display:flex; align-items:center; gap:6px; font-size:13.5px; font-weight:700; color:#f3e3af; }
+      .bt-bc-opt-sub { font-size:11.5px; color:rgba(210,230,216,.78); margin-top:3px; }
+      .bt-bc-opt-cost { text-align:right; font-size:12.5px; font-weight:700; color:#a8ecc0; white-space:nowrap; }
+      .bt-bc-opt-cost.coin { color:#f4d27b; }
+      .bt-bc-opt-cost small { display:block; font-size:10.5px; font-weight:500; color:rgba(215,232,220,.68); margin-top:2px; }
+      .bt-bc-rec { font-size:9.5px; padding:1px 6px; border-radius:99px; background:rgba(110,231,160,.18); color:#8ef0b6; border:1px solid rgba(110,231,160,.35); }
+      .bt-bc-detail { border-radius:14px; padding:11px 14px; background:rgba(6,22,15,.58); border:1px solid rgba(232,199,120,.2); margin-bottom:12px; font-size:12.5px; }
+      .bt-bc-detail-row { display:flex; justify-content:space-between; align-items:center; padding:4px 0; color:rgba(222,238,226,.85); }
+      .bt-bc-detail-row b { color:#f4e2a8; font-weight:700; }
+      .bt-bc-warn { font-size:12px; line-height:1.5; color:#f5cf7d; background:rgba(232,175,60,.10); border:1px solid rgba(232,175,60,.28); border-radius:11px; padding:8px 11px; margin-bottom:12px; }
+      .bt-bc-warn.red { color:#ffad9e; background:rgba(255,95,75,.10); border-color:rgba(255,95,75,.28); }
+      .bt-bc-confirm { border-radius:14px; padding:13px 14px; background:rgba(232,199,120,.10); border:1.5px solid rgba(232,199,120,.42); margin-bottom:14px; font-size:13px; line-height:1.6; color:#f6e7bd; }
+      .bt-bc-foot { display:flex; justify-content:flex-end; gap:10px; flex-wrap:wrap; }
+      .bt-bc-btn-main { flex:1; min-width:180px; padding:12px 18px; border-radius:13px; border:1px solid #f5dc93; background:linear-gradient(135deg,#f6d981,#c99c34); color:#2a1d04; font-size:14px; font-weight:800; cursor:pointer; box-shadow:0 6px 20px rgba(232,199,120,.26); }
+      .bt-bc-btn-main:hover { filter:brightness(1.06); }
+      .bt-bc-btn-main:disabled { opacity:.42; cursor:not-allowed; box-shadow:none; filter:none; }
+      .bt-bc-btn-sub { padding:12px 16px; border-radius:13px; border:1px solid rgba(255,255,255,.18); background:rgba(255,255,255,.06); color:#e3f0e6; font-size:13px; font-weight:600; cursor:pointer; }
+      #bt-batch-fx-root { position:fixed; inset:0; pointer-events:none; z-index:99990; overflow:hidden; }
+      .bt-bf-can { position:absolute; left:0; top:0; will-change:transform,opacity; filter:drop-shadow(0 10px 14px rgba(10,35,25,.34)); }
+      .bt-bf-can img { width:100%; height:100%; object-fit:contain; display:block; }
+      .bt-bf-bottle { position:absolute; left:0; top:0; will-change:transform,opacity; filter:drop-shadow(0 8px 12px rgba(8,32,20,.4)); }
+      .bt-bf-burst { position:fixed; width:0; height:0; pointer-events:none; z-index:99992; }
+      .bt-bf-burst .glow { position:absolute; left:-44px; top:-44px; width:88px; height:88px; border-radius:50%; background:radial-gradient(circle,rgba(255,238,170,.65),rgba(120,235,165,.2) 45%,transparent 70%); animation:btBfGlow 1.35s ease-out forwards; }
+      .bt-bf-burst .ring { position:absolute; left:-26px; top:-10px; width:52px; height:20px; border-radius:50%; border:2px solid rgba(255,232,150,.85); animation:btBfRing 1.2s ease-out forwards; }
+      .bt-bf-burst .sp { position:absolute; font-style:normal; font-size:14px; left:-7px; top:-7px; animation:btBfSpark 1.25s ease-out forwards; }
+      .bt-bf-burst .pill { position:absolute; left:0; top:-26px; transform:translateX(-50%); white-space:nowrap; padding:3px 10px; border-radius:99px; font-size:11px; font-weight:700; color:#fff5cf; background:rgba(14,52,34,.88); border:1px solid rgba(242,211,122,.7); box-shadow:0 4px 12px rgba(0,0,0,.3); animation:btBfPill 1.35s ease-out forwards; }
+      @keyframes btBfGlow { 0%{transform:scale(.4);opacity:0} 25%{transform:scale(1.1);opacity:1} 100%{transform:scale(1.6);opacity:0} }
+      @keyframes btBfRing { 0%{transform:scale(.5);opacity:.9} 100%{transform:scale(2.3);opacity:0} }
+      @keyframes btBfSpark { 0%{transform:translate(0,0) scale(.4);opacity:0} 20%{opacity:1;transform:translate(calc(var(--tx) * .35), calc(var(--ty) * .35)) scale(1)} 100%{transform:translate(var(--tx),var(--ty)) scale(.8);opacity:0} }
+      @keyframes btBfPill { 0%{opacity:0;transform:translate(-50%,8px)} 22%{opacity:1;transform:translate(-50%,0)} 78%{opacity:1;transform:translate(-50%,-8px)} 100%{opacity:0;transform:translate(-50%,-16px)} }
+    `;
+    document.head.appendChild(st);
+  }
+
+  function bcBottleSvg(kind, w) {
+    const meta = BC_ITEM_META[kind] || BC_ITEM_META.basic_fertilizer;
+    w = w || 42;
+    const h = Math.round(w * 1.32);
+    const sym = kind === 'fertilizer_growth' ? '⚡' : kind === 'fertilizer_bloom' ? '✿' : '🌿';
+    return `<svg width="${w}" height="${h}" viewBox="0 0 60 80" style="display:block;overflow:visible">
+      <defs><linearGradient id="bcg-${kind}" x1="0" y1="0" x2="1" y2="1">
+        <stop offset="0%" stop-color="${meta.c1}"/><stop offset="100%" stop-color="${meta.c2}"/>
+      </linearGradient></defs>
+      <rect x="19" y="4" width="22" height="10" rx="3" fill="#b98545" stroke="#f1cf87" stroke-width="1.2"/>
+      <path d="M22 14 h16 v9 c8 3 12 9 12 18 v26 c0 6-4 10-10 10 H20 c-6 0-10-4-10-10 V41 c0-9 4-15 12-18 z" fill="url(#bcg-${kind})" stroke="rgba(255,255,255,.8)" stroke-width="1.5"/>
+      <path d="M17 30 c-2 4-2 9-2 14 v16" stroke="rgba(255,255,255,.55)" stroke-width="3" stroke-linecap="round" fill="none"/>
+      <rect x="13" y="38" width="34" height="25" rx="6" fill="rgba(252,248,232,.92)" stroke="rgba(90,60,20,.2)" stroke-width="1"/>
+      <text x="30" y="55" text-anchor="middle" font-size="15">${sym}</text>
+    </svg>`;
+  }
+
+  function bcNeedsWater(job) {
+    return !!(job && !job.deadAt && job.state !== 'READY' && job.state !== 'HARVESTED' && Number(job.moisture ?? 100) < 95);
+  }
+  function bcNeedsFert(job) {
+    return !!(job && !job.deadAt && job.state !== 'READY' && job.state !== 'HARVESTED' && Number(job.nutrients ?? 100) < 95);
+  }
+  function bcStock(itemKey) {
+    if (itemKey === 'basic_fertilizer') return Infinity;
+    const it = (view.inventory?.items || []).find((x) => x.itemKey === itemKey);
+    return it ? Number(it.quantity || 0) : 0;
+  }
+  function bcCoins() { return Number(view.wallet?.coins || 0) || 0; }
+
+  function bcDefaultItemKey() {
+    if (bcStock('fertilizer_growth') > 0) return 'fertilizer_growth';
+    if (bcStock('fertilizer_bloom') > 0) return 'fertilizer_bloom';
+    return 'basic_fertilizer';
+  }
+
+  function bcComputePlan(m) {
+    const plots = view.garden?.plots || [];
+    const wWater = plots.filter((p) => p.unlocked !== false && bcNeedsWater(p.job));
+    const wFert = plots.filter((p) => p.unlocked !== false && bcNeedsFert(p.job));
+    const mode = m.tab === 'fertilize' ? 'fertilize' : 'water';
+    const itemKey = m.itemKey || bcDefaultItemKey();
+    const coins = bcCoins();
+    let usePots = 0, maxCoins = 0, maxItems = null, costText = '';
+    if (mode === 'water') {
+      usePots = wWater.length;
+      costText = t('免费');
+    } else if (itemKey === 'basic_fertilizer') {
+      usePots = Math.min(wFert.length, Math.floor(coins / 15));
+      maxCoins = usePots * 15;
+      costText = maxCoins > 0 ? `${maxCoins} ${t('金币')}` : t('免费');
+    } else {
+      const stock = bcStock(itemKey);
+      usePots = Math.min(wFert.length, stock);
+      maxItems = usePots;
+      maxCoins = 0;
+      costText = usePots > 0 ? `${t('营养液')} ${usePots} ${t('瓶')}` : t('0 瓶');
+    }
+    return { mode, itemKey, needy: mode === 'water' ? wWater.length : wFert.length, skipped: plots.filter((p) => p.job && p.unlocked !== false && !p.job.deadAt && p.job.state !== 'READY' && p.job.state !== 'HARVESTED').length - (mode === 'water' ? wWater.length : wFert.length), usePots, maxCoins, maxItems, costText, coins };
+  }
+
+  BT.openBatchCare = function (mode) {
+    bcEnsureStyle();
+    BT.openModal({ type: 'batchCare', tab: mode === 'fertilize' ? 'fertilize' : 'water', sizeClass: 'md' });
+  };
+
+  BT.modals.batchCare = (m) => {
+    bcEnsureStyle();
+    const tab = m.tab === 'fertilize' ? 'fertilize' : 'water';
+    const plan = bcComputePlan(m);
+    const itemKey = m.itemKey || plan.itemKey;
+    const tabBtn = (key, icon, label) => `<button type="button" class="bt-bc-tab ${tab === key ? 'active' : ''}" data-ga="bc-tab" data-tab="${key}">${icon} ${label}</button>`;
+    let body = '';
+    let foot = '';
+
+    if (tab === 'water') {
+      body += `<div class="bt-bc-card">
+        <img class="bt-bc-hero-img" src="./assets/ui/watering-can.png" alt=""/>
+        <h4>${t('为口渴的花田浇水')}</h4>
+        <p class="bt-bc-desc">${t('自动挑选全园生长中且水分低于 95% 的花田浇水，所有缺水花上方会同时出现水壶浇水；水分充足的自动跳过。')}</p>
+        <div class="bt-bc-stats">
+          <div class="bt-bc-stat blue"><b>${plan.needy} ${t('盆')}</b><span>${t('本次浇水')}</span></div>
+          <div class="bt-bc-stat"><b>${Math.max(0, plan.skipped)} ${t('盆')}</b><span>${t('充足跳过')}</span></div>
+          <div class="bt-bc-stat green"><b>${t('免费')}</b><span>${t('金币花费')}</span></div>
+        </div>
+      </div>`;
+      foot = `<button type="button" class="bt-bc-btn-sub" data-ga="close-modal">${t('取消')}</button>
+        <button type="button" class="bt-bc-btn-main" data-ga="bc-run-water" ${plan.needy === 0 || m.running ? 'disabled' : ''}>💧 ${plan.needy > 0 ? t('开始浇水（{0} 盆）', [plan.needy]) : t('所有花水分都很充足')}</button>`;
+    } else {
+      if (!m._itemInited) { m.itemKey = bcDefaultItemKey(); m._itemInited = true; }
+      const ik = m.itemKey || bcDefaultItemKey();
+      const stockGrowth = bcStock('fertilizer_growth');
+      const stockBloom = bcStock('fertilizer_bloom');
+      const stocks = { fertilizer_growth: stockGrowth, fertilizer_bloom: stockBloom, basic_fertilizer: Infinity };
+      const optCard = (key) => {
+        const meta = BC_ITEM_META[key];
+        const isItem = key !== 'basic_fertilizer';
+        const st = stocks[key];
+        const empty = isItem && st <= 0;
+        const perCost = key === 'basic_fertilizer' ? t('15 金币/盆') : t('1 瓶/盆');
+                const rightSub = isItem ? (st > 0 ? t('库存 {0} 瓶', [st]) : t('库存不足')) : t('用金币补足');
+        return `<button type="button" class="bt-bc-opt ${ik === key ? 'active' : ''} ${empty ? 'empty' : ''}" data-ga="bc-pick-item" data-key="${key}">
+          ${bcBottleSvg(key, 40)}
+          <div class="bt-bc-opt-info">
+            <div class="bt-bc-opt-name">${t(meta.name)} ${key === 'fertilizer_growth' && stockGrowth > 0 ? `<span class="bt-bc-rec">${t('优先用库存')}</span>` : ''}</div>
+            <div class="bt-bc-opt-sub">${t(meta.benefit)}</div>
+          </div>
+          <div class="bt-bc-opt-cost ${key === 'basic_fertilizer' ? 'coin' : ''}">${perCost}<small>${rightSub}</small></div>
+        </button>`;
+      };
+      body += `<div class="bt-bc-opts">${['fertilizer_growth', 'fertilizer_bloom', 'basic_fertilizer'].map(optCard).join('')}</div>`;
+      const p = bcComputePlan(m);
+      const meta = BC_ITEM_META[ik];
+      const fertConsumeTxt = ik === 'basic_fertilizer' ? t('0 瓶（用金币施肥）') : t('{0} 瓶', [p.usePots]);
+      const coinTxt = ik === 'basic_fertilizer' ? `${p.maxCoins} ${t('金币')}` : `0 ${t('金币（用背包库存）')}`;
+      body += `<div class="bt-bc-detail">
+        <div class="bt-bc-detail-row"><span>${t('本次施肥花田（仅选养分低于 95% 的）')}</span><b>${p.usePots} ${t('盆')}</b></div>
+        <div class="bt-bc-detail-row"><span>${t('消耗肥料')}</span><b>${t(meta.name)} × ${fertConsumeTxt}</b></div>
+        <div class="bt-bc-detail-row"><span>${t('消耗金币')}</span><b>${coinTxt}</b></div>
+      </div>`;
+
+      if (p.needy === 0) {
+        body += `<div class="bt-bc-warn">${t('所有生长中的花养分都很充足，不需要施肥哦。')}</div>`;
+      } else if (ik !== 'basic_fertilizer' && bcStock(ik) < p.needy) {
+        body += `<div class="bt-bc-warn">${t('背包「{0}」只有 {1} 瓶，本次最多为 {2} 盆施肥；剩余 {3} 盆本次不动、不会多扣。', [t(meta.name), bcStock(ik), p.usePots, p.needy - p.usePots])}</div>`;
+      } else if (ik === 'basic_fertilizer' && p.maxCoins < p.needy * 15) {
+        const enough = p.maxCoins >= 15;
+        body += `<div class="bt-bc-warn ${enough ? '' : 'red'}">${enough ? t('当前金币 {0}，本次预算严格封顶 {1} 金币（为 {2} 盆施肥），绝不会超支；也可以改用背包营养液（不花金币）。', [p.coins, p.maxCoins, p.usePots]) : t('当前金币不足 15（现有 {0} 金币），无法购买基础花肥；若背包有营养液可直接免费使用。', [p.coins])}</div>`;
+      }
+
+      if (m.confirming && p.usePots > 0) {
+        body += `<div class="bt-bc-confirm">🌿 ${ik === 'basic_fertilizer'
+          ? t('确认花费 {0} 金币为 {1} 盆缺肥的花施肥吗？系统会严格按此预算封顶。', [p.maxCoins, p.usePots])
+          : t('确认消耗背包里 {0} 瓶「{1}」（不花金币）为 {2} 盆花施肥吗？', [p.usePots, t(meta.name), p.usePots])}</div>`;
+      }
+
+      if (m.confirming) {
+        foot = `<button type="button" class="bt-bc-btn-sub" data-ga="bc-unconfirm">${t('再想想')}</button>
+          <button type="button" class="bt-bc-btn-main" data-ga="bc-run-fert">✓ ${t('确认施肥')}</button>`;
+      } else {
+        const btnTxt = p.usePots > 0
+          ? (ik === 'basic_fertilizer' ? t('为 {0} 盆施肥 · 预计 {1} 金币', [p.usePots, p.maxCoins]) : t('为 {0} 盆施肥 · 消耗 {1} 瓶', [p.usePots, p.usePots]))
+          : t('暂无可施肥的花田');
+        foot = `<button type="button" class="bt-bc-btn-sub" data-ga="close-modal">${t('取消')}</button>
+          <button type="button" class="bt-bc-btn-main" data-ga="bc-open-confirm" ${p.usePots === 0 || m.running ? 'disabled' : ''}>🌿 ${btnTxt}</button>`;
+      }
+    }
+
+    const head = `<div class="bt-bc-head">
+      <div class="bt-bc-head-ic">✨</div>
+      <div style="padding-right:26px">
+        <div class="bt-bc-title-row">${t('批量照料')} <span class="bt-bc-pass">${t('典藏月卡')}</span></div>
+        <div class="bt-bc-sub">${t('只照顾真正缺水的花 · 只给需要的花施肥 · 花前明示消耗')}</div>
+      </div>
+      <button type="button" class="bt-bc-close" data-ga="close-modal" aria-label="${esc(t('关闭'))}">✕</button>
+    </div>`;
+    return `<div class="bt-bc-panel">${head}<div class="bt-bc-body">
+      <div class="bt-bc-tabs">${tabBtn('water', '💧', t('一键浇水'))}${tabBtn('fertilize', '🌿', t('一键施肥'))}</div>
+      ${body}
+      <div class="bt-bc-foot">${foot}</div>
+    </div></div>`;
+  };
+
+  BT.modals.batchCareInfo = (m) => {
+    bcEnsureStyle();
+    return `<div class="bt-bc-head">
+      <div class="bt-bc-head-ic">👑</div>
+      <div style="padding-right:26px">
+        <div class="bt-bc-title-row">${t('园丁典藏月卡特权')}</div>
+        <div class="bt-bc-sub">${t('一键批量照料是园丁典藏月卡的专属权益')}</div>
+      </div>
+      <button type="button" class="bt-bc-close" data-ga="close-modal">✕</button>
+    </div>
+    <div class="bt-bc-body">
+      <div class="bt-bc-card" style="text-align:left;font-size:13px;line-height:1.75;color:rgba(232,244,236,.9)">
+        🌿 ${t('典藏月卡可解锁「一键浇水 / 智能一键施肥」跨全部分区自动批量照料，搭配额外培育队列与每日刷新次数，打理花园更轻松。')}<br/>
+        👑 ${t('如果你已开通星光月卡，可在礼包页补差价升级。网页端可查看权益说明，购买与升级在 iOS App 内完成。')}
+      </div>
+      <div class="bt-bc-foot" style="margin-top:16px">
+        <button type="button" class="bt-bc-btn-sub" data-ga="close-modal">${t('知道了')}</button>
+        <button type="button" class="bt-bc-btn-main" data-ga="bc-go-shop">🎁 ${t('查看商城礼遇礼包')}</button>
+      </div>
+    </div>`;
+  };
+
+  function bcSpawnBurst(pt, mode, delay) {
+    setTimeout(() => {
+      const el = document.createElement('div');
+      el.className = 'bt-bf-burst';
+      el.style.left = pt.x + 'px';
+      el.style.top = (pt.y || 0) + 'px';
+      const sparks = ['✨', '💧', '✦', '🌟', '✨', '✦', '🌱', '✨'].map((g, i) => {
+        const ang = (i / 8) * Math.PI * 2 - Math.PI / 2;
+        const dist = i % 2 === 0 ? 54 : 40;
+        const tx = Math.round(Math.cos(ang) * dist);
+        const ty = Math.round(Math.sin(ang) * dist * 0.85);
+        return `<i class="sp" style="--tx:${tx}px;--ty:${ty}px">${g}</i>`;
+      }).join('');
+      el.innerHTML = `<div class="glow"></div><div class="ring"></div>${sparks}<div class="pill">${mode === 'water' ? t('✓ 已浇水') : t('✦ 养分 +15')}</div>`;
+      document.body.appendChild(el);
+      setTimeout(() => el.remove(), 1500);
+    }, delay || 0);
+  }
+
+  function playFertilizeSfx() {
+    try {
+      const Ctx = window.AudioContext || window.webkitAudioContext;
+      if (!Ctx) return;
+      if (typeof audioCtx === 'undefined' || !audioCtx) window.audioCtx = new Ctx();
+      const ctx = window.audioCtx || audioCtx;
+      if (ctx.state === 'suspended') ctx.resume();
+      const now = ctx.currentTime;
+      const master = ctx.createGain();
+      master.gain.value = 0.34;
+      master.connect(ctx.destination);
+      // 细碎撒粉闪光声
+      for (let k = 0; k < 22; k++) {
+        const bt = now + 0.04 + k * 0.042 + Math.random() * 0.02;
+        const osc = ctx.createOscillator();
+        const g = ctx.createGain();
+        osc.type = 'sine';
+        const f0 = 1500 + Math.random() * 1400;
+        osc.frequency.setValueAtTime(f0, bt);
+        osc.frequency.exponentialRampToValueAtTime(f0 * 1.35, bt + 0.05);
+        g.gain.setValueAtTime(0.0001, bt);
+        g.gain.exponentialRampToValueAtTime(0.12, bt + 0.006);
+        g.gain.exponentialRampToValueAtTime(0.0001, bt + 0.09);
+        osc.connect(g).connect(master);
+        osc.start(bt);
+        osc.stop(bt + 0.1);
+      }
+      // 收尾清脆和弦
+      [587.33, 739.99, 880.0, 1174.66, 1479.98].forEach((f, i) => {
+        const t0 = now + 1.02 + i * 0.06;
+        const osc = ctx.createOscillator();
+        const g = ctx.createGain();
+        osc.type = 'sine';
+        osc.frequency.value = f;
+        g.gain.setValueAtTime(0.0001, t0);
+        g.gain.exponentialRampToValueAtTime(0.28, t0 + 0.012);
+        g.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.7);
+        osc.connect(g).connect(master);
+        osc.start(t0);
+        osc.stop(t0 + 0.75);
+      });
+    } catch (_) {}
+  }
+
+  async function bcPlayMultiAnimation(mode, itemKey, pts, apiDoneRef) {
+    if (!pts.length) return;
+    if (mode === 'water') { try { playWaterSfx(); } catch (_) {} }
+    else { try { playFertilizeSfx(); } catch (_) {} }
+
+    const root = document.createElement('div');
+    root.id = 'bt-batch-fx-root';
+    const canvas = document.createElement('canvas');
+    canvas.style.cssText = 'position:fixed;inset:0;width:100vw;height:100vh;pointer-events:none;';
+    const dpr = Math.min(2, window.devicePixelRatio || 1);
+    canvas.width = Math.round(window.innerWidth * dpr);
+    canvas.height = Math.round(window.innerHeight * dpr);
+    root.appendChild(canvas);
+    document.body.appendChild(root);
+    const ctx2d = canvas.getContext('2d');
+
+    const isSmall = window.innerWidth < 560;
+    const cw = isSmall ? 96 : 114;
+    const ch = cw * (480 / 667);
+    const nodes = pts.map((p, i) => {
+      const potX = p.x, potY = (p.y || p.baseY || p.y) + 16;
+      const ccx = Math.max(58, Math.min(window.innerWidth - 58, potX + 44));
+      const ccy = Math.max(86, potY - 88);
+      let el;
+      if (mode === 'water') {
+        el = document.createElement('div');
+        el.className = 'bt-bf-can';
+        el.style.width = cw + 'px';
+        el.style.height = ch + 'px';
+        el.innerHTML = `<img src="./assets/ui/watering-can.png" alt="" draggable="false"/>`;
+      } else {
+        const variant = itemKey === 'basic_fertilizer' ? (i % 2 === 0 ? 'basic_fertilizer' : 'fertilizer_growth') : itemKey;
+        el = document.createElement('div');
+        el.className = 'bt-bf-bottle';
+        const bw = isSmall ? 42 : 50;
+        el.style.width = bw + 'px';
+        el.style.height = Math.round(bw * 1.32) + 'px';
+        el.innerHTML = bcBottleSvg(variant, bw);
+      }
+      root.appendChild(el);
+      return { el, potX, potY, ccx, ccy, seed: (i * 37) % 97 };
+    });
+
+    const startAt = performance.now();
+    const parts = [];
+    if (mode !== 'water') {
+      nodes.forEach((n, ni) => {
+        const meta = BC_ITEM_META[itemKey] || BC_ITEM_META.basic_fertilizer;
+        for (let k = 0; k < 24; k++) {
+          parts.push({
+            ni,
+            born: 220 + Math.random() * 820,
+            life: 520 + Math.random() * 260,
+            sx: n.potX + 9 + (Math.random() - 0.5) * 10,
+            sy: n.potY - 88 + (Math.random() - 0.5) * 8,
+            tx: n.potX + (Math.random() - 0.5) * 44,
+            ty: n.potY + (Math.random() - 0.5) * 8,
+            r: 2.2 + Math.random() * 2.2,
+            col: k % 3 === 0 ? '#ffe07a' : (itemKey === 'fertilizer_bloom' ? (k % 2 ? '#ff9ed4' : '#ffd3ec') : '#7dffab'),
+            star: k % 7 === 0,
+          });
+        }
+      });
+    }
+
+    const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+    while (true) {
+      const now = performance.now();
+      const elapsed = now - startAt;
+      const canOutro = elapsed >= 1250 && apiDoneRef.done;
+      const outroElapsed = canOutro ? Math.max(0, elapsed - 1250) : 0;
+      const outP = Math.min(1, outroElapsed / 290);
+      if (outP >= 1 || elapsed > 4600) break;
+
+      ctx2d.setTransform(dpr, 0, 0, dpr, 0, 0);
+      ctx2d.clearRect(0, 0, window.innerWidth, window.innerHeight);
+      const enter = easeInOut(Math.min(1, elapsed / 220));
+      const fadeIn = Math.min(1, elapsed / 170);
+      const alpha = fadeIn * (1 - outP);
+      const pourP = Math.min(1, Math.max(0, (elapsed - 120) / 1120));
+      const angle = outP > 0
+        ? -42 + (-4 - -42) * easeInOut(outP)
+        : WC_DESIGN.idleAngle + (WC_DESIGN.pourAngle - WC_DESIGN.idleAngle) * enter + (enter >= 1 ? Math.sin(elapsed * 0.017) * 1.4 : 0);
+
+      const streamAlpha = Math.min(1, Math.max(0, (elapsed - 210) / 110)) * (1 - outP);
+
+      nodes.forEach((n) => {
+        if (mode === 'water') {
+          const lift = -16 * outP;
+          n.el.style.opacity = alpha.toFixed(3);
+          n.el.style.transform = `translate(${(n.ccx - cw / 2).toFixed(1)}px,${(n.ccy - ch / 2 + lift).toFixed(1)}px) rotate(${angle.toFixed(2)}deg) scale(${(0.66 + 0.34 * enter - 0.06 * outP).toFixed(3)})`;
+          if (streamAlpha > 0.02) {
+            const nxLocal = (WC_DESIGN.nozX - WC_DESIGN.W / 2) * (cw / WC_DESIGN.W);
+            const nyLocal = (WC_DESIGN.nozY - WC_DESIGN.H / 2) * (ch / WC_DESIGN.H);
+            const nr = wcRotate(nxLocal, nyLocal, angle);
+            const x0 = n.ccx + nr.x, y0 = n.ccy + nr.y;
+            const mx = (x0 + n.potX) / 2 - 6, my = Math.min(y0, n.potY) - 5;
+            ctx2d.save();
+            ctx2d.globalAlpha = streamAlpha;
+            ctx2d.lineCap = 'round';
+            ctx2d.beginPath(); ctx2d.moveTo(x0, y0); ctx2d.quadraticCurveTo(mx, my, n.potX, n.potY);
+            ctx2d.strokeStyle = 'rgba(110,215,255,0.32)'; ctx2d.lineWidth = 11; ctx2d.stroke();
+            ctx2d.strokeStyle = 'rgba(130,225,255,0.82)'; ctx2d.lineWidth = 5; ctx2d.stroke();
+            ctx2d.setLineDash([10, 6]); ctx2d.lineDashOffset = -((now * 0.06) % 16);
+            ctx2d.strokeStyle = 'rgba(246,254,255,0.95)'; ctx2d.lineWidth = 2.4; ctx2d.stroke();
+            ctx2d.setLineDash([]);
+            for (let d = 0; d < 4; d++) {
+              const tt = ((now / 340) + d * 0.25) % 1;
+              const bx = (1 - tt) * (1 - tt) * x0 + 2 * (1 - tt) * tt * mx + tt * tt * n.potX;
+              const by = (1 - tt) * (1 - tt) * y0 + 2 * (1 - tt) * tt * my + tt * tt * n.potY;
+              ctx2d.beginPath(); ctx2d.arc(bx, by, 2.4, 0, Math.PI * 2);
+              ctx2d.fillStyle = 'rgba(235,252,255,0.95)'; ctx2d.fill();
+            }
+            ctx2d.beginPath();
+            ctx2d.ellipse(n.potX, n.potY, 26 + Math.sin(now * 0.012) * 3, 9, 0, 0, Math.PI * 2);
+            ctx2d.strokeStyle = `rgba(150,230,255,${(0.55 * streamAlpha).toFixed(2)})`;
+            ctx2d.lineWidth = 2; ctx2d.stroke();
+            ctx2d.restore();
+          }
+        } else {
+          const bob = Math.sin(now * 0.01 + n.seed) * 2.5;
+          const bw = n.el.offsetWidth || 48, bh = n.el.offsetHeight || 63;
+          const angleB = (-4 + (-34 - -4) * enter) * (1 - outP) + (-4) * outP;
+          const tx = n.potX + 26, ty = n.potY - 66 + bob - 14 * outP;
+          n.el.style.opacity = alpha.toFixed(3);
+          n.el.style.transform = `translate(${(tx - bw / 2).toFixed(1)}px,${(ty - bh / 2).toFixed(1)}px) rotate(${angleB.toFixed(1)}deg) scale(${(0.65 + 0.35 * enter).toFixed(3)})`;
+          // 壶下地面养分涟漪
+          if (streamAlpha > 0.02) {
+            const prog = (now / 620 + n.seed * 0.01) % 1;
+            ctx2d.save();
+            ctx2d.beginPath();
+            ctx2d.ellipse(n.potX, n.potY, 12 + prog * 36, 4.5 + prog * 12, 0, 0, Math.PI * 2);
+            ctx2d.strokeStyle = `rgba(160,255,170,${(0.65 * (1 - prog) * streamAlpha).toFixed(2)})`;
+            ctx2d.lineWidth = 2.2; ctx2d.stroke();
+            ctx2d.restore();
+          }
+        }
+      });
+
+      if (mode !== 'water') {
+        parts.forEach((p) => {
+          const age = elapsed - p.born;
+          if (age < 0 || age > p.life) return;
+          const u = age / p.life;
+          const px = p.sx + (p.tx - p.sx) * u + Math.sin(u * 8 + p.ni) * 4;
+          const py = p.sy + (p.ty - p.sy) * (u * u * 0.55 + u * 0.45);
+          const a = alpha * (1 - Math.pow(u, 3));
+          ctx2d.save();
+          ctx2d.globalAlpha = a;
+          ctx2d.beginPath(); ctx2d.arc(px, py, p.r + 1.5, 0, Math.PI * 2);
+          ctx2d.fillStyle = 'rgba(16,60,30,0.55)'; ctx2d.fill();
+          ctx2d.beginPath(); ctx2d.arc(px, py, p.r, 0, Math.PI * 2);
+          ctx2d.fillStyle = p.col; ctx2d.fill();
+          ctx2d.beginPath(); ctx2d.arc(px - 0.5, py - 0.5, p.r * 0.42, 0, Math.PI * 2);
+          ctx2d.fillStyle = '#ffffff'; ctx2d.fill();
+          ctx2d.restore();
+        });
+      }
+      await sleep(16);
+    }
+    root.remove();
+  }
+
+  async function bcExecuteBatch(m, mode) {
+    const plan = bcComputePlan(m);
+    if (mode === 'water' && plan.needy === 0) return;
+    if (mode === 'fertilize' && plan.usePots === 0) return;
+    const itemKey = plan.itemKey;
+    const payload = { mode };
+    if (mode === 'fertilize') {
+      payload.itemKey = itemKey;
+      if (itemKey === 'basic_fertilizer') payload.maxCoins = plan.maxCoins;
+      else if (plan.maxItems != null) payload.maxItems = plan.maxItems;
+    }
+
+    // 当前可见分区里的目标花盆用于同步播放动画（后台照料覆盖全园所有分区）
+    const curZone = BT.state.zone || 'main';
+    const plots = view.garden?.plots || [];
+    let vis = plots.filter((p) => (p.zone || 'main') === curZone && (mode === 'water' ? bcNeedsWater(p.job) : bcNeedsFert(p.job)));
+    if (!vis.length) vis = plots.filter((p) => (p.zone || 'main') === curZone && p.job && !p.job.deadAt).slice(0, 6);
+    vis = vis.slice(0, 12);
+    const pts = vis.map((p) => BT.plotScreenPoint(p.index)).filter(Boolean);
+
+    m.running = true;
+    // 先关闭弹窗，让整片花园无遮挡展示多盆同步动画
+    BT.closeModal();
+    if (pts.length) {
+      try { BT.renderContent(); } catch (_) {}
+      // 重新渲染后再取一次坐标，防止刚 renderContent 导致 DOM 位移
+      vis.map((p) => BT.plotScreenPoint(p.index));
+    }
+    const ptsFresh = (vis.length ? vis.map((p) => BT.plotScreenPoint(p.index)).filter(Boolean) : pts);
+    const apiState = { done: false };
+    const apiPromise = BT.api('POST', '/garden/plots/care-all', payload)
+      .then((res) => { apiState.res = { ok: true, res }; apiState.done = true; })
+      .catch((err) => { apiState.res = { ok: false, err }; apiState.done = true; });
+
+    const startT = performance.now();
+    await bcPlayMultiAnimation(mode, itemKey, ptsFresh, apiState);
+    if (!apiState.done) await apiPromise;
+    const elapsedMs = performance.now() - startT;
+    if (elapsedMs < 1300) await new Promise((r) => setTimeout(r, 1300 - elapsedMs));
+
+    const outcome = apiState.res || { ok: false, err: new Error('NETWORK') };
+    ptsFresh.forEach((pt, i) => bcSpawnBurst({ x: pt.x, y: pt.y }, mode, i * 55));
+
+    try { if (typeof reload === 'function') await reload(); } catch (_) {}
+    if (typeof BT.loadCoreExtras === 'function') BT.loadCoreExtras(true).catch(() => {});
+    if (typeof BT.renderContent === 'function') BT.renderContent();
+
+    if (outcome.ok) {
+      const r = outcome.res || {};
+      const done = Number(r.done || 0);
+      const spent = Number(r.estimatedCoinsSpent || 0);
+      const itemsUsed = r.itemsUsed != null ? Number(r.itemsUsed) : done;
+      let msg;
+      if (mode === 'water') {
+        msg = done > 0 ? t('批量浇水完成：已为 {0} 盆缺水的花田浇水，水分充足的已自动跳过', [done]) : t('花园里的花水分都很充足，这次没有需要浇水的花');
+      } else if (itemKey === 'basic_fertilizer') {
+        msg = done > 0 ? t('批量施肥完成：已为 {0} 盆花施肥，实际消耗 {1} 金币', [done, spent]) : t('这次没有执行施肥（可能养分已充足或金币不足）');
+      } else {
+        msg = done > 0 ? t('批量施肥完成：已为 {0} 盆花施肥，消耗营养液 {1} 瓶（0 金币）', [done, itemsUsed]) : t('这次没有消耗营养液（可能背包库存已用完）');
+      }
+      if (r.budgetStopped) msg += t('（已达预算上限）');
+      toast(msg, done === 0 && mode === 'fertilize');
+    } else {
+      const err = outcome.err || {};
+      const code = String(err.code || err.codeName || (err.body && err.body.code) || err.message || '');
+      const msg = BT.friendlyError ? BT.friendlyError(err) : (err.message || '');
+      if (/DELUXE_MONTHLY_REQUIRED|月卡|deluxe/i.test(code + ' ' + msg)) {
+        BT.openModal({ type: 'batchCareInfo', sizeClass: 'md' });
+      } else {
+        toast(msg || t('批量照料失败，请稍后重试'), true);
+      }
+    }
+  }
+
+  BT.actions['bc-tab'] = (el) => {
+    if (!BT.modal || BT.modal.type !== 'batchCare') return;
+    BT.modal.tab = el.dataset.tab === 'fertilize' ? 'fertilize' : 'water';
+    BT.modal.confirming = false;
+    BT.renderModals();
+  };
+  BT.actions['bc-pick-item'] = (el) => {
+    if (!BT.modal || BT.modal.type !== 'batchCare') return;
+    BT.modal.itemKey = el.dataset.key || 'basic_fertilizer';
+    BT.modal.confirming = false;
+    BT.renderModals();
+  };
+  BT.actions['bc-open-confirm'] = () => {
+    if (!BT.modal || BT.modal.type !== 'batchCare') return;
+    BT.modal.confirming = true;
+    BT.renderModals();
+  };
+  BT.actions['bc-unconfirm'] = () => {
+    if (!BT.modal || BT.modal.type !== 'batchCare') return;
+    BT.modal.confirming = false;
+    BT.renderModals();
+  };
+  BT.actions['bc-run-water'] = () => {
+    if (!BT.modal || BT.modal.type !== 'batchCare') return;
+    bcExecuteBatch(BT.modal, 'water');
+  };
+  BT.actions['bc-run-fert'] = () => {
+    if (!BT.modal || BT.modal.type !== 'batchCare') return;
+    bcExecuteBatch(BT.modal, 'fertilize');
+  };
+  BT.actions['bc-go-shop'] = () => {
+    BT.closeModal();
+    BT.go('shop');
+    setTimeout(() => { document.getElementById('shop-gift-packs')?.scrollIntoView({ behavior: 'smooth', block: 'start' }); }, 450);
+  };
+
   window.BTWaterTool = WTool;
 })();

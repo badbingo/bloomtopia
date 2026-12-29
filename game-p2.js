@@ -503,19 +503,12 @@
     const endBtn = html.indexOf('</button>', i);
     if (endBtn < 0) return html;
     const insertAt = endBtn + '</button>'.length;
-    const btn = `<button type="button" class="bt-dock-btn" data-ga="p2-care-all-fert" id="garden-batch-fert-btn" title="${t('典藏月卡特权：一键为所有未满养分的花田施肥（普通营养液预算上限 1,000 金币）；星光月卡可在 App 补 ¥12 升级')}">🌿 <span class="bt-dock-label-sm-hide">${t('批量施肥')}</span></button>`;
+    const btn = `<button type="button" class="bt-dock-btn" data-ga="p2-care-all-fert" id="garden-batch-fert-btn" title="${t('打开批量照料面板：自动挑选缺肥的花田施肥，花前明示肥料与金币消耗')}">🌿 <span class="bt-dock-label-sm-hide">${t('批量施肥')}</span></button>`;
     return html.slice(0, insertAt) + btn + html.slice(insertAt);
   };
 
-  BT.actions['p2-care-all-fert'] = async () => {
-    const r = await BT.act(
-      () => BT.api('POST', '/garden/plots/care-all', { mode: 'fertilize', itemKey: 'basic_fertilizer', maxCoins: 1000 }),
-      (res) => (res && Number(res.done || 0) > 0
-        ? t('批量施肥完成：已为 {0} 块花田施肥（约耗 {1} 金币）{2}', [res.done, res.estimatedCoinsSpent || 0, res.budgetStopped ? t('，已达单次预算上限') : ''])
-        : t('所有生长中的花田养分都很充足，无需施肥')),
-      { skipExtras: false }
-    );
-    if (r) BT.loadCoreExtras(true).catch(() => {});
+  BT.actions['p2-care-all-fert'] = () => {
+    if (typeof BT.openBatchCare === 'function') BT.openBatchCare('fertilize');
   };
 
   const _origLabPage = BT.pages.lab;
