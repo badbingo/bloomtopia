@@ -1446,7 +1446,15 @@
     .bt-bare-plus { font-size: 13px; font-weight: 700; color: rgba(247,227,172,.78); margin-top: -1px; }
     .bt-bare-label { position: absolute; left: 0; top: 8px; transform: translateX(-50%); white-space: nowrap; font-size: 10px; font-weight: 600; color: rgba(244,235,205,.92); background: rgba(7,24,17,.78); padding: 2px 8px; border-radius: 99px; border: 1px solid rgba(232,199,120,.22); pointer-events: none; }
     .bt-bare-slot:hover .bt-bare-marker { border-color: var(--bt-gold); background: rgba(232,199,120,.22); box-shadow: 0 0 16px rgba(232,199,120,.35); }
-    .bt-plot-node.bt-drag-over .bt-pot-back { filter: drop-shadow(0 0 18px rgba(127,224,173,.95)); transform: translateX(-50%) scale(1.06); }
+    .bt-plot-node.bt-drag-over .bt-pot-back,
+    .bt-plot-node.bt-drop-hover .bt-pot-back,
+    .bt-plot-node.bt-drop-hover .bt-pot-front {
+      filter: brightness(1.16) drop-shadow(0 0 10px rgba(255,220,110,.95)) drop-shadow(0 0 24px rgba(255,196,70,.72)) !important;
+    }
+    .bt-stage.bt-watering-mode .bt-plot-node.bt-drop-hover .bt-pot-back,
+    .bt-stage.bt-watering-mode .bt-plot-node.bt-drop-hover .bt-pot-front {
+      filter: brightness(1.18) drop-shadow(0 0 10px rgba(120,236,255,.98)) drop-shadow(0 0 26px rgba(70,205,255,.78)) !important;
+    }
     .bt-plot-node.bt-drag-over .bt-bare-marker { border-color: var(--bt-mint); background: rgba(63,191,127,.35); }
     .bt-item-pressing .bt-pot-back, .bt-item-pressing .bt-pot-front, .bt-item-pressing .deco-svg, .bt-item-pressing > svg { filter: brightness(1.08); }
     .bt-deco-node { touch-action: none; cursor: grab; }
@@ -1604,7 +1612,7 @@
   const WTool = {
     active: false, dragging: false, pouring: false, busy: false,
     pointerId: null, sx: 0, sy: 0, x: 0, y: 0, moved: false,
-    hoverIdx: null, rafId: 0, root: null, ghostEl: null, ringEl: null,
+    hoverIdx: null, rafId: 0, root: null, ghostEl: null, hoverNode: null,
 
     findPlotAt(x, y, maxD = 74) {
       const plots = (view.garden?.plots || []).filter((p) => (p.zone || 'main') === (BT.state.zone || 'main') && p.unlocked !== false && p.job);
@@ -1634,28 +1642,24 @@
       const root = document.createElement('div');
       root.id = 'bt-water-tool-layer';
       root.innerHTML = `
-        <div class="bt-wc-drag-ring" style="display:none"></div>
         <div class="bt-wc-drag-ghost"><img src="./assets/ui/watering-can.png" alt="" draggable="false"/></div>`;
       document.body.appendChild(root);
       this.root = root;
       this.ghostEl = root.querySelector('.bt-wc-drag-ghost');
-      this.ringEl = root.querySelector('.bt-wc-drag-ring');
+      this.hoverNode = null;
       this.renderDrag();
     },
 
     renderDrag() {
       if (!this.ghostEl) return;
-      this.ghostEl.style.transform = `translate(${(this.x - 52).toFixed(1)}px, ${(this.y - 100).toFixed(1)}px) rotate(-10deg)`;
+      this.ghostEl.style.transform = `translate(${(this.x - 52).toFixed(1)}px, ${(this.y - 120).toFixed(1)}px) rotate(-10deg)`;
       const target = this.findPlotAt(this.x, this.y);
       const nextIdx = target ? target.index : null;
       this.hoverIdx = nextIdx;
-      if (target && this.ringEl) {
-        const sp = BT.plotScreenPoint(target.index);
-        this.ringEl.style.display = 'block';
-        this.ringEl.style.left = sp.x + 'px';
-        this.ringEl.style.top = (sp.y + 4) + 'px';
-      } else if (this.ringEl) {
-        this.ringEl.style.display = 'none';
+      if (this.hoverNode) { this.hoverNode.classList.remove('bt-drop-hover'); this.hoverNode = null; }
+      if (target) {
+        const node = document.querySelector(`.bt-plot-node[data-plot-idx="${target.index}"]`);
+        if (node) { node.classList.add('bt-drop-hover'); this.hoverNode = node; }
       }
     },
 
@@ -1675,7 +1679,9 @@
       const stage = document.getElementById('bt-stage');
       if (stage) stage.classList.remove('bt-watering-mode');
       if (this.root) { this.root.remove(); this.root = null; }
-      this.ghostEl = null; this.ringEl = null;
+      if (this.hoverNode) { this.hoverNode.classList.remove('bt-drop-hover'); this.hoverNode = null; }
+      document.querySelectorAll('.bt-drop-hover').forEach((n) => n.classList.remove('bt-drop-hover'));
+      this.ghostEl = null;
 
       if (cancelled) return;
       if (!moved) { toast(t('把水壶拖到花盆上松手即可浇花')); return; }
@@ -1712,10 +1718,10 @@
       const ringEl = layer.querySelector('.bt-wc-progress-ring');
       const svgEl = layer.querySelector('.bt-wc-stream-svg');
 
-      const cw = window.innerWidth < 560 ? 186 : 208;
+      const cw = window.innerWidth < 560 ? 154 : 168;
       const ch = cw * (480 / 667);
-      const ccx = Math.min(potX + 76, window.innerWidth - 96);
-      const ccy = Math.max(134, potY - 126);
+      const ccx = Math.min(potX + 62, window.innerWidth - 80);
+      const ccy = Math.max(122, potY - 106);
       canEl.style.width = cw + 'px';
       canEl.style.height = ch + 'px';
 
@@ -1911,6 +1917,22 @@
     }
   }, { passive: true });
 
+  function updateTDragHoverGlow(x, y) {
+    document.querySelectorAll('.bt-drop-hover').forEach((n) => n.classList.remove('bt-drop-hover'));
+    if (!TDrag.active || TDrag.kind !== 'seed') return;
+    const zonePlots = (view.garden?.plots || []).filter((p) => (p.zone || 'main') === (BT.state.zone || 'main') && !p.job && p.placedPotKey);
+    let hit = null, hd = 64;
+    for (const p of zonePlots) {
+      const sp = BT.plotScreenPoint(p.index);
+      if (!sp) continue;
+      const d = Math.hypot(sp.x - x, sp.y - y);
+      if (d < hd) { hd = d; hit = p; }
+    }
+    if (hit) {
+      const node = document.querySelector(`.bt-plot-node[data-plot-idx="${hit.index}"]`);
+      if (node) node.classList.add('bt-drop-hover');
+    }
+  }
   document.addEventListener('pointermove', (ev) => {
     if (WTool.active && ev.pointerId === WTool.pointerId) { ev.preventDefault(); WTool.move(ev); return; }
     if (!TDrag.active || ev.pointerId !== TDrag.pointerId) return;
@@ -1925,6 +1947,7 @@
       TDrag.ghost = ghost;
     }
     if (TDrag.ghost) { TDrag.ghost.style.left = TDrag.x + 'px'; TDrag.ghost.style.top = TDrag.y + 'px'; }
+    if (TDrag.moved) updateTDragHoverGlow(TDrag.x, TDrag.y);
   }, { passive: false });
 
   function finishTouchDrag(ev, cancelled) {
@@ -1933,6 +1956,7 @@
       const x = TDrag.x, y = TDrag.y;
       if (TDrag.ghost) { TDrag.ghost.remove(); TDrag.ghost = null; }
       TDrag.active = false; TDrag.moved = false;
+      document.querySelectorAll('.bt-drop-hover').forEach((n) => n.classList.remove('bt-drop-hover'));
       if (moved && !cancelled) {
         const stage = document.getElementById('bt-stage');
         if (stage) {

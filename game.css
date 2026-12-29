@@ -1298,15 +1298,6 @@ html, body.bt-body {
   filter: drop-shadow(0 10px 14px rgba(0,0,0,.42));
 }
 .bt-wc-drag-ghost img { width: 100%; height: 100%; object-fit: contain; display: block; }
-.bt-wc-drag-ring {
-  position: fixed; width: 88px; height: 66px;
-  transform: translate(-50%, -50%);
-  border-radius: 50%;
-  background: rgba(115, 240, 230, .24);
-  border: 3px solid rgba(130, 245, 232, .95);
-  box-shadow: 0 0 18px rgba(110, 235, 255, .55);
-  pointer-events: none;
-}
 #bt-water-auto-layer { position: fixed; inset: 0; z-index: 2120; pointer-events: none; overflow: hidden; }
 .bt-wc-auto-can {
   position: fixed; left: 0; top: 0;
