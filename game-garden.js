@@ -466,7 +466,26 @@
         groups[key].ids.push(sd.id);
       });
       const seedList = Object.values(groups);
-      const allSpecies = BT.serverSpeciesList();
+      // 只显示背包真实持有（未消耗）的花种，绝不展示图鉴里无种子的花
+      const ownedSpeciesMap = {};
+      ((view.breeding && view.breeding.seeds) || []).forEach((sd) => {
+        if (sd.consumedAt || !sd.speciesKey) return;
+        if (!ownedSpeciesMap[sd.speciesKey]) ownedSpeciesMap[sd.speciesKey] = { count: 0, firstId: sd.id, name: sd.speciesName };
+        ownedSpeciesMap[sd.speciesKey].count++;
+      });
+      const speciesMetaMap = {};
+      BT.serverSpeciesList().forEach((f) => { speciesMetaMap[f.key] = f; });
+      const allSpecies = Object.keys(ownedSpeciesMap).map((key) => {
+        const meta = speciesMetaMap[key] || {};
+        const own = ownedSpeciesMap[key];
+        return {
+          key,
+          name: own.name || meta.name || key,
+          rarity: meta.rarity || flowerSpeciesRarity(key),
+          growSeconds: Number(meta.growSeconds || 0),
+          count: own.count,
+        };
+      });
 
       const tab = s.seedBagTab;
       let contentHtml = '';
@@ -483,22 +502,26 @@
                 </span>
               </div>`;
             }).join('')}</div>`
-          : `<div class="bt-empty">${t('种子袋暂时没有专属种子。可切换到「花种播种」直接种下已收集的花种，或去商店购买种子。')}
-              <div style="margin-top:10px"><button type="button" class="bt-btn bt-btn-sm bt-btn-primary" data-ga="switch-seed-tab" data-tab="species">${t('选择花种播种')}</button></div>
+          : `<div class="bt-empty">${t('背包里暂时没有可播种的种子，去种子铺购买或开启种子袋吧。')}
+              <div style="margin-top:10px"><button type="button" class="bt-btn bt-btn-sm bt-btn-primary" data-ga="nav" data-target="shop">${t('去种子铺')}</button></div>
             </div>`;
       } else {
-        contentHtml = `<div class="bt-seed-grid">${allSpecies.map((f) => {
-          const key = f.key || f.flowerKey;
-          const sel = s.armedSeed && s.armedSeed.kind === 'species' && s.armedSeed.flowerKey === key;
-          const growSec = Number(f.growSeconds ?? 0);
-          return `<div class="bt-seed-chip ${sel ? 'selected' : ''}" draggable="true" data-drag-seed="1" data-seed-kind="species" data-species="${esc(key)}" data-ga="pick-species-chip" role="button" tabindex="0">
-            <span class="bt-seed-avatar">${BT.avatar(key, { size: 38, rarity: flowerSpeciesRarity(key) })}</span>
-            <span class="bt-seed-info">
-              <span class="bt-seed-name">${esc(BT.flowerTitle(key, f.name))}</span>
-              <span class="bt-seed-sub"><span>${esc(BT.longDur(growSec))}</span> ${BT.rarityBadge(f.rarity || flowerSpeciesRarity(key))}</span>
-            </span>
-          </div>`;
-        }).join('')}</div>${allSpecies.length ? '' : `<div class="bt-empty">${t('当前暂无可直接播种的花种，可前往「种子袋」使用专属种子播种。')}</div>`}`;
+        contentHtml = allSpecies.length
+          ? `<div class="bt-seed-grid">${allSpecies.map((f) => {
+              const key = f.key;
+              const sel = s.armedSeed && s.armedSeed.flowerKey === key;
+              const growSec = Number(f.growSeconds ?? 0);
+              return `<div class="bt-seed-chip ${sel ? 'selected' : ''}" draggable="true" data-drag-seed="1" data-seed-kind="species" data-species="${esc(key)}" data-ga="pick-species-chip" role="button" tabindex="0">
+                <span class="bt-seed-avatar">${BT.avatar(key, { size: 38, rarity: flowerSpeciesRarity(key) })}</span>
+                <span class="bt-seed-info">
+                  <span class="bt-seed-name">${esc(BT.flowerTitle(key, f.name))}</span>
+                  <span class="bt-seed-sub">${growSec ? `<span>${esc(BT.longDur(growSec))}</span> · ` : ''}<span>${t('库存')} ×${f.count}</span></span>
+                </span>
+              </div>`;
+            }).join('')}</div>`
+          : `<div class="bt-empty">${t('背包里还没有花种，请先去种子铺购买种子。')}
+              <div style="margin-top:10px"><button type="button" class="bt-btn bt-btn-sm bt-btn-primary" data-ga="nav" data-target="shop">${t('去种子铺')}</button></div>
+            </div>`;
       }
 
       return `<div class="bt-tray" data-guide-id="seed-bag">
@@ -506,7 +529,7 @@
           <div class="bt-row" style="gap:10px">
             <div class="bt-seg" style="padding:3px">
               <button type="button" class="bt-seg-btn ${tab === 'seeds' ? 'active' : ''}" data-ga="switch-seed-tab" data-tab="seeds">${t('种子袋')} (${seeds.length})</button>
-              <button type="button" class="bt-seg-btn ${tab === 'species' ? 'active' : ''}" data-ga="switch-seed-tab" data-tab="species">${t('花种播种')}</button>
+              <button type="button" class="bt-seg-btn ${tab === 'species' ? 'active' : ''}" data-ga="switch-seed-tab" data-tab="species">${t('已有花种')}</button>
             </div>
             <span class="bt-tray-hint">${s.armedSeed ? t('已拿起「{0}」— 点击空盆或拖到花盆种下', [seedDescriptorLabel(s.armedSeed)]) : t('点选或拖动一颗种子到花盆（先放花盆，再放种子）')}</span>
           </div>
@@ -610,14 +633,11 @@
           <span class="bt-seed-info"><span class="bt-seed-name">${esc(BT.flowerTitle(sd.speciesKey, sd.speciesName))}</span></span>
         </button>`).join('')}</div>`;
     }
-    const species = BT.serverSpeciesList();
-    const speciesMap = {};
-    species.forEach((f) => { speciesMap[f.key] = f; });
-    const preferred = ['stardust_pea', 'moonbell', 'ember_lily', 'honey_clover'];
-    const picks = Array.isArray(view.garden?.flowers)
-      ? preferred.filter((k) => speciesMap[k]).concat(species.map((f) => f.key).filter((k) => !preferred.includes(k))).slice(0, 4)
-      : preferred;
-    return `<div class="bt-row" style="gap:6px;flex-wrap:wrap">${picks.map((k) => `<button type="button" class="bt-btn bt-btn-xs" title="${esc(BT.longDur((speciesMap[k] || {}).growSeconds || 0))}" data-ga="plant-direct-species" data-species="${k}" data-index="${plot.index}">${esc(BT.flowerTitle(k, speciesMap[k] && speciesMap[k].name))}</button>`).join('')}</div>`;
+    // 背包没有未消耗种子时，不列出任何不存在的花种，直接给出购买入口
+    return `<div class="bt-row" style="gap:6px;flex-wrap:wrap;align-items:center">
+      <span class="bt-muted" style="font-size:12px">${t('背包里还没有花种')}</span>
+      <button type="button" class="bt-btn bt-btn-xs bt-btn-primary" data-ga="nav" data-target="shop">${t('去种子铺')}</button>
+    </div>`;
   };
 
   // ---------- Right Column Home Cards ----------
@@ -865,26 +885,30 @@
   BT.modals.seedPicker = (m) => {
     const plot = (view.garden?.plots || []).find((p) => Number(p.index) === Number(m.plotIndex));
     if (!plot) return '';
-    const seeds = (view.breeding?.seeds || []).filter((x) => !x.consumedAt);
-    const species = BT.serverSpeciesList();
-    const diamond = plot.job && plot.job.grade === 'LEGENDARY';
-    return BT.modalShell(
-      t('给花盆选择一颗种子'),
-      `<div class="bt-muted" style="margin-bottom:12px">${t('花盆：')}<b>${esc(BT.potName(plot.placedPotKey))}</b></div>
-       <div class="bt-card-title" style="font-size:14px;margin-bottom:8px">${t('专属种子（带独特基因与品级）')}</div>
-       ${seeds.length ? `<div class="bt-seed-grid" style="margin-bottom:18px">${seeds.slice(0, 40).map((sd) => `
-         <div class="bt-seed-chip" data-ga="plant-picked-seed" data-seed-id="${esc(sd.id)}" data-species="${esc(sd.speciesKey)}" data-grade="${esc(sd.grade || '')}" data-index="${plot.index}" role="button" tabindex="0">
-           <span class="bt-seed-avatar">${BT.avatar(sd.speciesKey, { size: 34 })}</span>
-           <span class="bt-seed-info"><span class="bt-seed-name">${esc(BT.flowerTitle(sd.speciesKey, sd.speciesName))}</span><span class="bt-seed-sub">${sd.grade ? BT.gradeBadge(sd.grade) : `G${sd.generation || 1}`}</span></span>
-         </div>`).join('')}</div>` : `<div class="bt-empty" style="margin-bottom:16px;padding:16px">${t('暂无专属种子，可直接用下方花种播种')}</div>`}
-       <div class="bt-card-title" style="font-size:14px;margin-bottom:8px">${t('花种图鉴播种')}</div>
-       <div class="bt-seed-grid">${species.slice(0, 30).map((f) => `
-         <div class="bt-seed-chip" data-ga="plant-picked-species" data-species="${esc(f.key)}" data-index="${plot.index}" role="button" tabindex="0">
-           <span class="bt-seed-avatar">${BT.avatar(f.key, { size: 34 })}</span>
-           <span class="bt-seed-info"><span class="bt-seed-name">${esc(BT.flowerTitle(f.key, f.name))}</span><span class="bt-seed-sub">${esc(BT.longDur(f.growSeconds))}</span></span>
-         </div>`).join('')}</div>`,
-      `<button type="button" class="bt-btn" data-ga="close-modal">${t('取消')}</button>`
-    );
+    // 只展示背包中真实持有且未消耗的种子（同花种同品级合并显示库存数量）
+    const groups = {};
+    (view.breeding?.seeds || []).forEach((sd) => {
+      if (sd.consumedAt || !sd.id) return;
+      const gk = `${sd.speciesKey}|${sd.grade || ''}`;
+      if (!groups[gk]) groups[gk] = { gk, seedId: sd.id, flowerKey: sd.speciesKey, name: sd.speciesName, grade: sd.grade || '', count: 0 };
+      groups[gk].count++;
+    });
+    const list = Object.values(groups);
+    const bodyHtml = list.length
+      ? `<div class="bt-muted" style="margin-bottom:12px;font-size:12px">${t('仅显示背包里已有的种子，播种消耗 1 颗所选种子')}</div>
+         <div class="bt-seed-grid">${list.map((g) => `
+           <div class="bt-seed-chip" data-ga="plant-picked-seed" data-seed-id="${esc(g.seedId)}" data-species="${esc(g.flowerKey)}" data-grade="${esc(g.grade)}" data-index="${plot.index}" role="button" tabindex="0">
+             <span class="bt-seed-avatar">${BT.avatar(g.flowerKey, { size: 34, rarity: flowerSpeciesRarity(g.flowerKey) })}</span>
+             <span class="bt-seed-info">
+               <span class="bt-seed-name">${esc(BT.flowerTitle(g.flowerKey, g.name))}</span>
+               <span class="bt-seed-sub">${g.grade ? BT.gradeBadge(g.grade) : ''}<span>${t('库存')} ×${g.count}</span></span>
+             </span>
+           </div>`).join('')}</div>`
+      : `<div class="bt-empty" style="padding:22px 16px">
+           <div style="margin-bottom:12px">${t('背包里还没有花种，请先去种子铺购买种子。')}</div>
+           <button type="button" class="bt-btn bt-btn-primary" data-ga="nav" data-target="shop">${t('去种子铺')}</button>
+         </div>`;
+    return BT.modalShell(t('给花盆选择一颗种子'), bodyHtml, `<button type="button" class="bt-btn" data-ga="close-modal">${t('取消')}</button>`);
   };
 
   BT.modals.harvest = (m) => {

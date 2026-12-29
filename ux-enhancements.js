@@ -1785,6 +1785,10 @@
     </svg>`;
   }
 
+  function ownedSeedsForSpecies(key) {
+    return ((view && view.breeding && view.breeding.seeds) || []).filter((s) => !s.consumedAt && s.speciesKey === key);
+  }
+
   function itemIconHtml(entry, size, forDetail) {
     if (entry.itemType === 'FLOWER_POT') {
       return `<img src="${BT.potImg(entry.itemKey)}" style="width:${size}px;height:${size + 2}px;object-fit:contain;display:block" alt="" draggable="false">`;
@@ -1888,7 +1892,8 @@
     if (selected) {
       const title = selected.discovered ? BT.flowerTitle(selected.key, selected.name) : t('尚未发现');
       const desc = selected.discovered ? (selected.description || '') : t('在花园中培育或收获后点亮图鉴记录。');
-      const canPlant = selected.discovered && selected.rarity !== 'LEGENDARY' && selected.rarity !== 'DIAMOND';
+      const ownedCount = ownedSeedsForSpecies(selected.key).length;
+      const canPlant = ownedCount > 0;
       detail = `<div class="bag-detail" data-testid="bag-codex-detail">
         <div class="bag-detail-top">
           <div class="bag-detail-icon">${selected.discovered ? BT.avatar(selected.key, { size: 44, rarity: selected.rarity }) : '<span style="font-size:24px">❔</span>'}</div>
@@ -1896,7 +1901,7 @@
             <div class="bag-detail-name">${esc(title)}</div>
             <div class="bag-detail-meta">⏱ ${esc(BT.longDur(Number(selected.growSeconds || 0)))}</div>
           </div>
-          ${canPlant ? `<button type="button" class="bag-detail-btn" data-ga="bag-codex-plant" data-key="${esc(selected.key)}">${t('去种下')}</button>` : ''}
+          ${canPlant ? `<button type="button" class="bag-detail-btn" data-ga="bag-codex-plant" data-key="${esc(selected.key)}">${t('去种下')}</button>` : `<button type="button" class="bag-detail-btn ghost" data-ga="bag-go-seed-shop">${t('去种子铺')}</button>`}
         </div>
         <div class="bag-detail-desc">${esc(desc)}</div>
       </div>`;
@@ -2034,13 +2039,25 @@
 
   BT.actions['bag-codex-plant'] = (el) => {
     const key = el.dataset.key;
+    const owned = ownedSeedsForSpecies(key)[0];
     BT.closeModal();
-    BT.state.armedSeed = { kind: 'species', flowerKey: key, grade: null };
+    if (owned) {
+      BT.state.armedSeed = { kind: 'bag', seedId: owned.id, flowerKey: key, grade: owned.grade || null };
+      BT.state.seedBagTab = 'seeds';
+    } else {
+      BT.state.armedSeed = null;
+      BT.go('shop');
+      return;
+    }
     BT.state.tray = 'seeds';
-    BT.state.seedBagTab = 'species';
     BT.state.decorKey = null;
     BT.go('garden');
     BT.renderContent();
+  };
+
+  BT.actions['bag-go-seed-shop'] = () => {
+    BT.closeModal();
+    BT.go('shop');
   };
 
   function goGardenWithTray(tray) {
@@ -2090,8 +2107,13 @@
         BT.state.armedSeed = { kind: 'bag', seedId: item.seedId, flowerKey: item.flowerKey, grade: item.grade || null, groupKey: item.groupKey };
         BT.state.seedBagTab = 'seeds';
       } else if (item.flowerKey) {
-        BT.state.armedSeed = { kind: 'species', flowerKey: item.flowerKey, grade: null };
-        BT.state.seedBagTab = 'species';
+        const owned = ownedSeedsForSpecies(item.flowerKey)[0];
+        if (owned) {
+          BT.state.armedSeed = { kind: 'bag', seedId: owned.id, flowerKey: item.flowerKey, grade: owned.grade || null };
+          BT.state.seedBagTab = 'seeds';
+        } else {
+          BT.state.armedSeed = null;
+        }
       } else {
         BT.state.armedSeed = null;
       }
