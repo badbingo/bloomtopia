@@ -1950,6 +1950,7 @@
   }
 
   function codexTabHtml() {
+    if (window.BT && typeof BT.renderPrideCodex === 'function') return BT.renderPrideCodex({ embedded: true });
     const list = BT.codexList();
     const rf = BAG.codexRarity;
     const filtered = list.filter((f) => rf === 'ALL' || f.rarity === rf || (rf === 'LEGENDARY' && f.rarity === 'DIAMOND'));

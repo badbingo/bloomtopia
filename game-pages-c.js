@@ -742,3 +742,532 @@
   };
   function playChimeSafeLocal() { try { if (typeof playChime === 'function') playChime('levelUp'); } catch (e) {} }
 })();
+
+
+// ==========================================================================
+// 花种图鉴 · 园丁荣耀殿堂（全页版 + 背包嵌入版共用）
+// ==========================================================================
+(function () {
+  const BT = window.BT;
+  const t = BT.t;
+  const esc = BT.esc;
+  const TIERS = [
+    { key: 'COMMON', name: '普通', icon: '🌱', tagline: '自然初绽 · 每一株都是起点', color: '#9fd28c' },
+    { key: 'UNCOMMON', name: '高级', icon: '💠', tagline: '翡翠如玉 · 清润华光', color: '#6ef2ae' },
+    { key: 'RARE', name: '稀有', icon: '✦', tagline: '星夜流光 · 稀世之选', color: '#8cbcff' },
+    { key: 'LEGENDARY', name: '钻石', icon: '👑', tagline: '钻石永恒 · 花屿至高传奇', color: '#ffd872' },
+  ];
+  const tierOf = (rarity) => (rarity === 'LEGENDARY' || rarity === 'DIAMOND') ? 'LEGENDARY' : (TIERS.some((t) => t.key === rarity) ? rarity : 'COMMON');
+  BT._prideTier = BT._prideTier || 'COMMON';
+
+  function ensureCss() {
+    if (document.getElementById('bcp-style')) return;
+    const s = document.createElement('style');
+    s.id = 'bcp-style';
+    s.textContent = `
+      @keyframes bcpSpin { to { transform: rotate(360deg); } }
+      @keyframes bcpFloatGlow { 0%,100%{opacity:.6} 50%{opacity:1} }
+      .bcp-shell { position:relative; border-radius:24px; padding:18px 16px 22px; background:radial-gradient(ellipse at 50% 0%, rgba(232,199,120,.12), transparent 52%), linear-gradient(160deg,#092b1d,#041910 68%,#071f16); border:1.5px solid rgba(232,199,120,.36); color:#eef7ee; box-sizing:border-box; }
+      .bcp-hero { position:relative; overflow:hidden; border-radius:22px; padding:20px 20px 16px; background:linear-gradient(135deg,#11472f,#07291b 62%,#0a3623); border:1.8px solid rgba(244,214,126,.78); box-shadow:0 12px 34px rgba(0,0,0,.32),0 0 26px rgba(232,199,120,.16), inset 0 1px 0 rgba(255,255,255,.08); }
+      .bcp-hero::before { content:''; position:absolute; inset:0; pointer-events:none; background:repeating-conic-gradient(from 0deg at 88% 4%, rgba(255,224,140,.045) 0deg 4deg, transparent 4deg 13deg); animation:bcpFloatGlow 5s ease-in-out infinite; }
+      .bcp-hero-top { position:relative; z-index:1; display:flex; align-items:center; gap:12px; }
+      .bcp-medal { width:52px; height:52px; border-radius:50%; flex:none; display:grid; place-items:center; font-size:25px; background:radial-gradient(circle at 35% 30%, #45a77b, #123f2a); border:2px solid rgba(246,215,122,.85); box-shadow:0 0 18px rgba(246,215,122,.25); }
+      .bcp-name { font-size:19px; font-weight:800; color:#fff2cf; letter-spacing:.3px; }
+      .bcp-tags { display:flex; align-items:center; gap:6px; margin-top:5px; flex-wrap:wrap; }
+      .bcp-lv { font-size:10.5px; font-weight:800; padding:2px 7px; border-radius:99px; background:rgba(246,211,118,.18); color:#ffe092; }
+      .bcp-title-badge { font-size:11px; font-weight:800; padding:2.5px 10px; border-radius:99px; background:linear-gradient(90deg,#f6d377,#c9952c); color:#2b1b03; }
+      .bcp-ring-wrap { margin-left:auto; text-align:center; flex:none; position:relative; }
+      .bcp-ring-wrap small { display:block; font-size:10px; color:rgba(232,245,232,.75); margin-top:2px; font-weight:600; }
+      .bcp-div { height:1px; margin:15px 0 13px; background:linear-gradient(90deg,transparent,rgba(246,215,122,.45),transparent); position:relative; z-index:1; }
+      .bcp-big3 { position:relative; z-index:1; display:grid; grid-template-columns:repeat(3,1fr); text-align:center; }
+      .bcp-big3 > div { border-right:1px solid rgba(255,255,255,.12); padding:2px 4px; }
+      .bcp-big3 > div:last-child { border-right:none; }
+      .bcp-big-lab { font-size:11.5px; color:rgba(226,242,228,.72); font-weight:600; }
+      .bcp-big-val { margin:4px 0 3px; font-size:27px; white-space:nowrap; font-weight:900; line-height:1.1; background:linear-gradient(180deg,#fff5c6,#f6c552); -webkit-background-clip:text; background-clip:text; color:transparent; font-variant-numeric:tabular-nums; }
+      .bcp-big-val small { font-size:12px; font-weight:700; color:#f5d27a; -webkit-text-fill-color:#f5d27a; margin-left:4px; }
+      .bcp-big-sub { font-size:10px; color:rgba(220,238,224,.52); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+      .bcp-six { position:relative; z-index:1; display:grid; grid-template-columns:repeat(3,1fr); gap:9px; margin-top:14px; }
+      .bcp-stat { border-radius:13px; padding:9px 11px; background:rgba(255,255,255,.055); border:1px solid rgba(255,255,255,.10); }
+      .bcp-stat.gold { background:linear-gradient(135deg,rgba(246,211,118,.20),rgba(246,211,118,.06)); border-color:rgba(246,211,118,.45); }
+      .bcp-stat-lab { font-size:10.5px; color:rgba(226,242,228,.68); display:flex; align-items:center; gap:5px; white-space:nowrap; overflow:hidden; }
+      .bcp-stat-val { white-space:nowrap; font-size:18px; font-weight:800; margin-top:4px; color:#f5fbf3; font-variant-numeric:tabular-nums; }
+      .bcp-stat.gold .bcp-stat-val { color:#ffdc78; }
+      .bcp-hero-foot { position:relative; z-index:1; display:flex; align-items:center; justify-content:space-between; gap:10px; flex-wrap:wrap; margin-top:14px; font-size:11.5px; color:rgba(230,244,232,.78); }
+      .bcp-hero-btns { display:flex; gap:8px; flex-wrap:wrap; }
+      .bcp-btn-gold { border:1px solid #ffe7a3; border-radius:99px; padding:7px 14px; font-weight:800; font-size:12.5px; cursor:pointer; color:#2a1b03; background:linear-gradient(135deg,#ffe89d,#d2a43e); box-shadow:0 5px 16px rgba(232,199,120,.26); }
+      .bcp-btn-ghost { border:1px solid rgba(246,215,122,.35); border-radius:99px; padding:7px 13px; font-weight:700; font-size:12px; cursor:pointer; color:#f7e4aa; background:rgba(246,215,122,.08); }
+      .bcp-tabs { display:grid; grid-template-columns:repeat(4,1fr); gap:8px; margin-top:18px; }
+      .bcp-tab { border-radius:15px; padding:11px 6px; cursor:pointer; border:1px solid rgba(255,255,255,.12); background:rgba(255,255,255,.045); color:rgba(230,242,232,.78); display:flex; flex-direction:column; align-items:center; gap:4px; transition:transform .16s ease, box-shadow .16s ease; }
+      .bcp-tab:hover { transform:translateY(-1px); }
+      .bcp-tab .ic { font-size:18px; line-height:1; }
+      .bcp-tab .nm { font-size:14px; font-weight:800; }
+      .bcp-tab .ct { font-size:10.5px; opacity:.78; font-weight:700; }
+      .bcp-tab.tab-COMMON { border-color:rgba(159,210,140,.32); color:#c8eab6; }
+      .bcp-tab.tab-UNCOMMON { border-color:rgba(110,242,174,.32); color:#8bf5be; }
+      .bcp-tab.tab-RARE { border-color:rgba(140,188,255,.34); color:#a5c8ff; }
+      .bcp-tab.tab-LEGENDARY { border-color:rgba(255,216,114,.36); color:#ffe08c; }
+      .bcp-tab.tab-COMMON.active { background:linear-gradient(135deg,#c8e8b4,#93c57e); color:#152e16; border-color:#e6f7d6; box-shadow:0 0 18px rgba(159,210,140,.3); }
+      .bcp-tab.tab-UNCOMMON.active { background:linear-gradient(135deg,#1d8a60,#0e4d35); color:#e9fff3; border-color:#8ff5bf; box-shadow:0 0 18px rgba(110,242,174,.28); }
+      .bcp-tab.tab-RARE.active { background:linear-gradient(135deg,#3454c7,#261d7a); color:#fff; border-color:#8cbcff; box-shadow:0 0 18px rgba(110,150,255,.34); }
+      .bcp-tab.tab-LEGENDARY.active { background:linear-gradient(135deg,#8e3cb0,#e09a38); color:#fff8e2; border-color:#ffe7a3; box-shadow:0 0 20px rgba(255,200,110,.36); }
+      .bcp-sec { display:flex; align-items:center; justify-content:space-between; gap:10px; margin:18px 2px 11px; }
+      .bcp-sec-title { font-size:17px; font-weight:800; color:#fff0c8; display:flex; align-items:center; gap:7px; }
+      .bcp-sec-tag { font-size:11.5px; margin-top:3px; color:rgba(214,236,218,.68); }
+      .bcp-sec-cnt { font-size:12.5px; font-weight:700; white-space:nowrap; }
+      .bcp-grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(148px,1fr)); gap:12px; }
+      .bcp-card { position:relative; border-radius:18px; padding:10px; cursor:pointer; border:none; text-align:left; transition:transform .18s ease, box-shadow .18s ease; box-sizing:border-box; font-family:inherit; }
+      .bcp-card:hover { transform:translateY(-3px); }
+      .bcp-art { position:relative; height:116px; border-radius:13px; display:grid; place-items:center; overflow:hidden; }
+      .bcp-art.locked > * { filter:saturate(.18) brightness(.85); opacity:.68; }
+      .bcp-pill { position:absolute; top:7px; left:7px; font-size:10px; font-weight:800; padding:2px 8px; border-radius:99px; z-index:2; }
+      .bcp-st { position:absolute; top:7px; right:7px; font-size:12px; font-weight:800; z-index:2; }
+      .bcp-cname { font-size:13.5px; font-weight:800; margin-top:8px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+      .bcp-csub { font-size:10.5px; margin-top:3px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; opacity:.82; }
+      .bcp-cfoot { display:flex; align-items:center; justify-content:space-between; margin-top:7px; font-size:10.5px; }
+
+      /* 普通：森系象牙白清新卡 */
+      .bcp-card.c-common { background:linear-gradient(160deg,#fcfcf6,#e6f0e1); border:1.5px solid #a8c89c; box-shadow:0 6px 16px rgba(0,0,0,.2); color:#263f26; }
+      .bcp-card.c-common .bcp-art { background:radial-gradient(circle,#fff 20%,#e7f2e2 100%); }
+      .bcp-card.c-common .bcp-pill { background:#e2efda; color:#3d6b3d; }
+      .bcp-card.c-common .bcp-cname { color:#213e23; }
+      .bcp-card.c-common .bcp-csub, .bcp-card.c-common .bcp-cfoot { color:#54704e; }
+
+      /* 高级：翡翠琉璃玉卡 */
+      .bcp-card.c-uncommon { background:linear-gradient(155deg,#165f45,#082c1f); border:1.5px solid #57e7a2; box-shadow:0 0 18px rgba(87,231,162,.20),0 6px 16px rgba(0,0,0,.28), inset 0 0 0 1px rgba(246,215,122,.22); color:#e4fff0; }
+      .bcp-card.c-uncommon .bcp-art { background:radial-gradient(circle,rgba(98,245,178,.34),rgba(8,40,28,.75) 78%); }
+      .bcp-card.c-uncommon .bcp-pill { background:rgba(0,0,0,.3); color:#a8ffcf; border:1px solid rgba(110,242,174,.4); }
+      .bcp-card.c-uncommon .bcp-cname { color:#d6ffe7; }
+      .bcp-card.c-uncommon .bcp-csub, .bcp-card.c-uncommon .bcp-cfoot { color:#8fe5b9; }
+
+      /* 稀有：星夜蓝紫流光卡 */
+      .bcp-card.c-rare { background:linear-gradient(155deg,#1d3584,#13163f 80%); border:1.5px solid #8ab8ff; box-shadow:0 0 22px rgba(95,140,255,.30),0 8px 18px rgba(0,0,0,.32), inset 0 0 22px rgba(120,90,255,.16); color:#eaf1ff; }
+      .bcp-card.c-rare .bcp-art { background:radial-gradient(circle at 50% 42%,rgba(96,142,255,.38),rgba(16,20,58,.85) 78%), radial-gradient(circle,rgba(255,255,255,.75) 1px,transparent 1.5px) 8px 12px/22px 22px, radial-gradient(circle,rgba(255,255,255,.55) 1px,transparent 1.5px) 17px 3px/31px 29px; }
+      .bcp-card.c-rare .bcp-pill { background:rgba(8,12,40,.55); color:#b8d4ff; border:1px solid rgba(140,188,255,.5); }
+      .bcp-card.c-rare .bcp-cname { color:#dbe8ff; }
+      .bcp-card.c-rare .bcp-csub, .bcp-card.c-rare .bcp-cfoot { color:#96b8ff; }
+
+      /* 钻石：全息镭射旋转描边 + 黑曜紫金卡 */
+      .bcp-card.c-legendary { padding:2.2px; overflow:hidden; background:transparent; box-shadow:0 0 24px rgba(255,176,224,.26),0 8px 22px rgba(0,0,0,.4); }
+      .bcp-card.c-legendary::before { content:''; position:absolute; width:180%; height:180%; left:-40%; top:-40%; background:conic-gradient(#ffd86b,#8ef4ff,#ff8cdb,#b794ff,#ffd86b); animation:bcpSpin 5.5s linear infinite; }
+      .bcp-diamond-in { position:relative; z-index:1; border-radius:16px; padding:8px; background:linear-gradient(160deg,#2b1647,#120a24 85%); border:1px solid rgba(255,216,114,.35); }
+      .bcp-card.c-legendary .bcp-art { background:radial-gradient(circle at 50% 40%,rgba(255,186,228,.28),rgba(122,86,255,.14) 52%,rgba(16,9,32,.9) 82%); }
+      .bcp-card.c-legendary .bcp-pill { background:linear-gradient(90deg,rgba(255,216,114,.22),rgba(255,139,220,.22)); color:#ffe39a; border:1px solid rgba(255,216,114,.5); }
+      .bcp-card.c-legendary .bcp-cname { background:linear-gradient(90deg,#ffe08a,#ffc2ec,#fff3c4); -webkit-background-clip:text; background-clip:text; color:transparent; }
+      .bcp-card.c-legendary .bcp-csub, .bcp-card.c-legendary .bcp-cfoot { color:#e3c6f5; }
+
+      .bcp-poster-modal img { display:block; width:100%; max-width:380px; max-height:62vh; object-fit:contain; margin:0 auto 14px; border-radius:16px; box-shadow:0 12px 34px rgba(0,0,0,.4); }
+    `;
+    document.head.appendChild(s);
+  }
+
+  function playerMeta() {
+    const me = BT.cache.me || {};
+    const prof = (view && view.profile) || me.profile || me.player || me || {};
+    const nick = prof.nickname || prof.name || (view && view.nickname) || '花屿园丁';
+    const lv = (prof.levelInfo && prof.levelInfo.level) || prof.level || 1;
+    return { nick, lv };
+  }
+
+  function getData() {
+    const cached = BT.cache.codexPride;
+    if (cached && Array.isArray(cached.flowers)) return { d: cached, items: cached.flowers, stats: cached.stats || null, progress: cached.progress || null };
+    if (view && view.codex && !Array.isArray(view.codex) && Array.isArray(view.codex.flowers)) {
+      return { d: view.codex, items: view.codex.flowers, stats: view.codex.stats || null, progress: view.codex.progress || null };
+    }
+    const fb = BT.codexList() || [];
+    return { d: null, items: fb, stats: null, progress: null };
+  }
+
+  function ensureData(embedded) {
+    if (!BT.cache.codexPride) {
+      BT.ensure('codexPride', () => BT.api('GET', '/codex')).then((d) => {
+        if (d && !d.__error) { if (BT.modal) BT.renderModals(); if (typeof BT.renderAll === 'function') BT.renderAll(); }
+      });
+    }
+  }
+
+  function tierList(items, key) {
+    return items.filter((f) => tierOf(f.rarity) === key).sort((a, b) => {
+      if (!!a.discovered !== !!b.discovered) return a.discovered ? -1 : 1;
+      return (a.growSeconds || 0) - (b.growSeconds || 0);
+    });
+  }
+
+  function honorTitle(stats, progress) {
+    if (progress && progress.masterTitle) return progress.masterTitle;
+    const disc = (stats && stats.discoveredCount) != null ? stats.discoveredCount : ((progress && progress.discovered) || 0);
+    const named = (stats && stats.namedByYou) || 0;
+    const breed = (stats && stats.breedCount) || 0;
+    const planted = (stats && stats.totalPlanted) || 0;
+    if (named >= 1 && disc >= 20) return '传奇冠名宗师';
+    if (disc >= 40) return '花谱收藏家';
+    if (breed >= 15) return '育种魔法师';
+    if (planted >= 100) return '繁花大庄园主';
+    if (planted >= 20) return '资深园丁';
+    return '初露锋芒的花匠';
+  }
+
+  function hoursLabel(stats) {
+    const h = (stats && stats.growHoursTotal != null) ? stats.growHoursTotal : (((stats && stats.growSecondsTotal) || 0) / 3600);
+    const num = h >= 100 ? Math.round(h).toLocaleString() : h.toFixed(1);
+    return t('{0} 小时', [num]);
+  }
+
+  function firstDateText(stats) {
+    if (stats && stats.firstPlantedAt) {
+      const dt = new Date(stats.firstPlantedAt);
+      if (!isNaN(dt.getTime())) return '首种于 ' + dt.getFullYear() + '.' + String(dt.getMonth() + 1).padStart(2, '0') + '.' + String(dt.getDate()).padStart(2, '0');
+    }
+    return (stats && stats.gardenDays > 0) ? '与花屿结缘中' : '等你种下第一粒种子';
+  }
+
+  function fmtNum(n) { return Number(n || 0).toLocaleString(); }
+
+  BT.renderPrideCodex = function (opts) {
+    ensureCss();
+    ensureData(opts && opts.embedded);
+    const { items, stats, progress } = getData();
+    const tierKey = BT._prideTier || 'COMMON';
+    const tier = TIERS.find((t) => t.key === tierKey) || TIERS[0];
+    const pm = playerMeta();
+    const disc = (stats && stats.discoveredCount) != null ? stats.discoveredCount : ((progress && progress.discovered) || items.filter((f) => f.discovered).length);
+    const tot = (stats && stats.speciesTotal) || items.length || 1;
+    const percent = (progress && progress.percent != null) ? progress.percent : Math.round(disc * 100 / tot);
+    const C = 2 * Math.PI * 20;
+    const dash = (C * Math.min(100, percent) / 100).toFixed(1);
+    const mastered = (stats && stats.masteredCount) != null ? stats.masteredCount : ((progress && progress.mastered) || 0);
+
+    const ring = `<svg width="52" height="52" viewBox="0 0 52 52">
+      <circle cx="26" cy="26" r="20" fill="none" stroke="rgba(255,255,255,.13)" stroke-width="5"/>
+      <circle cx="26" cy="26" r="20" fill="none" stroke="#f6d677" stroke-width="5" stroke-linecap="round" stroke-dasharray="${dash} ${C.toFixed(1)}" transform="rotate(-90 26 26)"/>
+      <text x="26" y="30" text-anchor="middle" fill="#fff0bd" font-size="11.5" font-weight="800">${percent}%</text>
+    </svg>`;
+
+    const big3 = [
+      { v: fmtNum(stats ? stats.gardenDays : 0), u: '天', l: '种花历史', sub: firstDateText(stats) },
+      { v: fmtNum(stats ? stats.totalPlanted : 0), u: '盆', l: '累计种花', sub: t('实种花种 {0} 种', [stats ? stats.plantedSpecies || 0 : 0]) },
+      { v: fmtNum(stats ? stats.harvestedCount : 0), u: '朵', l: '收获花朵', sub: t('全服首发现 {0} 种', [stats ? stats.firstDiscoveries || 0 : 0]) },
+    ].map((b) => `<div><div class="bcp-big-lab">${t(b.l)}</div><div class="bcp-big-val">${b.v}<small>${t(b.u)}</small></div><div class="bcp-big-sub">${b.sub}</div></div>`).join('');
+
+    const six = [
+      { i: '⏳', l: '种花时长', v: hoursLabel(stats), gold: false },
+      { i: '💌', l: '收到花礼(朵)', v: fmtNum(stats ? stats.flowersReceived : 0), gold: false },
+      { i: '🎁', l: '送出花礼(朵)', v: fmtNum(stats ? stats.flowersSent : 0), gold: false },
+      { i: '🧬', l: '杂交培育(次)', v: fmtNum(stats ? stats.breedCount : 0), gold: false },
+      { i: '👑', l: '我的冠名花(种)', v: fmtNum(stats ? stats.namedByYou : 0), gold: !!((stats && stats.namedByYou) || 0) },
+      { i: '📜', l: '解锁配方(个)', v: fmtNum(stats ? stats.recipesUnlocked : 0), gold: false },
+    ].map((s) => `<div class="bcp-stat ${s.gold ? 'gold' : ''}"><div class="bcp-stat-lab">${s.i} ${t(s.l)}</div><div class="bcp-stat-val">${s.v}</div></div>`).join('');
+
+    const tabs = TIERS.map((tr) => {
+      const list = tierList(items, tr.key);
+      const lit = list.filter((f) => f.discovered).length;
+      return `<button type="button" class="bcp-tab tab-${tr.key} ${tr.key === tierKey ? 'active' : ''}" data-ga="bcp-tier" data-tier="${tr.key}"><span class="ic">${tr.icon}</span><span class="nm">${t(tr.name)}</span><span class="ct">${lit}/${list.length}</span></button>`;
+    }).join('');
+
+    const curList = tierList(items, tier.key);
+    const curLit = curList.filter((f) => f.discovered).length;
+    const cards = curList.map((f) => {
+      const discF = !!f.discovered;
+      const name = discF ? (f.name || BT.flowerTitle(f.key)) : (f.name || '');
+      const isMineName = f.customName && f.firstDiscoverer && f.firstDiscoverer.isYou;
+      const grades = [['COMMON', '#a8cc96'], ['UNCOMMON', '#57e7a2'], ['RARE', '#6aa8ff'], ['LEGENDARY', '#ffcf54']].map(([g, col]) => {
+        const has = Number((f.gradeCounts || {})[g] || 0) > 0;
+        return `<span style="display:inline-block;width:6.5px;height:6.5px;border-radius:50%;background:${has ? col : 'rgba(140,150,140,.26)'};margin-right:3px"></span>`;
+      }).join('');
+      const srcMap = { PLANT: '亲手播种点亮', SHOP: '种子铺结缘', HARVEST: '丰收结缘', BREED: '杂交培育点亮' };
+      const sub = isMineName ? `👑 冠名「${esc(f.customName)}」` : (discF ? t(srcMap[f.firstSource] || '已收入花谱') : t('未点亮 · 去培育解锁'));
+      const stIcon = f.mastered ? '<span class="bcp-st" style="color:#ffd257">👑</span>' : discF ? '<span class="bcp-st" style="color:#6ef0a8">✓</span>' : '<span class="bcp-st" style="opacity:.65">🔒</span>';
+      const bodyHtml = `<div class="bcp-art ${discF ? '' : 'locked'}">${discF ? BT.avatar(f.key, { size: 88 }) : BT.avatar(f.key, { size: 88 })}<span class="bcp-pill">${t(tier.name)}</span>${stIcon}</div>
+        <div class="bcp-cname">${esc(name)}</div>
+        <div class="bcp-csub">${sub}</div>
+        <div class="bcp-cfoot"><span>${grades}</span><span>⏱ ${esc(BT.longDur(f.growSeconds || 0))}</span></div>`;
+      const inner = tier.key === 'LEGENDARY' ? `<div class="bcp-diamond-in">${bodyHtml}</div>` : bodyHtml;
+      return `<button type="button" class="bcp-card c-${tier.key.toLowerCase()}" data-ga="bcp-detail" data-key="${esc(f.key)}">${inner}</button>`;
+    }).join('');
+
+    return `<div class="bcp-shell">
+      <div class="bcp-hero">
+        <div class="bcp-hero-top">
+          <div class="bcp-medal">👑</div>
+          <div>
+            <div class="bcp-name">${esc(pm.nick)}</div>
+            <div class="bcp-tags"><span class="bcp-lv">Lv.${esc(pm.lv)}</span><span class="bcp-title-badge">${t(honorTitle(stats, progress))}</span></div>
+          </div>
+          <div class="bcp-ring-wrap">${ring}<small>${disc}/${tot} ${t('图鉴')}</small></div>
+        </div>
+        <div class="bcp-div"></div>
+        <div class="bcp-big3">${big3}</div>
+        <div class="bcp-six">${six}</div>
+        <div class="bcp-hero-foot">
+          <span>🏅 ${t('满品级精通 {0} 种 · 图鉴点亮 {1}/{2}', [mastered, disc, tot])}</span>
+          <div class="bcp-hero-btns">
+            <button type="button" class="bcp-btn-ghost" data-ga="bcp-copy">📋 ${t('复制炫耀文案')}</button>
+            <button type="button" class="bcp-btn-gold" data-ga="bcp-poster">📸 ${t('炫耀海报')}</button>
+          </div>
+        </div>
+      </div>
+      <div class="bcp-tabs">${tabs}</div>
+      <div class="bcp-sec">
+        <div>
+          <div class="bcp-sec-title">${tier.icon} ${t(tier.name)}${t('花卡')}</div>
+          <div class="bcp-sec-tag" style="color:${tier.color}">${t(tier.tagline)}</div>
+        </div>
+        <div class="bcp-sec-cnt" style="color:${tier.color}">${t('已点亮 {0} / {1}', [curLit, curList.length])}</div>
+      </div>
+      ${cards ? `<div class="bcp-grid">${cards}</div>` : `<div style="text-align:center;padding:26px;color:rgba(230,244,232,.6);font-size:13px">${t('这一品级暂未收录花种')}</div>`}
+    </div>`;
+  };
+
+  BT.pages.codex = function () { return BT.renderPrideCodex({ embedded: false }); };
+
+  BT.actions['bcp-tier'] = (el) => {
+    BT._prideTier = el.dataset.tier || 'COMMON';
+    if (BT.modal) BT.renderModals();
+    else if (typeof BT.renderAll === 'function') BT.renderAll();
+  };
+
+  function buildCopyText() {
+    const { items, stats, progress } = getData();
+    const pm = playerMeta();
+    const tierLines = TIERS.map((tr) => {
+      const list = tierList(items, tr.key);
+      return `${tr.icon} ${tr.name}：${list.filter((f) => f.discovered).length}/${list.length}`;
+    }).join('   ');
+    const disc = (stats && stats.discoveredCount) != null ? stats.discoveredCount : items.filter((f) => f.discovered).length;
+    const tot = (stats && stats.speciesTotal) || items.length;
+    return [
+      `🌸【花屿园丁荣耀录】${pm.nick}（Lv.${pm.lv}）`,
+      `✨ 称号：${honorTitle(stats, progress)}`,
+      `🌱 种花历史 ${stats ? stats.gardenDays : 0} 天 · 累计种花 ${stats ? stats.totalPlanted : 0} 盆 · 收获 ${stats ? stats.harvestedCount : 0} 朵`,
+      `⏳ 累计种花时长 ${hoursLabel(stats)}`,
+      `💌 收到花礼 ${stats ? stats.flowersReceived : 0} 朵 / 🎁 送出花礼 ${stats ? stats.flowersSent : 0} 朵`,
+      `🧬 杂交培育 ${stats ? stats.breedCount : 0} 次 · 👑 以我命名的花 ${stats ? stats.namedByYou : 0} 种 · 📜 解锁配方 ${stats ? stats.recipesUnlocked : 0} 个`,
+      `📖 花种图鉴点亮 ${disc}/${tot} 种（全服首发现 ${stats ? stats.firstDiscoveries || 0 : 0} 种）`,
+      tierLines,
+      '🌸 来 Bloomtopia 花屿和我一起种花吧！https://bloomtopia.online',
+    ].join('\n');
+  }
+
+  function fallbackCopy(txt, done) {
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(txt).then(() => done(true)).catch(() => done(false));
+      return;
+    }
+    const ta = document.createElement('textarea');
+    ta.value = txt; document.body.appendChild(ta); ta.select();
+    try { document.execCommand('copy'); done(true); } catch (_) { done(false); }
+    ta.remove();
+  }
+
+  BT.actions['bcp-copy'] = () => {
+    fallbackCopy(buildCopyText(), (ok) => {
+      if (ok && typeof toast === 'function') toast(t('炫耀文案已复制，快去粘贴给好友吧！'));
+      else if (typeof toast === 'function') toast(t('复制失败，可点击炫耀海报截图分享'), true);
+    });
+  };
+
+  function rr(ctx, x, y, w, h, r) {
+    ctx.beginPath();
+    ctx.moveTo(x + r, y);
+    ctx.arcTo(x + w, y, x + w, y + h, r);
+    ctx.arcTo(x + w, y + h, x, y + h, r);
+    ctx.arcTo(x, y + h, x, y, r);
+    ctx.arcTo(x, y, x + w, y, r);
+    ctx.closePath();
+  }
+
+  function drawPosterCanvas() {
+    const W = 1080, H = 1920;
+    const cv = document.createElement('canvas');
+    cv.width = W; cv.height = H;
+    const ctx = cv.getContext('2d');
+    const { items, stats, progress } = getData();
+    const pm = playerMeta();
+    const font = '"PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif';
+
+    const bg = ctx.createLinearGradient(0, 0, W, H);
+    bg.addColorStop(0, '#0c3d29'); bg.addColorStop(0.5, '#08291b'); bg.addColorStop(1, '#04160f');
+    ctx.fillStyle = bg; ctx.fillRect(0, 0, W, H);
+
+    const glow = ctx.createRadialGradient(W / 2, 160, 30, W / 2, 160, 900);
+    glow.addColorStop(0, 'rgba(255,214,115,.26)'); glow.addColorStop(1, 'rgba(255,214,115,0)');
+    ctx.fillStyle = glow; ctx.fillRect(0, 0, W, H);
+
+    // 金色光束
+    ctx.save();
+    ctx.translate(W / 2, -40);
+    for (let i = 0; i < 18; i++) {
+      ctx.save(); ctx.rotate((i / 18) * Math.PI * 2);
+      ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(-38, 1800); ctx.lineTo(38, 1800); ctx.closePath();
+      ctx.fillStyle = i % 2 ? 'rgba(255,220,130,.03)' : 'rgba(255,220,130,.055)'; ctx.fill();
+      ctx.restore();
+    }
+    ctx.restore();
+
+    // 双金边框
+    ctx.lineWidth = 5;
+    ctx.strokeStyle = '#f4d27a';
+    rr(ctx, 32, 32, W - 64, H - 64, 44); ctx.stroke();
+    ctx.lineWidth = 1.5; ctx.strokeStyle = 'rgba(244,210,122,.5)';
+    rr(ctx, 48, 48, W - 96, H - 96, 34); ctx.stroke();
+
+    // 四角金菱形
+    [[56, 56], [W - 56, 56], [56, H - 56], [W - 56, H - 56]].forEach(([x, y]) => {
+      ctx.save(); ctx.translate(x, y); ctx.rotate(Math.PI / 4);
+      ctx.fillStyle = '#f4d27a'; ctx.fillRect(-8, -8, 16, 16); ctx.restore();
+    });
+
+    ctx.textAlign = 'center';
+    ctx.fillStyle = '#f4d27a'; ctx.font = `700 26px ${font}`;
+    ctx.fillText('B L O O M T O P I A   ·   花 屿', W / 2, 142);
+
+    const tg = ctx.createLinearGradient(0, 175, 0, 255);
+    tg.addColorStop(0, '#fff6cc'); tg.addColorStop(1, '#f0bc45');
+    ctx.fillStyle = tg; ctx.font = `900 80px ${font}`;
+    ctx.fillText(t('园丁荣耀录'), W / 2, 250);
+
+    ctx.fillStyle = '#fff6df'; ctx.font = `800 42px ${font}`;
+    const nw = ctx.measureText(pm.nick).width;
+    ctx.textAlign = 'left';
+    ctx.fillText(pm.nick, W / 2 - nw / 2 - 28, 318);
+    const lx = W / 2 + nw / 2 - 10;
+    ctx.fillStyle = 'rgba(244,210,122,.24)';
+    rr(ctx, lx, 290, 88, 40, 20); ctx.fill();
+    ctx.strokeStyle = 'rgba(244,210,122,.55)'; ctx.lineWidth = 1.5; ctx.stroke();
+    ctx.textAlign = 'center';
+    ctx.font = `800 25px ${font}`; ctx.fillStyle = '#f8d777';
+    ctx.fillText('Lv.' + pm.lv, lx + 44, 318);
+    ctx.textAlign = 'center';
+    ctx.save();
+    ctx.font = `800 28px ${font}`;
+    const titleTxt = '「 ' + t(honorTitle(stats, progress)) + ' 」';
+    const tw = ctx.measureText(titleTxt).width + 56;
+    rr(ctx, (W - tw) / 2, 348, tw, 52, 26);
+    const gb = ctx.createLinearGradient((W - tw) / 2, 348, (W + tw) / 2, 400);
+    gb.addColorStop(0, '#f8d777'); gb.addColorStop(1, '#d6a239');
+    ctx.fillStyle = gb; ctx.fill();
+    ctx.fillStyle = '#281802'; ctx.textAlign = 'center';
+    ctx.fillText(titleTxt, W / 2, 385);
+    ctx.restore();
+
+    // 三大核心数据
+    ctx.fillStyle = 'rgba(255,255,255,.045)';
+    rr(ctx, 86, 436, W - 172, 236, 30); ctx.fill();
+    ctx.strokeStyle = 'rgba(244,210,122,.35)'; ctx.lineWidth = 1.5; ctx.stroke();
+    const bigs = [
+      [fmtNum(stats ? stats.gardenDays : 0) + t(' 天'), t('种花历史'), firstDateText(stats)],
+      [fmtNum(stats ? stats.totalPlanted : 0) + t(' 盆'), t('累计种花'), t('点亮花种 {0} 种', [stats ? stats.plantedSpecies || 0 : 0])],
+      [fmtNum(stats ? stats.harvestedCount : 0) + t(' 朵'), t('收获花朵'), t('全服首发现 {0} 种', [stats ? stats.firstDiscoveries || 0 : 0])],
+    ];
+    bigs.forEach(([val, lab, sub], i) => {
+      const cx = W / 2 + (i - 1) * ((W - 172) / 3);
+      ctx.fillStyle = 'rgba(255,255,255,.12)'; ctx.fillRect(cx - (W - 172) / 6, 486, 1, 136);
+      ctx.fillStyle = '#f8d777'; ctx.font = `900 58px ${font}`; ctx.fillText(val, cx, 560);
+      ctx.fillStyle = '#fff4d6'; ctx.font = `700 28px ${font}`; ctx.fillText(lab, cx, 606);
+      ctx.fillStyle = 'rgba(230,244,232,.55)'; ctx.font = `500 20px ${font}`; ctx.fillText(sub, cx, 640);
+    });
+
+    // 6 宫格数据卡
+    const cells = [
+      ['⏳ ' + t('种花时长'), hoursLabel(stats)], ['💌 ' + t('收到花礼'), (stats ? stats.flowersReceived : 0) + ' ' + t('朵')],
+      ['🎁 ' + t('送出花礼'), (stats ? stats.flowersSent : 0) + ' ' + t('朵')], ['🧬 ' + t('杂交培育'), (stats ? stats.breedCount : 0) + ' ' + t('次')],
+      ['👑 ' + t('以我命名'), (stats ? stats.namedByYou : 0) + ' ' + t('种')], ['📜 ' + t('解锁配方'), (stats ? stats.recipesUnlocked : 0) + ' ' + t('个')],
+    ];
+    cells.forEach(([lab, val], i) => {
+      const col = i % 2, row = Math.floor(i / 2);
+      const x = 86 + col * ((W - 190) / 2 + 18), y = 706 + row * 152;
+      const cw = (W - 190) / 2 - 10;
+      ctx.fillStyle = i === 4 && (stats && stats.namedByYou > 0) ? 'rgba(244,210,122,.14)' : 'rgba(255,255,255,.06)';
+      rr(ctx, x, y, cw, 132, 24); ctx.fill();
+      ctx.strokeStyle = i === 4 ? 'rgba(244,210,122,.55)' : 'rgba(255,255,255,.10)'; ctx.stroke();
+      ctx.textAlign = 'left';
+      ctx.fillStyle = 'rgba(230,244,232,.72)'; ctx.font = `600 25px ${font}`; ctx.fillText(lab, x + 26, y + 46);
+      ctx.fillStyle = i === 4 ? '#ffd86b' : '#f4fbf2'; ctx.font = `800 42px ${font}`; ctx.fillText(val, x + 26, y + 102);
+    });
+
+    // 四档图鉴进度条
+    ctx.fillStyle = 'rgba(4,20,13,.55)';
+    rr(ctx, 86, 1174, W - 172, 478, 30); ctx.fill();
+    ctx.strokeStyle = 'rgba(244,210,122,.3)'; ctx.stroke();
+    ctx.textAlign = 'left';
+    ctx.fillStyle = '#f8dc8a'; ctx.font = `800 32px ${font}`; ctx.fillText(t('花种图鉴 · 四档收藏进度'), 120, 1236);
+    TIERS.forEach((tr, i) => {
+      const list = tierList(items, tr.key);
+      const lit = list.filter((f) => f.discovered).length;
+      const y = 1304 + i * 86;
+      ctx.textAlign = 'left';
+      ctx.fillStyle = '#eef8ee'; ctx.font = `700 27px ${font}`;
+      ctx.fillText(`${tr.icon} ${t(tr.name)}`, 122, y + 24);
+      const bx = 310, bw = 540;
+      ctx.fillStyle = 'rgba(255,255,255,.12)'; rr(ctx, bx, y + 4, bw, 22, 11); ctx.fill();
+      const ratio = list.length ? lit / list.length : 0;
+      if (ratio > 0) {
+        ctx.fillStyle = tr.color; rr(ctx, bx, y + 4, Math.max(22, bw * ratio), 22, 11); ctx.fill();
+      }
+      ctx.textAlign = 'right'; ctx.fillStyle = tr.color; ctx.font = `800 28px ${font}`;
+      ctx.fillText(`${lit}/${list.length}`, W - 124, y + 26);
+    });
+
+    // 底部落款
+    const df = new Date();
+    const ds = `${df.getFullYear()}.${String(df.getMonth() + 1).padStart(2, '0')}.${String(df.getDate()).padStart(2, '0')}`;
+    ctx.textAlign = 'center';
+    ctx.fillStyle = '#fff1c4'; ctx.font = `700 30px ${font}`;
+    ctx.fillText(t('来花屿，和我一起种下一片浪漫花海'), W / 2, 1762);
+    ctx.fillStyle = 'rgba(235,246,232,.58)'; ctx.font = `500 23px ${font}`;
+    ctx.fillText(`${ds} · bloomtopia.online`, W / 2, 1812);
+    return cv;
+  }
+
+  BT.actions['bcp-poster'] = () => {
+    let url = '';
+    try { url = drawPosterCanvas().toDataURL('image/png'); } catch (e) { url = ''; }
+    if (!url) { if (typeof toast === 'function') toast(t('海报生成失败，请直接截图分享'), true); return; }
+    BT.openModal({ type: 'pridePoster', sizeClass: 'md', posterUrl: url });
+  };
+
+  BT.actions['bcp-detail'] = (el) => {
+    const { items } = getData();
+    const f = items.find((x) => x.key === el.dataset.key) || BT.codexList().find((x) => x.key === el.dataset.key);
+    if (!f) return;
+    const tr = TIERS.find((x) => x.key === tierOf(f.rarity)) || TIERS[0];
+    const genes = f.genes || (flowerByKey(f.key) || {}).genes || {};
+    const allele = (val) => ({ V: t('紫'), B: t('蓝'), R: t('红'), P: t('粉'), W: t('白'), C: t('水晶'), D: t('重瓣'), S: t('单瓣'), M: t('月光'), H: t('蜜香'), N: t('无香') }[val] || val);
+    const fmtAlleles = (arr) => (Array.isArray(arr) ? arr.map(allele).join(' ') : '-');
+    const gc = f.gradeCounts || {};
+    const gRows = [['COMMON', '普通', '#a8cc96'], ['UNCOMMON', '高级', '#6ef2ae'], ['RARE', '稀有', '#8cbcff'], ['LEGENDARY', '钻石', '#ffd872']].map(([g, nm, col]) =>
+      `<div style="display:flex;align-items:center;justify-content:space-between;padding:6px 0;border-bottom:1px solid rgba(255,255,255,.06)"><span><i style="display:inline-block;width:8px;height:8px;border-radius:50%;background:${col};margin-right:8px"></i>${t(nm)}</span><b style="color:${(gc[g] || 0) > 0 ? col : 'rgba(255,255,255,.35)'}">${(gc[g] || 0) > 0 ? t('已收集 {0} 株', [gc[g]]) : t('未收集')}</b></div>`
+    ).join('');
+    const html = `<div style="background:linear-gradient(160deg,#0e3b28,#071e15);border-radius:18px;padding:18px;border:1px solid rgba(244,210,122,.35)">
+      <div style="display:flex;gap:18px;align-items:center;flex-wrap:wrap">
+        <div style="width:128px;height:128px;border-radius:20px;background:radial-gradient(circle,rgba(244,210,122,.22),transparent 75%);display:grid;place-items:center;flex:none">${BT.avatar(f.key, { size: 116 })}</div>
+        <div style="flex:1;min-width:190px">
+          <div style="font-size:12px;font-weight:800;color:${tr.color};margin-bottom:4px">${tr.icon} ${t(tr.name)}</div>
+          <div style="font-size:22px;font-weight:900;color:#fff0c8;margin-bottom:8px">${esc(f.name || BT.flowerTitle(f.key))}</div>
+          ${f.customName ? `<div style="color:#ffd86b;font-weight:700;font-size:13px;margin-bottom:6px">👑 ${t('冠名')}「${esc(f.customName)}」${f.firstDiscoverer && f.firstDiscoverer.isYou ? ' · ' + t('由你命名') : ''}</div>` : ''}
+          ${f.firstDiscoverer && f.firstDiscoverer.isYou ? `<div style="display:inline-block;padding:3px 10px;border-radius:99px;background:rgba(244,210,122,.18);color:#ffdf85;font-size:11.5px;font-weight:700;margin-bottom:8px">🏆 ${t('全服首发现者')}</div>` : ''}
+          <div class="bt-muted" style="font-size:12.5px;line-height:1.6">${esc(f.description || (flowerByKey(f.key) || {}).description || '')}</div>
+          <div class="bt-muted" style="font-size:12px;margin-top:8px">⏱ ${esc(BT.longDur(f.growSeconds || 0))} · 🪙 ${esc(f.yieldCoins || '0')}</div>
+        </div>
+      </div>
+      <div style="margin-top:14px;background:rgba(0,0,0,.2);border-radius:14px;padding:10px 14px;font-size:12.5px">${gRows}</div>
+      <div style="margin-top:12px;font-size:12.5px;color:rgba(226,242,228,.8)">🧬 <b style="color:#f6d77c">${t('基础基因')}</b>：${t('花色')} [${esc(fmtAlleles(genes.color || genes.colorGenes))}] · ${t('花型')} [${esc(fmtAlleles(genes.shape || genes.shapeGenes))}] · ${t('花香')} [${esc(fmtAlleles(genes.scent || genes.scentGenes))}]</div>
+    </div>`;
+    BT.openModal({ type: 'simpleHtml', title: '🌸 ' + (f.name || t('花种详情')), sizeClass: 'md', html });
+  };
+
+  if (window.BT && BT.modals) {
+    BT.modals.pridePoster = (m) => {
+      const url = m.posterUrl || '';
+      const body = `<div class="bcp-poster-modal">
+        ${url ? `<img src="${url}" alt="${t('花屿荣耀海报')}" />` : ''}
+        <div style="display:flex;gap:10px;justify-content:center;flex-wrap:wrap">
+          <button type="button" class="bcp-btn-ghost" data-ga="bcp-copy">📋 ${t('复制炫耀文案')}</button>
+          ${url ? `<a class="bcp-btn-gold" style="text-decoration:none;display:inline-flex;align-items:center" href="${url}" download="Bloomtopia-荣耀海报.png">⬇ ${t('保存海报图片')}</a>` : ''}
+        </div>
+        <p class="bt-muted" style="text-align:center;font-size:12px;margin:12px 0 0">${t('手机端长按图片可保存到相册，或直接使用系统截图分享')}</p>
+      </div>`;
+      return BT.modalShell('📸 ' + t('我的花屿荣耀海报'), body);
+    };
+  }
+})();

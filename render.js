@@ -386,6 +386,7 @@ function renderTutorial(view) {
 }
 
 function renderCodex(view) {
+  if (window.BT && typeof BT.renderPrideCodex === 'function') return BT.renderPrideCodex({ embedded: false });
   const progress = view.codex.progress || { discovered: 0, total: 0, percent: 0 };
   const cards = (view.codex.flowers || [])
     .map((flower) => {
