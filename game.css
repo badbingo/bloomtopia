@@ -1251,10 +1251,12 @@ html, body.bt-body {
 .bt-wc-float-can img { display: block; width: 100%; height: 100%; object-fit: contain; transform-origin: 50% 50%; }
 .bt-wc-progress-ring {
   position: fixed;
-  width: 84px; height: 64px;
-  margin-left: -42px; margin-top: -32px;
+  width: 92px; height: 72px;
+  margin-left: -46px; margin-top: -36px;
   border-radius: 50%;
   pointer-events: none;
+  -webkit-mask: radial-gradient(ellipse at center, transparent 60%, #000 63%);
+  mask: radial-gradient(ellipse at center, transparent 60%, #000 63%);
 }
 .bt-wc-burst {
   position: fixed;
@@ -1287,6 +1289,79 @@ html, body.bt-body {
   box-shadow: 0 4px 18px rgba(0,0,0,.35), 0 0 16px rgba(110,230,255,.45);
 }
 .bt-wc-burst .bt-wc-sparks { position: relative; font-size: 18px; letter-spacing: 6px; margin-top: 6px; animation: btWcSparkRise 1.4s ease-out forwards; }
+
+/* 新版拖放浇水：拖拽幻影 + 松手自动浇水大水壶 */
+.bt-wc-drag-ghost {
+  position: fixed; left: 0; top: 0;
+  width: 104px; height: 75px;
+  pointer-events: none;
+  filter: drop-shadow(0 10px 14px rgba(0,0,0,.42));
+}
+.bt-wc-drag-ghost img { width: 100%; height: 100%; object-fit: contain; display: block; }
+.bt-wc-drag-ring {
+  position: fixed; width: 88px; height: 66px;
+  transform: translate(-50%, -50%);
+  border-radius: 50%;
+  background: rgba(115, 240, 230, .24);
+  border: 3px solid rgba(130, 245, 232, .95);
+  box-shadow: 0 0 18px rgba(110, 235, 255, .55);
+  pointer-events: none;
+}
+#bt-water-auto-layer { position: fixed; inset: 0; z-index: 2120; pointer-events: none; overflow: hidden; }
+.bt-wc-auto-can {
+  position: fixed; left: 0; top: 0;
+  pointer-events: none;
+  will-change: transform;
+  filter: drop-shadow(4px 14px 14px rgba(0,0,0,.4)) drop-shadow(0 0 14px rgba(130,235,255,.3));
+}
+.bt-wc-auto-can img { width: 100%; height: 100%; object-fit: contain; display: block; }
+.bt-wc-auto-glow {
+  position: fixed; width: 220px; height: 190px; margin-left: -110px; margin-top: -95px;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(140,235,255,.34) 0%, rgba(140,235,255,0) 70%);
+  pointer-events: none;
+}
+.bt-wc-burst-glow {
+  position: absolute; left: 50%; top: 50%; width: 140px; height: 140px; margin-left: -70px; margin-top: -70px;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(255,222,110,.65) 0%, rgba(255,222,110,0) 70%);
+  animation: btWcGlowPop 1.1s ease-out forwards;
+  pointer-events: none;
+}
+.bt-wc-burst .bt-wc-burst-ring.r2 {
+  border-color: rgba(255,214,102,.95); border-width: 3px;
+  animation: btWcRipple 1.35s ease-out .05s forwards;
+}
+.bt-wc-burst .bt-wc-burst-ring.r3 {
+  width: 34px; height: 24px; margin-left: -17px; margin-top: -12px;
+  border-color: rgba(255,255,255,.9); border-width: 2px;
+  animation: btWcRipple 1.1s ease-out .1s forwards;
+}
+.bt-wc-sparks-burst { position: absolute; left: 0; top: 0; width: 0; height: 0; }
+.bt-wc-spark-p {
+  position: absolute; left: -10px; top: -10px;
+  font-style: normal; font-size: 18px;
+  display: inline-block;
+  animation: btWcSparkFly 1.45s cubic-bezier(.16,.7,.3,1) forwards;
+  text-shadow: 0 0 8px rgba(255,224,120,.85);
+}
+.bt-wc-burst .bt-wc-burst-pill {
+  border: 2px solid rgba(245,206,110,.95);
+  background: linear-gradient(135deg, rgba(22,102,80,.97), rgba(10,56,44,.98));
+  color: #fff6d8;
+  box-shadow: 0 4px 20px rgba(0,0,0,.38), 0 0 20px rgba(255,214,95,.5);
+  z-index: 2;
+}
+@keyframes btWcGlowPop {
+  0% { transform: scale(.4); opacity: 1; }
+  100% { transform: scale(1.5); opacity: 0; }
+}
+@keyframes btWcSparkFly {
+  0% { transform: translate(0, 0) scale(.6) rotate(0deg); opacity: 1; }
+  25% { opacity: 1; }
+  100% { transform: translate(var(--tx), calc(var(--ty) - 18px)) scale(1.15) rotate(var(--rot)); opacity: 0; }
+}
+
 @keyframes btWcBurst {
   0% { opacity: 0; transform: translate(-50%, -50%) scale(.7); }
   15% { opacity: 1; transform: translate(-50%, -64%) scale(1.06); }

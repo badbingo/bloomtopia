@@ -823,7 +823,7 @@
               </div>
               ${!s.photoMode ? `<div class="bt-stage-toolrail">
                 <button type="button" class="bt-tool-fab" data-ga="bt-batch-water" title="${esc(t('批量照料 · 一键浇水'))}"><span style="font-size:20px">💧</span><span class="bt-fab-mini-label">${t('批量浇水')}</span></button>
-                <button type="button" class="bt-tool-fab wc-fab" id="bt-watering-can-btn" data-guide-id="watering-can-btn" title="${esc(t('按住拖动浇水壶到花盆上方，停 1 秒喷水'))}"><img class="bt-wc-btn-img" src="./assets/ui/watering-can.png" alt=""/><span class="bt-fab-mini-label">${t('浇水壶')}</span></button>
+                <button type="button" class="bt-tool-fab wc-fab" id="bt-watering-can-btn" data-guide-id="watering-can-btn" title="${esc(t('把水壶拖到花盆上松手即可浇花'))}" style="touch-action:none"><img class="bt-wc-btn-img" src="./assets/ui/watering-can.png" alt="" draggable="false"/><span class="bt-fab-mini-label">${t('浇花')}</span></button>
               </div>` : ''}
               ${!s.photoMode ? `<button type="button" class="bt-bag-stage-btn" data-ga="open-backpack" data-bag-entry="stage" title="${esc(t('我的背包 · 快捷中心'))}" aria-label="${esc(t('背包'))}" data-testid="stage-backpack-btn"><img src="./assets/ui/backpack-bag.png" alt=""/></button>` : ''}
             </div>
@@ -1477,6 +1477,103 @@
     return { x: r.left + (pt.left / 100) * r.width, y: r.top + (pt.top / 100) * r.height };
   };
 
+
+  function spawnWaterBurst(pt, activated) {
+    if (!pt) return;
+    const el = document.createElement('div');
+    el.className = 'bt-wc-burst';
+    el.style.left = pt.x + 'px';
+    el.style.top = (pt.y - 4) + 'px';
+    const glyphs = ['✨', '💧', '✦', '🌱', '✨', '💧', '✦', '💧', '🌱', '✨', '✦', '💧'];
+    const sparks = glyphs.map((g, i) => {
+      const ang = (i / glyphs.length) * Math.PI * 2 - Math.PI / 2;
+      const dist = i % 2 === 0 ? 74 : 52;
+      const tx = Math.round(Math.cos(ang) * dist);
+      const ty = Math.round(Math.sin(ang) * dist * 0.86);
+      return `<i class="bt-wc-spark-p" style="--tx:${tx}px;--ty:${ty}px;--rot:${(i - 5) * 24}deg">${g}</i>`;
+    }).join('');
+    el.innerHTML = `
+      <div class="bt-wc-burst-glow"></div>
+      <div class="bt-wc-burst-ring r1"></div>
+      <div class="bt-wc-burst-ring r2"></div>
+      <div class="bt-wc-burst-ring r3"></div>
+      <div class="bt-wc-sparks-burst">${sparks}</div>
+      <div class="bt-wc-burst-pill">${activated ? t('✨ 发芽啦！开始生长') : t('✨ 浇水成功！')}</div>`;
+    document.body.appendChild(el);
+    setTimeout(() => el.remove(), 1800);
+  }
+  BT.spawnWaterBurst = spawnWaterBurst;
+
+  function playWaterSfx() {
+    try {
+      const Ctx = window.AudioContext || window.webkitAudioContext;
+      if (!Ctx) return;
+      if (typeof audioCtx === 'undefined' || !audioCtx) window.audioCtx = new Ctx();
+      const ctx = window.audioCtx || audioCtx;
+      if (ctx.state === 'suspended') ctx.resume();
+      const now = ctx.currentTime;
+      const master = ctx.createGain();
+      master.gain.value = 0.42;
+      master.connect(ctx.destination);
+
+      // 1) 柔和水流声（低通滤波噪声 + 轻微起伏）
+      const len = Math.floor(ctx.sampleRate * 1.3);
+      const buf = ctx.createBuffer(1, len, ctx.sampleRate);
+      const d = buf.getChannelData(0);
+      let lp = 0;
+      for (let i = 0; i < len; i++) {
+        lp += 0.12 * ((Math.random() * 2 - 1) - lp);
+        d[i] = lp * (0.85 + 0.15 * Math.sin(i / ctx.sampleRate * 110));
+      }
+      const src = ctx.createBufferSource();
+      src.buffer = buf;
+      const filter = ctx.createBiquadFilter();
+      filter.type = 'lowpass';
+      filter.frequency.value = 1150;
+      const wGain = ctx.createGain();
+      wGain.gain.setValueAtTime(0.0001, now);
+      wGain.gain.exponentialRampToValueAtTime(0.9, now + 0.12);
+      wGain.gain.setValueAtTime(0.85, now + 1.0);
+      wGain.gain.exponentialRampToValueAtTime(0.0001, now + 1.26);
+      src.connect(filter).connect(wGain).connect(master);
+      src.start(now);
+      src.stop(now + 1.32);
+
+      // 2) 水滴叮咚小泡泡声
+      for (let k = 0; k < 18; k++) {
+        const bt = now + 0.05 + k * 0.055 + Math.random() * 0.02;
+        const osc = ctx.createOscillator();
+        const g = ctx.createGain();
+        const f0 = 720 + Math.random() * 700;
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(f0, bt);
+        osc.frequency.exponentialRampToValueAtTime(f0 * 1.9, bt + 0.045);
+        g.gain.setValueAtTime(0.0001, bt);
+        g.gain.exponentialRampToValueAtTime(0.18, bt + 0.004);
+        g.gain.exponentialRampToValueAtTime(0.0001, bt + 0.055);
+        osc.connect(g).connect(master);
+        osc.start(bt);
+        osc.stop(bt + 0.06);
+      }
+
+      // 3) 浇水完成清脆风铃和弦（1.04s 开始，与视觉成功同步）
+      [523.25, 659.25, 783.99, 1046.50, 1318.51].forEach((f, i) => {
+        const t0 = now + 1.04 + i * 0.06;
+        const osc = ctx.createOscillator();
+        const g = ctx.createGain();
+        osc.type = 'sine';
+        osc.frequency.value = f;
+        g.gain.setValueAtTime(0.0001, t0);
+        g.gain.exponentialRampToValueAtTime(0.34, t0 + 0.012);
+        g.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.65);
+        osc.connect(g).connect(master);
+        osc.start(t0);
+        osc.stop(t0 + 0.7);
+      });
+    } catch (_) {}
+  }
+  BT.playWaterSfx = playWaterSfx;
+
   const WC_DESIGN = { W: 667, H: 480, gripX: 632, gripY: 232, nozX: 28, nozY: 120, baseW: 164, baseH: 118, idleAngle: -4, pourAngle: -42 };
   function wcSize() {
     const w = window.innerWidth < 560 ? 146 : 170;
@@ -1501,29 +1598,34 @@
   BT.wcOffsets = wcOffsets;
   BT.wcSize = wcSize;
 
-  function spawnWaterBurst(pt, activated) {
-    const el = document.createElement('div');
-    el.className = 'bt-wc-burst';
-    el.style.left = pt.x + 'px';
-    el.style.top = (pt.y - 10) + 'px';
-    el.innerHTML = `<div class="bt-wc-burst-ring"></div><div class="bt-wc-burst-pill">${activated ? t('🌱 发芽啦！开始生长') : t('💧 浇水完成')}</div><div class="bt-wc-sparks">✨ 💧 🌱</div>`;
-    document.body.appendChild(el);
-    setTimeout(() => el.remove(), 1750);
-  }
-  BT.spawnWaterBurst = spawnWaterBurst;
+  function easeInOut(t) { const x = Math.max(0, Math.min(1, t)); return x * x * (3 - 2 * x); }
 
+  // 拖动时只拖小水壶（花盆高亮提示），松手后该花盆上方悬浮大水壶自动浇水
   const WTool = {
-    active: false, pointerId: null, x: 0, y: 0,
-    hoverIdx: null, hoverStart: 0, currentDone: false, pouring: false,
-    wateredAny: false, busy: false, rafId: 0, root: null,
-    canEl: null, imgEl: null, streamEl: null, ringEl: null,
+    active: false, dragging: false, pouring: false, busy: false,
+    pointerId: null, sx: 0, sy: 0, x: 0, y: 0, moved: false,
+    hoverIdx: null, rafId: 0, root: null, ghostEl: null, ringEl: null,
+
+    findPlotAt(x, y, maxD = 74) {
+      const plots = (view.garden?.plots || []).filter((p) => (p.zone || 'main') === (BT.state.zone || 'main') && p.unlocked !== false && p.job);
+      let best = null, bestD = maxD;
+      for (const p of plots) {
+        const sp = BT.plotScreenPoint(p.index);
+        if (!sp) continue;
+        const d = Math.hypot(sp.x - x, (sp.y + 4) - y);
+        if (d < bestD) { bestD = d; best = p; }
+      }
+      return best;
+    },
+
     start(ev, btn) {
-      if (this.active) return;
+      if (this.dragging || this.pouring) return;
       ev.preventDefault(); ev.stopPropagation();
-      this.active = true;
+      this.active = true; this.dragging = true; this.moved = false;
       this.pointerId = ev.pointerId;
+      this.sx = ev.clientX; this.sy = ev.clientY;
       this.x = ev.clientX; this.y = ev.clientY;
-      this.hoverIdx = null; this.currentDone = false; this.pouring = false; this.wateredAny = false;
+      this.hoverIdx = null;
       try { btn.setPointerCapture(ev.pointerId); } catch (_) {}
       btn.classList.add('bt-wc-active');
       const stage = document.getElementById('bt-stage');
@@ -1532,114 +1634,179 @@
       const root = document.createElement('div');
       root.id = 'bt-water-tool-layer';
       root.innerHTML = `
-        <svg class="bt-wc-stream-svg" xmlns="http://www.w3.org/2000/svg"></svg>
-        <div class="bt-wc-progress-ring" style="display:none"></div>
-        <div class="bt-wc-float-can"><img src="./assets/ui/watering-can.png" alt=""/></div>`;
+        <div class="bt-wc-drag-ring" style="display:none"></div>
+        <div class="bt-wc-drag-ghost"><img src="./assets/ui/watering-can.png" alt="" draggable="false"/></div>`;
       document.body.appendChild(root);
       this.root = root;
-      this.canEl = root.querySelector('.bt-wc-float-can');
-      this.imgEl = this.canEl.querySelector('img');
-      this.streamEl = root.querySelector('.bt-wc-stream-svg');
-      this.ringEl = root.querySelector('.bt-wc-progress-ring');
-      const size = wcSize();
-      this.canEl.style.width = size.w + 'px';
-      this.canEl.style.height = size.h + 'px';
-      this.tick();
+      this.ghostEl = root.querySelector('.bt-wc-drag-ghost');
+      this.ringEl = root.querySelector('.bt-wc-drag-ring');
+      this.renderDrag();
     },
+
+    renderDrag() {
+      if (!this.ghostEl) return;
+      this.ghostEl.style.transform = `translate(${(this.x - 52).toFixed(1)}px, ${(this.y - 100).toFixed(1)}px) rotate(-10deg)`;
+      const target = this.findPlotAt(this.x, this.y);
+      const nextIdx = target ? target.index : null;
+      this.hoverIdx = nextIdx;
+      if (target && this.ringEl) {
+        const sp = BT.plotScreenPoint(target.index);
+        this.ringEl.style.display = 'block';
+        this.ringEl.style.left = sp.x + 'px';
+        this.ringEl.style.top = (sp.y + 4) + 'px';
+      } else if (this.ringEl) {
+        this.ringEl.style.display = 'none';
+      }
+    },
+
     move(ev) {
-      if (!this.active || ev.pointerId !== this.pointerId) return;
+      if (!this.active || !this.dragging || ev.pointerId !== this.pointerId) return;
       this.x = ev.clientX; this.y = ev.clientY;
+      if (Math.hypot(this.x - this.sx, this.y - this.sy) > 8) this.moved = true;
+      this.renderDrag();
     },
-    end(ev) {
-      if (!this.active || (ev && ev.pointerId !== undefined && ev.pointerId !== this.pointerId)) return;
-      this.active = false;
-      cancelAnimationFrame(this.rafId);
+
+    end(ev, cancelled = false) {
+      if (!this.active || !this.dragging) return;
+      if (ev && ev.pointerId !== undefined && ev.pointerId !== this.pointerId) return;
+      const moved = this.moved, x = this.x, y = this.y;
+      this.active = false; this.dragging = false;
       document.querySelectorAll('.wc-fab.bt-wc-active').forEach((b) => b.classList.remove('bt-wc-active'));
       const stage = document.getElementById('bt-stage');
       if (stage) stage.classList.remove('bt-watering-mode');
       if (this.root) { this.root.remove(); this.root = null; }
+      this.ghostEl = null; this.ringEl = null;
+
+      if (cancelled) return;
+      if (!moved) { toast(t('把水壶拖到花盆上松手即可浇花')); return; }
+      const target = this.findPlotAt(x, y);
+      if (!target) { toast(t('请把水壶拖到种有花的花盆上松手')); return; }
+      this.autoWaterPlot(target.index);
     },
-    findHoverPlot() {
-      const off = wcOffsets(wcSize(), true);
-      const lx = this.x + off.lx, ly = this.y + off.ly;
-      const plots = (view.garden?.plots || []).filter((p) => (p.zone || 'main') === (BT.state.zone || 'main') && p.unlocked && p.job);
-      let best = null, bestD = 62;
-      for (const p of plots) {
-        const sp = BT.plotScreenPoint(p.index);
-        if (!sp) continue;
-        const d = Math.hypot(sp.x - lx, (sp.y - 6) - ly);
-        if (d < bestD) { bestD = d; best = p; }
-      }
-      return best;
-    },
-    async doWater(index, landPt) {
-      if (this.busy) return;
-      this.busy = true;
-      try {
-        const res = await BT.api('POST', `/garden/plots/${index}/water`, {});
-        this.wateredAny = true;
-        spawnWaterBurst(landPt || BT.plotScreenPoint(index) || { x: this.x - 90, y: this.y + 40 }, !res || res.activated !== false);
+
+    async autoWaterPlot(index) {
+      if (this.pouring || this.busy) { toast(t('正在浇水，请稍候')); return; }
+      this.pouring = true; this.busy = true;
+      const sp = BT.plotScreenPoint(index) || { x: window.innerWidth / 2, y: window.innerHeight / 2 };
+      const potX = sp.x, potY = sp.y + 6;
+      const wasDormant = (view.garden?.plots || []).find((p) => Number(p.index) === Number(index))?.job?.waterActivated === false;
+
+      playWaterSfx();
+
+      let apiSettled = false, apiOk = false, apiErr = null, activated = !wasDormant;
+      const apiPromise = BT.api('POST', `/garden/plots/${index}/water`, {})
+        .then((res) => { apiOk = true; activated = wasDormant ? true : (!res || res.activated !== false); })
+        .catch((e) => { apiOk = false; apiErr = e; })
+        .finally(() => { apiSettled = true; });
+
+      const layer = document.createElement('div');
+      layer.id = 'bt-water-auto-layer';
+      layer.innerHTML = `
+        <div class="bt-wc-auto-glow"></div>
+        <div class="bt-wc-progress-ring"></div>
+        <svg class="bt-wc-stream-svg" xmlns="http://www.w3.org/2000/svg"></svg>
+        <div class="bt-wc-auto-can"><img src="./assets/ui/watering-can.png" alt="" draggable="false"/></div>`;
+      document.body.appendChild(layer);
+      const canEl = layer.querySelector('.bt-wc-auto-can');
+      const glowEl = layer.querySelector('.bt-wc-auto-glow');
+      const ringEl = layer.querySelector('.bt-wc-progress-ring');
+      const svgEl = layer.querySelector('.bt-wc-stream-svg');
+
+      const cw = window.innerWidth < 560 ? 186 : 208;
+      const ch = cw * (480 / 667);
+      const ccx = Math.min(potX + 76, window.innerWidth - 96);
+      const ccy = Math.max(134, potY - 126);
+      canEl.style.width = cw + 'px';
+      canEl.style.height = ch + 'px';
+
+      const startAt = performance.now();
+      let outroStart = 0;
+
+      await new Promise((resolve) => {
+        const tick = (now) => {
+          const elapsed = now - startAt;
+          let angle, opacity, liftY = 0, streamAlpha = 0, progress = Math.min(1, elapsed / 1060);
+
+          if (!outroStart) {
+            if (elapsed < 280) {
+              angle = WC_DESIGN.idleAngle + (WC_DESIGN.pourAngle - WC_DESIGN.idleAngle) * easeInOut(elapsed / 280);
+            } else {
+              angle = WC_DESIGN.pourAngle + Math.sin(elapsed * 0.016) * 1.4;
+            }
+            opacity = Math.min(1, elapsed / 180);
+            const enterScale = 0.62 + 0.38 * easeInOut(elapsed / 200);
+            canEl.style.setProperty('--wc-scale', enterScale.toFixed(3));
+            streamAlpha = elapsed < 220 ? 0 : Math.min(1, (elapsed - 220) / 120);
+
+            if ((elapsed >= 1060 && apiSettled) || elapsed >= 3600) {
+              outroStart = now;
+            }
+          } else {
+            const ot = now - outroStart;
+            const p = easeInOut(ot / 280);
+            angle = WC_DESIGN.pourAngle + (WC_DESIGN.idleAngle - WC_DESIGN.pourAngle) * p;
+            opacity = Math.max(0, 1 - ot / 280);
+            liftY = -18 * p;
+            canEl.style.setProperty('--wc-scale', (1 - 0.08 * p).toFixed(3));
+            streamAlpha = Math.max(0, 1 - ot / 220);
+            progress = 1;
+            if (ot >= 285) { resolve(); return; }
+          }
+
+          canEl.style.opacity = opacity.toFixed(3);
+          canEl.style.transform = `translate(${(ccx - cw / 2).toFixed(1)}px, ${(ccy - ch / 2 + liftY).toFixed(1)}px) rotate(${angle.toFixed(2)}deg) scale(${canEl.style.getPropertyValue('--wc-scale') || 1})`;
+          glowEl.style.left = ccx + 'px';
+          glowEl.style.top = ccy + 'px';
+          glowEl.style.opacity = opacity.toFixed(3);
+
+          const nxLocal = (WC_DESIGN.nozX - WC_DESIGN.W / 2) * (cw / WC_DESIGN.W);
+          const nyLocal = (WC_DESIGN.nozY - WC_DESIGN.H / 2) * (ch / WC_DESIGN.H);
+          const nr = wcRotate(nxLocal, nyLocal, angle);
+          const nxp = ccx + nr.x, nyp = ccy + nr.y;
+
+          ringEl.style.left = potX + 'px';
+          ringEl.style.top = potY + 'px';
+          ringEl.style.opacity = (streamAlpha > 0.05 && progress < 1 ? 1 : 0);
+          ringEl.style.background = `conic-gradient(rgba(255,255,255,.96) ${(progress * 360).toFixed(1)}deg, rgba(120,225,255,.2) 0deg)`;
+
+          if (streamAlpha > 0.01) {
+            const mx = (nxp + potX) / 2 - 6, my = Math.min(nyp, potY) - 4;
+            const paths = [];
+            for (let lane = 0; lane < 4; lane++) {
+              const off = (lane - 1.5) * 7.5;
+              const dash = `${10 + lane} ${5}`;
+              const shift = -((now / (1.1 + lane * 0.15)) % 16).toFixed(1);
+              paths.push(`<path d="M ${(nxp + (lane - 1.5) * 2).toFixed(1)} ${nyp.toFixed(1)} Q ${(mx + off * 0.5).toFixed(1)} ${my.toFixed(1)} ${(potX + off).toFixed(1)} ${potY.toFixed(1)}" fill="none" stroke="rgba(90,210,255,.45)" stroke-width="9" stroke-linecap="round" opacity="${(streamAlpha * 0.55).toFixed(2)}"/>`);
+              paths.push(`<path d="M ${(nxp + (lane - 1.5) * 2).toFixed(1)} ${nyp.toFixed(1)} Q ${(mx + off * 0.5).toFixed(1)} ${my.toFixed(1)} ${(potX + off).toFixed(1)} ${potY.toFixed(1)}" fill="none" stroke="#f0fdff" stroke-width="3.4" stroke-linecap="round" stroke-dasharray="${dash}" stroke-dashoffset="${shift}" opacity="${(streamAlpha * 0.95).toFixed(2)}"/>`);
+            }
+            for (let d = 0; d < 12; d++) {
+              const ph = ((now / 1000) * 2.8 + d * 0.131) % 1;
+              const side = d % 2 === 0 ? -1 : 1;
+              const dx = potX + side * (8 + (d * 7) % 22) * ph;
+              const dy = potY - Math.sin(ph * Math.PI) * (18 + (d % 3) * 7) + ph * 6;
+              paths.push(`<circle cx="${dx.toFixed(1)}" cy="${dy.toFixed(1)}" r="2.5" fill="#dffaff" opacity="${((1 - ph) * streamAlpha).toFixed(2)}"/>`);
+            }
+            svgEl.innerHTML = paths.join('') + `<ellipse cx="${potX}" cy="${potY}" rx="30" ry="14" fill="rgba(130,232,255,${(0.22 * streamAlpha).toFixed(2)})"/>`;
+          } else {
+            svgEl.innerHTML = '';
+          }
+          this.rafId = requestAnimationFrame((ts) => tick(ts));
+        };
+        this.rafId = requestAnimationFrame((ts) => tick(ts));
+      });
+
+      await apiPromise;
+      layer.remove();
+      this.pouring = false; this.busy = false;
+
+      if (apiOk) {
+        spawnWaterBurst({ x: potX, y: potY }, activated);
         window.BloomGuides?.onGardenAction?.('water', index);
         window.BTGuide?.notify?.('water');
-        try {
-          await reload();
-          BT.renderContent();
-        } catch (_) {}
-      } catch (e) {
-        toast(e?.message || t('浇水失败，请稍后重试'), true);
-      } finally {
-        this.busy = false;
-      }
-    },
-    tick() {
-      if (!this.active) return;
-      const now = performance.now();
-      const target = this.findHoverPlot();
-      const nextIdx = target ? target.index : null;
-      if (nextIdx !== this.hoverIdx) {
-        this.hoverIdx = nextIdx;
-        this.hoverStart = now;
-        this.currentDone = false;
-      }
-      const canHoldWater = target && nextIdx !== null;
-      if (canHoldWater && !this.currentDone && !this.busy) {
-        this.pouring = true;
-        if (now - this.hoverStart >= 1000) {
-          this.currentDone = true;
-          this.pouring = false;
-          const sp = BT.plotScreenPoint(target.index);
-          this.doWater(target.index, sp);
-        }
+        try { await reload(); BT.renderContent(); } catch (_) {}
       } else {
-        this.pouring = false;
+        toast(apiErr?.message || t('浇水失败，请稍后重试'), true);
       }
-
-      const size = wcSize();
-      const off = wcOffsets(size, this.pouring);
-      this.canEl.style.transform = `translate(${(this.x + off.icx - size.w / 2).toFixed(1)}px, ${(this.y + off.icy - size.h / 2).toFixed(1)}px)`;
-      this.imgEl.style.transform = `rotate(${off.angle}deg)`;
-
-      const nxp = this.x + off.nox, nyp = this.y + off.noy;
-      if (this.pouring && target) {
-        const sp = BT.plotScreenPoint(target.index) || { x: this.x + off.lx, y: this.y + off.ly };
-        const mx = (nxp + sp.x) / 2 - 10, my = Math.min(nyp, sp.y) - 6;
-        this.streamEl.innerHTML = `
-          <path d="M ${nxp} ${nyp} Q ${mx - 7} ${my} ${sp.x - 7} ${sp.y}" fill="none" stroke="#7fe3ff" stroke-width="4.5" stroke-linecap="round" stroke-dasharray="9 5" stroke-dashoffset="${-(now / 22) % 14}" opacity=".85"/>
-          <path d="M ${nxp} ${nyp} Q ${mx} ${my} ${sp.x} ${sp.y}" fill="none" stroke="#e8fcff" stroke-width="3" stroke-linecap="round" stroke-dasharray="7 7" stroke-dashoffset="${-(now / 18) % 14}"/>
-          <path d="M ${nxp} ${nyp} Q ${mx + 7} ${my} ${sp.x + 7} ${sp.y}" fill="none" stroke="#9beeff" stroke-width="3.5" stroke-linecap="round" stroke-dasharray="6 8" stroke-dashoffset="${-(now / 26) % 14}" opacity=".9"/>
-          <circle cx="${sp.x}" cy="${sp.y}" r="14" fill="rgba(130,232,255,.28)"/>`;
-        const prog = Math.min(1, (now - this.hoverStart) / 1000);
-        this.ringEl.style.display = 'block';
-        this.ringEl.style.left = sp.x + 'px';
-        this.ringEl.style.top = sp.y + 'px';
-        this.ringEl.style.background = `conic-gradient(rgba(255,255,255,.95) ${prog * 360}deg, rgba(120,225,255,.2) 0deg)`;
-        this.ringEl.style.webkitMask = 'radial-gradient(ellipse at center, transparent 61%, #000 63%)';
-        this.ringEl.style.mask = 'radial-gradient(ellipse at center, transparent 61%, #000 63%)';
-      } else {
-        this.streamEl.innerHTML = '';
-        this.ringEl.style.display = 'none';
-      }
-      this.rafId = requestAnimationFrame(() => this.tick());
     },
   };
 
@@ -1791,21 +1958,12 @@
         }
       }
     }
-    if (WTool.active && (ev.pointerId === undefined || ev.pointerId === WTool.pointerId)) WTool.end(ev);
+    if (WTool.active && (ev.pointerId === undefined || ev.pointerId === WTool.pointerId)) WTool.end(ev, cancelled);
   }
   document.addEventListener('pointerup', (ev) => finishTouchDrag(ev, false));
   document.addEventListener('pointercancel', (ev) => finishTouchDrag(ev, true));
 
-  let _wcDownAt = null, _wcDownPos = null;
-  document.addEventListener('pointerdown', (ev) => {
-    if (ev.target.closest && ev.target.closest('#bt-watering-can-btn')) { _wcDownAt = Date.now(); _wcDownPos = { x: ev.clientX, y: ev.clientY }; }
-  }, true);
-  document.addEventListener('pointerup', (ev) => {
-    if (_wcDownAt && _wcDownPos && Date.now() - _wcDownAt < 230 && Math.hypot(ev.clientX - _wcDownPos.x, ev.clientY - _wcDownPos.y) < 8) {
-      toast(t('按住浇水壶拖到花盆上方停住 1 秒喷水；手指不松开移到下一盆可连续浇水'));
-    }
-    _wcDownAt = null; _wcDownPos = null;
-  }, true);
+
 
   window.addEventListener('resize', () => syncTrayBurst());
   window.BTWaterTool = WTool;
