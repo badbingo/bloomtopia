@@ -1673,7 +1673,8 @@
   const CATS = [
     ['ALL', '全部'],
     ['SEED', '种子'],
-    ['FERTILIZER', '肥料'],
+    ['FERT', '肥料'],
+    ['MAT', '材料'],
     ['FLOWER_POT', '花盆'],
     ['DECORATION', '装饰'],
   ];
@@ -1682,11 +1683,7 @@
     { key: 'shop', icon: '🛒', label: '购物', bg: 'linear-gradient(135deg,#2f8f61,#15543b)' },
     { key: 'recharge', icon: '💳', label: '充值', bg: 'linear-gradient(135deg,#9371d6,#5a3e9e)' },
     { key: 'photo', icon: '📷', label: '花屿写真', bg: 'linear-gradient(135deg,#4b9fd6,#295f99)' },
-    { key: 'sow', icon: '🌱', label: '去播种', bg: 'linear-gradient(135deg,#58a86a,#287648)' },
-    { key: 'pots', icon: '🪴', label: '摆花盆', bg: 'linear-gradient(135deg,#bd8a59,#7a542f)' },
-    { key: 'decor', icon: '🏮', label: '摆装饰', bg: 'linear-gradient(135deg,#e6b24a,#b88022)' },
-    { key: 'flowerCodex', icon: '🌺', label: '花种图鉴', bg: 'linear-gradient(135deg,#3b9e94,#1b5e58)' },
-    { key: 'sceneCodex', icon: '🖼', label: '场景图鉴', bg: 'linear-gradient(135deg,#708fd9,#435c9e)' },
+    { key: 'checkin', icon: '🎁', label: '签到', bg: 'linear-gradient(135deg,#ef8576,#bd473c)' },
   ];
 
   function rarityOf(key) {
@@ -1718,33 +1715,116 @@
     return null;
   }
 
-  function typeHint(type) {
-    switch (type) {
+  function isGardenFertItem(it) {
+    if (Number(it.effectSeconds || 0) > 0) return true;
+    return ['fertilizer_growth', 'fertilizer_bloom', 'basic_fertilizer'].includes(it.itemKey);
+  }
+
+  function catKeyForItem(it) {
+    const tp = it.itemType || '';
+    if (tp === 'FERTILIZER') return isGardenFertItem(it) ? 'FERT' : 'MAT';
+    return tp;
+  }
+
+  function typeHint(entryOrType) {
+    const ck = typeof entryOrType === 'string' ? entryOrType : entryOrType.catKey;
+    switch (ck) {
       case 'SEED': return t('播种时拖入花盆即可使用');
-      case 'FERTILIZER': return t('可用于花田批量施肥或单株照料');
+      case 'FERT': return t('可用于花田施肥，缩短作物剩余生长时间');
+      case 'MAT': return t('实验室育种与杂交配方使用的催化材料');
       case 'FLOWER_POT': return t('花盆样式已解锁，可重复摆放');
       case 'DECORATION': return t('摆放在花园场景中提升美观度');
       default: return '';
     }
   }
 
+  function stableHash(str) {
+    let h = 0;
+    const s = String(str || '');
+    for (let i = 0; i < s.length; i++) h = ((h * 31) + s.charCodeAt(i)) >>> 0;
+    return h;
+  }
+
+  const DECO_ARTS = ['DecorLantern', 'DecorFountain', 'DecorStatue', 'DecorWindChime', 'DecorButterflyArch', 'DecorFireflyJar', 'DecorFlowerCart', 'DecorScarecrow'];
+  function decoArtName(entry) {
+    const raw = `${entry.itemKey || ''} ${entry.name || ''}`.toLowerCase();
+    if (/灯|lamp|lantern/.test(raw)) return 'DecorLantern';
+    if (/泉|喷|fountain/.test(raw)) return 'DecorFountain';
+    if (/像|雕|statue/.test(raw)) return 'DecorStatue';
+    if (/铃|chime/.test(raw)) return 'DecorWindChime';
+    if (/拱|arch/.test(raw)) return 'DecorButterflyArch';
+    if (/瓶|萤|jar/.test(raw)) return 'DecorFireflyJar';
+    if (/车|露台|花架|cart/.test(raw)) return 'DecorFlowerCart';
+    if (/稻草|scarecrow/.test(raw)) return 'DecorScarecrow';
+    if (/樱|花树|blossom/.test(raw)) return 'DecorFlowerCart';
+    return DECO_ARTS[stableHash(entry.itemKey || entry.id) % DECO_ARTS.length];
+  }
+
+  function bottleSvg(size, c1, c2, sym) {
+    const s = Math.round(size * 0.92);
+    const gid = 'bf' + c1.slice(1) + c2.slice(1);
+    const glyph = sym === 'bolt'
+      ? '<path d="M21 15 L14 25 L19 25 L17 33 L26 22 L21 22 Z" fill="#fff"/>'
+      : sym === 'flower'
+        ? '<circle cx="20" cy="21" r="3" fill="#fff"/><circle cx="20" cy="28" r="3" fill="#fff"/><circle cx="16.5" cy="24.5" r="3" fill="#fff"/><circle cx="23.5" cy="24.5" r="3" fill="#fff"/><circle cx="20" cy="24.5" r="2" fill="#f6c445"/>'
+        : '<path d="M20 19 C14 20 13 27 20 30 C27 27 26 20 20 19Z" fill="#fff"/>';
+    return `<svg width="${s}" height="${s}" viewBox="0 0 40 40" aria-hidden="true">
+      <defs><linearGradient id="${gid}" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="${c1}"/><stop offset="1" stop-color="${c2}"/></linearGradient></defs>
+      <rect x="15" y="3" width="10" height="5" rx="1.5" fill="#6b4c30"/>
+      <rect x="17" y="8" width="6" height="4" fill="${c2}"/>
+      <rect x="11" y="11" width="18" height="25" rx="6" fill="url(#${gid})" stroke="rgba(255,255,255,.6)" stroke-width="1.4"/>
+      <rect x="13.5" y="14" width="2.5" height="16" rx="1.2" fill="rgba(255,255,255,.35)"/>
+      ${glyph}
+    </svg>`;
+  }
+
+  function materialBadgeHtml(entry, size) {
+    const raw = `${entry.itemKey || ''} ${entry.name || ''}`.toLowerCase();
+    let icon = '🧪';
+    let bg = 'linear-gradient(135deg,#52bfa8,#278470)';
+    if (/月华|moon/.test(raw)) { icon = '🌙'; bg = 'linear-gradient(135deg,#8f87f2,#5749b8)'; }
+    else if (/星辉|星|star/.test(raw)) { icon = '✨'; bg = 'linear-gradient(135deg,#bf8cfa,#7547c2)'; }
+    else if (/古籍|残页|配方|书|page/.test(raw)) { icon = '📜'; bg = 'linear-gradient(135deg,#d1a05c,#8f6126)'; }
+    else if (/券|票|ticket/.test(raw)) { icon = '🎫'; bg = 'linear-gradient(135deg,#9a7af0,#6147bc)'; }
+    else if (/晨光|日|sun/.test(raw)) { icon = '☀️'; bg = 'linear-gradient(135deg,#fabc52,#d67b26)'; }
+    else if (/暮色|暮|影/.test(raw)) { icon = '🌘'; bg = 'linear-gradient(135deg,#6b75e0,#3b4299)'; }
+    else if (/亲和|affinity|心/.test(raw)) { icon = '💗'; bg = 'linear-gradient(135deg,#f5859e,#c2436b)'; }
+    else if (/霜|冰|雪|ice/.test(raw)) { icon = '❄️'; bg = 'linear-gradient(135deg,#7acdf5,#3885cc)'; }
+    else if (/晶|钻|gem|石/.test(raw)) { icon = '💎'; bg = 'linear-gradient(135deg,#5cd1d6,#29909e)'; }
+    else {
+      const pool = [['🧪', 'linear-gradient(135deg,#52bfa8,#278470)'], ['🌿', 'linear-gradient(135deg,#75c66b,#3d8a42)'], ['💧', 'linear-gradient(135deg,#61aef5,#3373cc)'], ['🔶', 'linear-gradient(135deg,#eb9952,#b25a33)']];
+      const p = pool[stableHash(entry.itemKey || entry.id) % pool.length];
+      icon = p[0]; bg = p[1];
+    }
+    const px = Math.round(size * 0.95);
+    return `<span style="width:${px}px;height:${px}px;border-radius:10px;background:${bg};display:inline-flex;align-items:center;justify-content:center;font-size:${Math.round(px * 0.5)}px;box-shadow:inset 0 0 0 1px rgba(255,255,255,.35)">${icon}</span>`;
+  }
+
   function collectItems() {
     const raw = (BAG.itemsCache || (view && view.inventory && view.inventory.items) || []).filter((it) => Number(it.quantity) > 0);
-    const out = raw.map((it) => {
-      const type = it.itemType || '';
-      return {
-        id: `inv|${type}|${it.itemKey || ''}|${it.name || ''}`,
-        itemType: type,
-        itemKey: it.itemKey || '',
-        name: it.name || it.itemKey || '',
-        description: it.description || '',
-        quantity: Number(it.quantity) || 0,
-        flowerKey: type === 'SEED' ? matchFlowerKey(it) : null,
-        exclusive: false,
-        grade: null,
-      };
+    const invMap = {};
+    raw.forEach((it) => {
+      const ck = catKeyForItem(it);
+      const kp = (it.itemKey && it.itemKey.length) ? it.itemKey : (it.name || 'unknown');
+      const id = `${ck}|${kp}`;
+      if (invMap[id]) {
+        invMap[id].quantity += Number(it.quantity) || 0;
+      } else {
+        invMap[id] = {
+          id,
+          itemType: it.itemType || '',
+          catKey: ck,
+          itemKey: it.itemKey || '',
+          name: it.name || it.itemKey || '',
+          description: it.description || '',
+          quantity: Number(it.quantity) || 0,
+          flowerKey: ck === 'SEED' ? matchFlowerKey(it) : null,
+          exclusive: false,
+          grade: null,
+        };
+      }
     });
-    // 专属培育种子（带基因与品级的种子袋）
+    const out = Object.values(invMap);
     const seedGroups = {};
     ((view && view.breeding && view.breeding.seeds) || []).forEach((sd) => {
       if (sd.consumedAt) return;
@@ -1756,6 +1836,7 @@
       out.push({
         id: `xseed|${g.gk}`,
         itemType: 'SEED',
+        catKey: 'SEED',
         itemKey: g.flowerKey,
         flowerKey: g.flowerKey,
         name: BT.flowerTitle(g.flowerKey, g.name),
@@ -1767,45 +1848,38 @@
         groupKey: g.gk,
       });
     });
-    const rank = (tp) => ({ SEED: 0, FERTILIZER: 1, FLOWER_POT: 2, DECORATION: 3 }[tp] ?? 4);
+    const rank = (ck) => ({ SEED: 0, FERT: 1, MAT: 2, FLOWER_POT: 3, DECORATION: 4 }[ck] ?? 5);
     out.sort((a, b) => {
-      const ra = rank(a.itemType);
-      const rb = rank(b.itemType);
+      const ra = rank(a.catKey);
+      const rb = rank(b.catKey);
       if (ra !== rb) return ra - rb;
       return b.quantity - a.quantity;
     });
     return out;
   }
 
-  function fertilizerIcon(size) {
-    return `<svg width="${size}" height="${size}" viewBox="0 0 40 40" aria-hidden="true">
-      <rect x="10" y="11" width="20" height="24" rx="6" fill="#3c86b8"/>
-      <rect x="15" y="6" width="10" height="6" rx="2" fill="#25648d"/>
-      <path d="M20 18 C16 23 15 26 15 27.5 A5 5 0 0 0 25 27.5 C25 26 24 23 20 18Z" fill="#d9f0ff"/>
-    </svg>`;
-  }
-
-  function ownedSeedsForSpecies(key) {
-    return ((view && view.breeding && view.breeding.seeds) || []).filter((s) => !s.consumedAt && s.speciesKey === key);
-  }
-
   function itemIconHtml(entry, size, forDetail) {
     if (entry.itemType === 'FLOWER_POT') {
       return `<img src="${BT.potImg(entry.itemKey)}" style="width:${size}px;height:${size + 2}px;object-fit:contain;display:block" alt="" draggable="false">`;
     }
-    if (entry.itemType === 'SEED' && entry.flowerKey) {
-      return `<span style="display:inline-flex;align-items:center;justify-content:center">${BT.avatar(entry.flowerKey, { size, rarity: rarityOf(entry.flowerKey), grade: entry.grade || undefined })}</span>`;
+    if (entry.catKey === 'SEED' && entry.flowerKey) {
+      return `<span style="display:inline-flex;align-items:center;justify-content:center">${BT.avatar(entry.flowerKey, { size: Math.round(size * 0.92), rarity: rarityOf(entry.flowerKey), grade: entry.grade || undefined })}</span>`;
     }
     if (entry.itemType === 'DECORATION') {
-      return `<span class="bag-deco-art" style="width:${size}px;height:${size}px;display:inline-flex;align-items:center;justify-content:center">${typeof decorationSvg === 'function' ? decorationSvg(entry.itemKey) : '🏮'}</span>`;
+      const art = decoArtName(entry);
+      return `<img src="./assets/decor/${art}.png" style="width:${size + 4}px;height:${size + 4}px;object-fit:contain;display:block" alt="" draggable="false">`;
     }
-    if (entry.itemType === 'FERTILIZER') return fertilizerIcon(size);
-    if (entry.flowerKey) return `<span style="display:inline-flex">${BT.avatar(entry.flowerKey, { size, rarity: rarityOf(entry.flowerKey) })}</span>`;
-    return fertilizerIcon(size);
+    if (entry.catKey === 'FERT') {
+      if (entry.itemKey === 'fertilizer_bloom' || /盛放|精华/.test(entry.name)) return bottleSvg(size, '#fa95b8', '#c7427a', 'flower');
+      if (entry.itemKey === 'fertilizer_growth' || /速生/.test(entry.name)) return bottleSvg(size, '#57c2f5', '#2475cc', 'bolt');
+      return bottleSvg(size, '#7bd690', '#33945c', 'leaf');
+    }
+    if (entry.catKey === 'MAT') return materialBadgeHtml(entry, size);
+    return bottleSvg(size, '#57c2f5', '#2475cc', 'leaf');
   }
 
-  function catTitle(type) {
-    const found = CATS.find((c) => c[0] === type);
+  function catTitle(catKey) {
+    const found = CATS.find((c) => c[0] === catKey);
     return t(found ? found[1] : '物品');
   }
 
@@ -1828,22 +1902,20 @@
         <span class="bag-w-icon" style="color:#c5b0ff">✦</span>
         <div><div class="bag-w-label">${t('星辰')}</div><div class="bag-w-val">${BT.num(w.stardust || 0)}</div></div>
       </div>
-      <button type="button" class="bag-w-topup" data-ga="bag-shortcut" data-act="recharge">＋ ${t('充值')}</button>
     </div>`;
   }
 
   function shortcutsHtml() {
-    return `<div class="bag-sc-head"><span class="bag-sc-title">${t('快捷中心')}</span><span class="bag-sc-sub">${t('常用功能一键直达')}</span></div>
-      <div class="bag-shortcuts">${SHORTCUTS.map((s) => `<button type="button" class="bag-sc-btn" data-ga="bag-shortcut" data-act="${s.key}" data-testid="bag-sc-${s.key}">
-        <span class="bag-sc-ic" style="background:${s.bg}">${s.icon}</span><span class="bag-sc-label">${t(s.label)}</span>
-      </button>`).join('')}</div>`;
+    return `<div class="bag-shortcuts">${SHORTCUTS.map((s) => `<button type="button" class="bag-sc-btn" data-ga="bag-shortcut" data-act="${s.key}" data-testid="bag-sc-${s.key}">
+      <span class="bag-sc-ic" style="background:${s.bg}">${s.icon}</span><span class="bag-sc-label">${t(s.label)}</span>
+    </button>`).join('')}</div>`;
   }
 
   function itemDetailHtml(entry) {
     const qa = quickActionFor(entry);
     const meta = entry.itemType === 'FLOWER_POT'
-      ? `${t('已解锁')} · ${catTitle(entry.itemType)}`
-      : `${t('持有 {0}', [entry.quantity])} · ${entry.exclusive ? t('专属种子') : catTitle(entry.itemType)}`;
+      ? `${t('已解锁')} · ${catTitle(entry.catKey)}`
+      : `${t('持有 {0}', [entry.quantity])} · ${entry.exclusive ? t('专属种子') : catTitle(entry.catKey)}`;
     return `<div class="bag-detail" data-testid="bag-detail-card">
       <div class="bag-detail-top">
         <div class="bag-detail-icon">${itemIconHtml(entry, 42, true)}</div>
@@ -1853,20 +1925,25 @@
         </div>
         ${qa ? `<button type="button" class="bag-detail-btn" data-ga="bag-item-do" data-act="${qa.action}" data-id="${esc(entry.id)}" data-testid="bag-detail-action">${qa.label}</button>` : ''}
       </div>
-      <div class="bag-detail-desc">${esc(entry.description || typeHint(entry.itemType))}</div>
+      <div class="bag-detail-desc">${esc(entry.description || typeHint(entry))}</div>
     </div>`;
   }
 
   function itemsTabHtml() {
     const all = collectItems();
-    const filtered = BAG.cat === 'ALL' ? all : all.filter((x) => x.itemType === BAG.cat);
-    let selected = filtered.find((x) => x.id === BAG.selItemId) || filtered[0] || null;
-    const catBar = `<div class="bag-cat-bar">${CATS.map(([k, label]) => `<button type="button" class="bag-cat-chip ${BAG.cat === k ? 'active' : ''}" data-ga="bag-cat" data-cat="${k}">${t(label)}</button>`).join('')}</div>`;
+    const visCats = CATS.filter(([k]) => k === 'ALL' || all.some((x) => x.catKey === k));
+    const activeCat = visCats.some(([k]) => k === BAG.cat) ? BAG.cat : 'ALL';
+    const filtered = activeCat === 'ALL' ? all : all.filter((x) => x.catKey === activeCat);
+    const selected = filtered.find((x) => x.id === BAG.selItemId) || filtered[0] || null;
+    const catBar = `<div class="bag-cat-bar">${visCats.map(([k, label]) => {
+      const cnt = k === 'ALL' ? all.length : all.filter((x) => x.catKey === k).length;
+      return `<button type="button" class="bag-cat-chip ${activeCat === k ? 'active' : ''}" data-ga="bag-cat" data-cat="${k}">${t(label)} <span style="opacity:.78;font-size:11px">${cnt}</span></button>`;
+    }).join('')}</div>`;
     const grid = filtered.length
       ? `<div class="bag-item-grid">${filtered.map((it) => {
           const sel = selected && selected.id === it.id;
           const badge = it.itemType === 'FLOWER_POT' ? '' : `<span class="bag-qty">×${it.quantity}</span>`;
-          return `<button type="button" class="bag-cell ${sel ? 'selected' : ''}" data-ga="bag-select-item" data-id="${esc(it.id)}" title="${esc(it.name)}" aria-label="${esc(it.name)}" data-testid="bag-item-cell">${itemIconHtml(it, 38, false)}${badge}</button>`;
+          return `<button type="button" class="bag-cell ${sel ? 'selected' : ''}" data-ga="bag-select-item" data-id="${esc(it.id)}" title="${esc(it.name)}" aria-label="${esc(it.name)}" data-testid="bag-item-cell">${itemIconHtml(it, 36, false)}${badge}</button>`;
         }).join('')}</div>`
       : `<div class="bag-empty">${t('这个分类暂时没有物品')}<div style="margin-top:8px;font-size:12px">${t('点击上方「购物」前往商店补充道具吧')}</div></div>`;
     return `${walletHtml()}${shortcutsHtml()}${catBar}<div class="bag-mid-scroll">${grid}</div>${selected ? itemDetailHtml(selected) : ''}`;
@@ -2089,11 +2166,7 @@
     if (act === 'shop') { BT.closeModal(); BT.go('shop'); }
     else if (act === 'recharge') goRechargeShop();
     else if (act === 'photo') BT.openModal({ type: 'bagPhotoStudio', sizeClass: 'lg' });
-    else if (act === 'sow') goGardenWithTray('seeds');
-    else if (act === 'pots') goGardenWithTray('pots');
-    else if (act === 'decor') goGardenWithTray('decor');
-    else if (act === 'flowerCodex') setBagTab('seeds');
-    else if (act === 'sceneCodex') setBagTab('scenes');
+    else if (act === 'checkin') { BT.closeModal(); BT.go('checkin'); }
   };
 
   BT.actions['bag-item-do'] = (el) => {
