@@ -336,9 +336,9 @@
           }
         } else {
           if (state.phase === 'harvest') {
-            state.phase = state.watered && state.fertilized ? 'waiting' : 'care';
+            state.phase = state.watered ? 'waiting' : 'care';
             changed = true;
-          } else if (state.phase === 'care' && state.watered && state.fertilized) {
+          } else if (state.phase === 'care' && state.watered) {
             state.phase = 'waiting';
             storyWaitingDismissed = false;
             changed = true;
@@ -1114,7 +1114,7 @@
     if (Number(state.plotIndex) !== Number(index)) return;
     if (type === 'water') state.watered = true;
     if (type === 'fertilize') state.fertilized = true;
-    if (state.watered && state.fertilized) {
+    if (state.watered) {
       state.phase = 'waiting';
       storyWaitingDismissed = false;
       requestNotifyPermission();

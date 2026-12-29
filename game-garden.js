@@ -49,10 +49,11 @@
     const remaining = finish - now;
     const pct = Math.min(100, Math.max(0, ((now - started) / Math.max(1, finish - started)) * 100));
     const dead = !!(job.deadAt || job.state === 'DEAD');
-    const ready = !dead && (job.state === 'READY' || remaining <= 0);
-    const stage = dead ? 'sprout' : ready || pct >= 86 ? 'bloom' : pct >= 45 ? 'bud' : pct >= 12 ? 'sprout' : 'seed';
+    const dormant = job.waterActivated === false && !dead;
+    const ready = !dead && !dormant && (job.state === 'READY' || remaining <= 0);
+    const stage = dormant ? 'seed' : dead ? 'sprout' : ready || pct >= 86 ? 'bloom' : pct >= 45 ? 'bud' : pct >= 12 ? 'sprout' : 'seed';
     const diamond = flowerIsDiamondSpecies(job.flowerKey, job.traits) || job.seedGrade === 'LEGENDARY' || (job.traits && job.traits.rarity === 'LEGENDARY' && flowerSpeciesRarity(job.flowerKey) === 'LEGENDARY');
-    return { job, started, finish, remaining, pct, ready, dead, stage, diamond };
+    return { job, started, finish, remaining, pct, ready, dead, dormant, stage, diamond };
   }
 
   function seedDescriptorLabel(d) {
@@ -135,7 +136,14 @@
     const diamond = isDiamondSeed(seed);
     const body = {};
     if (seed.seedId) body.seedId = seed.seedId;
-    else body.flowerKey = seed.flowerKey;
+    else {
+      const owned = (view.breeding?.seeds || []).find((x) => !x.consumedAt && x.speciesKey === seed.flowerKey);
+      if (owned) body.seedId = owned.id;
+      else {
+        toast(t('背包里还没有这颗花种，请先去种子铺购买或开启种子袋'), true);
+        return false;
+      }
+    }
 
     if (diamond) {
       if (zone !== 'greenhouse') {
@@ -162,8 +170,13 @@
         keepModal: false,
         after: async () => {
           BT.state.armedSeed = null;
-          BT.state.selectedPlotIndex = plot.index;
-          window.selectedPlotIndex = plot.index;
+          if (window.BTGuide && window.BTGuide.active) {
+            BT.state.selectedPlotIndex = null;
+            window.selectedPlotIndex = null;
+          } else {
+            BT.state.selectedPlotIndex = plot.index;
+            window.selectedPlotIndex = plot.index;
+          }
           try { window.BloomAnalytics?.trackEvent('plant', { flowerKey: seed.flowerKey || null, source: seed.seedId ? 'seed' : 'flowerKey' }); } catch (e) {}
           if (window.BTGuide) BTGuide.notify('planted');
           window.BloomGuides?.onGardenPlanted?.(plot.index);
@@ -187,11 +200,13 @@
     const idx = Number(index);
     const urlMap = { water: 'water', fertilize: 'fertilize', pest: 'pest', clear: 'clear', harvest: 'harvest' };
     const url = urlMap[kind];
+    const plot = (view.garden?.plots || []).find((p) => Number(p.index) === Number(index));
     if (!url) return false;
+    const wasDormant = !!(plot && plot.job && plot.job.waterActivated === false);
     if (kind === 'harvest') return BT.harvestPlot(idx);
     return BT.act(
       () => BT.api('POST', `/garden/plots/${idx}/${url}`, kind === 'fertilize' ? { itemKey: itemKey || 'basic_fertilizer' } : {}),
-      { water: t('浇水完成，水分 +30'), fertilize: t('施肥完成，花儿更有精神了'), pest: t('除虫完成：1 次清除并防虫 24 小时'), clear: t('花园整理完成，不会丢失种植记录') }[kind],
+      { water: () => (wasDormant ? t('🌱 浇水成功！种子破土发芽，开始生长啦') : t('浇水完成，水分已补充')), fertilize: t('施肥完成，花儿更有精神了'), pest: t('除虫完成：1 次清除并防虫 24 小时'), clear: t('花园整理完成，不会丢失种植记录') }[kind],
       {
         after: async () => {
           window.BloomGuides?.onGardenAction?.(kind, idx);
@@ -352,6 +367,8 @@
         badgePart = `<span class="bt-plot-badge" style="bottom:${badgeBottom};left:0">🌿 ${t('待整理')}</span>`;
       } else if (job.pestType) {
         badgePart = `<span class="bt-plot-badge pest" style="bottom:${badgeBottom};left:0">🐛 ${esc(job.pestType)}</span>`;
+      } else if (info.dormant) {
+        badgePart = `<span class="bt-plot-badge water-needed" style="bottom:${badgeBottom};left:0">💧 ${t('待浇水')}</span>`;
       } else if (info.ready) {
         badgePart = `<span class="bt-plot-badge ready" style="bottom:${badgeBottom};left:0">✨ ${t('可收获')}</span>`;
       } else {
@@ -784,6 +801,10 @@
               <div id="bt-stage-decos" style="position:absolute;inset:0;pointer-events:none">
                 <div style="position:absolute;inset:0;pointer-events:auto">${renderDecoNodes(zone)}</div>
               </div>
+              ${!s.photoMode ? `<div class="bt-stage-toolrail">
+                <button type="button" class="bt-tool-fab" data-ga="bt-batch-water" title="${esc(t('批量照料 · 一键浇水'))}"><span style="font-size:20px">💧</span><span class="bt-fab-mini-label">${t('批量浇水')}</span></button>
+                <button type="button" class="bt-tool-fab wc-fab" id="bt-watering-can-btn" data-guide-id="watering-can-btn" title="${esc(t('按住拖动浇水壶到花盆上方，停 1 秒喷水'))}"><img class="bt-wc-btn-img" src="./assets/ui/watering-can.png" alt=""/><span class="bt-fab-mini-label">${t('浇水壶')}</span></button>
+              </div>` : ''}
             </div>
 
             ${s.armedSeed ? `<div class="bt-plant-armed-bar" style="margin-top:12px">
@@ -795,7 +816,7 @@
               <div class="bt-dock-group">
                 <button type="button" class="bt-dock-btn ${s.tray === 'pots' && !s.decorKey ? 'active' : ''}" data-ga="toggle-tray" data-tray="pots" data-guide-id="dock-pots">🪴 ${t('花盆架')}</button>
                 <button type="button" class="bt-dock-btn ${s.tray === 'seeds' ? 'active' : ''}" data-ga="toggle-tray" data-tray="seeds" data-guide-id="dock-seeds">🌱 ${t('种子袋')}</button>
-                <button type="button" class="bt-dock-btn ${s.tray === 'decor' ? 'active' : ''}" data-ga="toggle-tray" data-tray="decor">🏮 ${t('装饰')}</button>
+                <button type="button" class="bt-dock-btn ${s.tray === 'decor' ? 'active' : ''}" data-ga="toggle-tray" data-tray="decor" data-guide-id="dock-decor">🏮 ${t('装饰')}</button>
               </div>
               <div class="bt-dock-group">
                 <button type="button" class="bt-dock-btn burst ${BT.core.burst?.available ? 'ready' : ''}" data-ga="bloom-burst" title="${t('晨露唤醒：全园剩余生长时间推进 20%（最多 60 分钟）')}">🌅 <span class="bt-dock-label-sm-hide">${BT.core.burst?.available ? t('晨露唤醒') : t('晨露已用')}</span></button>
@@ -803,7 +824,7 @@
                 <button type="button" class="bt-dock-btn ${readyAll ? 'active' : ''}" data-ga="harvest-all" style="${readyAll ? 'border-color:var(--bt-gold);color:var(--bt-gold-bright)' : ''}">🧺 ${t('收获')}${readyAll ? ` (${readyAll})` : ''}</button>
               </div>
             </div>
-            ${renderTray()}
+            <div class="bt-tray-anchor-layer">${renderTray()}</div>
           </div>
           ${!hasAnyPotOrJob && !s.tray ? `
             <div class="bt-card bt-card-pad" style="margin-top:16px;display:flex;align-items:center;gap:16px;flex-wrap:wrap;background:linear-gradient(90deg,rgba(232,199,120,.14),rgba(12,36,28,.8))">
@@ -941,14 +962,14 @@
     if (BT.state.tray === 'decor') BT.state.armedSeed = null;
     if (BT.state.tray !== 'decor') BT.state.decorKey = null;
     BT.renderContent();
-    if (BT.state.tray) scrollTrayIntoView();
+
     if (window.BTGuide) BTGuide.notify('tray:' + BT.state.tray);
   };
   BT.actions['open-tray'] = (el) => {
     BT.state.tray = el.dataset.tray || 'pots';
     if (BT.state.tray !== 'decor') BT.state.decorKey = null;
     BT.renderContent();
-    if (BT.state.tray) scrollTrayIntoView();
+
   };
   BT.actions['close-tray'] = () => { BT.state.tray = null; BT.state.decorKey = null; BT.renderContent(); };
   BT.actions['select-pot-card'] = (el) => {
@@ -1292,56 +1313,69 @@
     if (ok) await BT.plantSeedIntoPlot(free.index, seed);
   }
 
-  // Pointer-based pot repositioning: direct drag with mouse or touch (>8px), or touch long-press
+  // Pointer-based repositioning: press & drag immediately (zero hold delay) for pots AND decorations; click still works
   (function setupPotPointerMove() {
     let st = null;
     document.addEventListener('pointerdown', (ev) => {
       if (ev.button !== undefined && ev.button !== 0) return;
       if (ev.target.closest && ev.target.closest('button[data-ga], [data-ga="close-modal"]')) return;
-      const node = ev.target.closest && ev.target.closest('.bt-plot-node');
-      if (!node || node.classList.contains('bt-bare-slot')) return;
-      const idx = Number(node.dataset.plotIdx);
-      const plot = (view && view.garden?.plots || []).find((p) => Number(p.index) === idx);
-      if (!plot || (!plot.placedPotKey && !plot.job)) return;
-      if (ev.target.closest('.bt-plot-badge.ready')) return;
+      const targetEl = ev.target;
+      const potNode = targetEl.closest && targetEl.closest('.bt-plot-node');
+      const decoNode = !potNode && targetEl.closest ? targetEl.closest('.bt-deco-node') : null;
+      const node = potNode || decoNode;
+      if (!node) return;
+      if (potNode) {
+        if (potNode.classList.contains('bt-bare-slot')) return;
+        const idx = Number(potNode.dataset.plotIdx);
+        const plot = (view && view.garden?.plots || []).find((p) => Number(p.index) === idx);
+        if (!plot || (!plot.placedPotKey && !plot.job)) return;
+        if (targetEl.closest('.bt-plot-badge.ready')) return;
+      } else if (decoNode) {
+        // 正在选中摆件往草坪放置时，点击草坪用于放置新摆件，不拖旧摆件
+        if (BT.state.decorKey) return;
+      }
       const stage = document.getElementById('bt-stage');
       if (!stage) return;
-      if (st) clearTimeout(st.timer);
-      st = { idx, node, stage, sx: ev.clientX, sy: ev.clientY, pid: ev.pointerId, dragging: false, touch: ev.pointerType === 'touch', timer: null, moved: false };
-      if (st.touch) {
-        st.timer = setTimeout(() => {
-          if (!st || st.moved) return;
-          beginDrag();
-        }, 300);
-      }
+      const baseLeft = parseFloat(node.style.left) || 50;
+      const baseTop = parseFloat(node.style.top) || 55;
+      st = {
+        kind: potNode ? 'pot' : 'deco',
+        idx: potNode ? Number(potNode.dataset.plotIdx) : null,
+        slot: decoNode ? Number(decoNode.dataset.decoIdx) : null,
+        decoKey: decoNode ? decoNode.dataset.decoKey : null,
+        zone: decoNode ? (decoNode.dataset.decoZone || BT.state.zone) : BT.state.zone,
+        node, stage, sx: ev.clientX, sy: ev.clientY, pid: ev.pointerId,
+        dragging: false, touch: ev.pointerType === 'touch', moved: false,
+        baseLeft, baseTop, lastLeft: baseLeft, lastTop: baseTop,
+      };
+      node.classList.add('bt-item-pressing');
     }, true);
 
     function beginDrag() {
-      if (!st) return;
+      if (!st || st.dragging) return;
       st.dragging = true;
-      clearTimeout(st.timer);
       try { st.node.setPointerCapture(st.pid); } catch (e) {}
-      st.node.classList.add('bt-plot-dragging');
-      if (st.touch && navigator.vibrate) { try { navigator.vibrate(12); } catch (e) {} }
+      st.node.classList.remove('bt-item-pressing');
+      st.node.classList.add(st.kind === 'pot' ? 'bt-plot-dragging' : 'bt-deco-dragging');
+      if (st.touch && navigator.vibrate) { try { navigator.vibrate(10); } catch (e) {} }
     }
 
     document.addEventListener('pointermove', (ev) => {
       if (!st || ev.pointerId !== st.pid) return;
       const dist = Math.hypot(ev.clientX - st.sx, ev.clientY - st.sy);
       if (!st.dragging) {
-        if (dist < 8) return;
+        // 按住移动超过 5px 立即开始拖动，无任何长按等待
+        if (dist < 5) return;
         beginDrag();
       }
       if (st && st.dragging) {
         const rect = st.stage.getBoundingClientRect();
-        // Offset relative to grab point on pot so pot doesn't jump its foot to finger
+        if (rect.width <= 0 || rect.height <= 0) return;
         const dx = ev.clientX - st.sx;
         const dy = ev.clientY - st.sy;
-        const baseLeft = Number(st.node.dataset.origLeft || 0) || (parseFloat(st.node.style.left) || 50);
-        const baseTop = Number(st.node.dataset.origTop || 0) || (parseFloat(st.node.style.top) || 55);
-        if (st.baseLeft === undefined) { st.baseLeft = parseFloat(st.node.style.left) || baseLeft; st.baseTop = parseFloat(st.node.style.top) || baseTop; }
+        const minTop = st.kind === 'deco' ? 28 : 32;
         const leftPct = Math.max(12, Math.min(90, st.baseLeft + (dx / rect.width) * 100));
-        const topPct = Math.max(32, Math.min(90, st.baseTop + (dy / rect.height) * 100));
+        const topPct = Math.max(minTop, Math.min(90, st.baseTop + (dy / rect.height) * 100));
         st.node.style.left = `${leftPct}%`;
         st.node.style.top = `${topPct}%`;
         st.lastLeft = leftPct;
@@ -1353,21 +1387,23 @@
 
     const finish = async (ev, cancelled) => {
       if (!st || ev.pointerId !== st.pid) return;
-      clearTimeout(st.timer);
       const state = st;
       st = null;
       try { state.node.releasePointerCapture(state.pid); } catch (e) {}
-      state.node.classList.remove('bt-plot-dragging');
+      state.node.classList.remove('bt-item-pressing');
+      state.node.classList.remove('bt-plot-dragging', 'bt-deco-dragging');
       if (!state.dragging) return;
       BT._suppressStageClickUntil = Date.now() + 450;
       if (cancelled || !state.moved) {
         BT.renderContent();
         return;
       }
-      const norm = lawnNormalizedFromPointClamped(BT.state.zone, state.lastLeft, state.lastTop);
+      const norm = lawnNormalizedFromPointClamped(state.zone || BT.state.zone, state.lastLeft, state.lastTop);
       const nx = Math.round(norm.nx * 1000) / 1000;
       const ny = Math.round(norm.ny * 1000) / 1000;
-      const ok = await BT.act(() => apiAdapter.movePlot(state.idx, nx, ny), t('花盆位置已调整'), { skipExtras: true });
+      const ok = state.kind === 'pot'
+        ? await BT.act(() => apiAdapter.movePlot(state.idx, nx, ny), t('花盆位置已调整'), { skipExtras: true })
+        : await BT.act(() => apiAdapter.placeDecoration(state.slot, state.decoKey, state.zone || BT.state.zone, nx, ny), t('摆件位置已调整'), { skipExtras: true });
       if (!ok) BT.renderContent();
     };
     document.addEventListener('pointerup', (ev) => finish(ev, false), true);
@@ -1387,6 +1423,365 @@
     .bt-bare-slot:hover .bt-bare-marker { border-color: var(--bt-gold); background: rgba(232,199,120,.22); box-shadow: 0 0 16px rgba(232,199,120,.35); }
     .bt-plot-node.bt-drag-over .bt-pot-back { filter: drop-shadow(0 0 18px rgba(127,224,173,.95)); transform: translateX(-50%) scale(1.06); }
     .bt-plot-node.bt-drag-over .bt-bare-marker { border-color: var(--bt-mint); background: rgba(63,191,127,.35); }
+    .bt-item-pressing .bt-pot-back, .bt-item-pressing .bt-pot-front, .bt-item-pressing .deco-svg, .bt-item-pressing > svg { filter: brightness(1.08); }
+    .bt-deco-node { touch-action: none; cursor: grab; }
+    .bt-deco-node.bt-deco-dragging { z-index: 320 !important; cursor: grabbing !important; }
+    .bt-deco-node.bt-deco-dragging .deco-svg, .bt-deco-node.bt-deco-dragging > svg { filter: drop-shadow(0 16px 18px rgba(0,0,0,.5)) brightness(1.12); }
   `;
   document.head.appendChild(style);
+
+  // ---------- 屏幕坐标 & 浇水壶几何（与 iOS 一致） ----------
+  BT.plotScreenPoint = function (index) {
+    const stage = document.getElementById('bt-stage');
+    if (!stage) return null;
+    const plot = (view.garden?.plots || []).find((p) => Number(p.index) === Number(index) && (p.zone || 'main') === (BT.state.zone || 'main'))
+      || (view.garden?.plots || []).find((p) => Number(p.index) === Number(index));
+    if (!plot) return null;
+    const pos = plotNormalizedPosition(plot);
+    const pt = lawnPointPercent(plot.zone || BT.state.zone || 'main', pos.nx, pos.ny);
+    const r = stage.getBoundingClientRect();
+    const u = Math.max(0.8, Math.min(1.6, r.width / 390));
+    return { x: r.left + (pt.left / 100) * r.width, y: r.top + (pt.top / 100) * r.height - 30 * u, baseY: r.top + (pt.top / 100) * r.height };
+  };
+
+  BT.lawnScreenPoint = function (nx, ny) {
+    const stage = document.getElementById('bt-stage');
+    if (!stage) return null;
+    const pt = lawnPointPercent(BT.state.zone || 'main', nx, ny);
+    const r = stage.getBoundingClientRect();
+    return { x: r.left + (pt.left / 100) * r.width, y: r.top + (pt.top / 100) * r.height };
+  };
+
+  const WC_DESIGN = { W: 667, H: 480, gripX: 632, gripY: 232, nozX: 28, nozY: 120, baseW: 164, baseH: 118, idleAngle: -4, pourAngle: -42 };
+  function wcSize() {
+    const w = window.innerWidth < 560 ? 146 : 170;
+    return { w, h: w * (480 / 667) };
+  }
+  function wcRotate(x, y, deg) {
+    const r = (deg * Math.PI) / 180;
+    return { x: x * Math.cos(r) - y * Math.sin(r), y: x * Math.sin(r) + y * Math.cos(r) };
+  }
+  function wcOffsets(size, pouring) {
+    const angle = pouring ? WC_DESIGN.pourAngle : WC_DESIGN.idleAngle;
+    const gx = (WC_DESIGN.gripX - WC_DESIGN.W / 2) * (size.w / WC_DESIGN.W);
+    const gy = (WC_DESIGN.gripY - WC_DESIGN.H / 2) * (size.h / WC_DESIGN.H);
+    const nx = (WC_DESIGN.nozX - WC_DESIGN.W / 2) * (size.w / WC_DESIGN.W);
+    const ny = (WC_DESIGN.nozY - WC_DESIGN.H / 2) * (size.h / WC_DESIGN.H);
+    const gr = wcRotate(gx, gy, angle);
+    const nr = wcRotate(nx, ny, angle);
+    const icx = -gr.x, icy = -gr.y;
+    const scale = size.w / WC_DESIGN.baseW;
+    return { angle, icx, icy, nox: icx + nr.x, noy: icy + nr.y, lx: icx + nr.x - 10 * scale, ly: icy + nr.y + 44 * scale };
+  }
+  BT.wcOffsets = wcOffsets;
+  BT.wcSize = wcSize;
+
+  function spawnWaterBurst(pt, activated) {
+    const el = document.createElement('div');
+    el.className = 'bt-wc-burst';
+    el.style.left = pt.x + 'px';
+    el.style.top = (pt.y - 10) + 'px';
+    el.innerHTML = `<div class="bt-wc-burst-ring"></div><div class="bt-wc-burst-pill">${activated ? t('🌱 发芽啦！开始生长') : t('💧 浇水完成')}</div><div class="bt-wc-sparks">✨ 💧 🌱</div>`;
+    document.body.appendChild(el);
+    setTimeout(() => el.remove(), 1750);
+  }
+  BT.spawnWaterBurst = spawnWaterBurst;
+
+  const WTool = {
+    active: false, pointerId: null, x: 0, y: 0,
+    hoverIdx: null, hoverStart: 0, currentDone: false, pouring: false,
+    wateredAny: false, busy: false, rafId: 0, root: null,
+    canEl: null, imgEl: null, streamEl: null, ringEl: null,
+    start(ev, btn) {
+      if (this.active) return;
+      ev.preventDefault(); ev.stopPropagation();
+      this.active = true;
+      this.pointerId = ev.pointerId;
+      this.x = ev.clientX; this.y = ev.clientY;
+      this.hoverIdx = null; this.currentDone = false; this.pouring = false; this.wateredAny = false;
+      try { btn.setPointerCapture(ev.pointerId); } catch (_) {}
+      btn.classList.add('bt-wc-active');
+      const stage = document.getElementById('bt-stage');
+      if (stage) stage.classList.add('bt-watering-mode');
+
+      const root = document.createElement('div');
+      root.id = 'bt-water-tool-layer';
+      root.innerHTML = `
+        <svg class="bt-wc-stream-svg" xmlns="http://www.w3.org/2000/svg"></svg>
+        <div class="bt-wc-progress-ring" style="display:none"></div>
+        <div class="bt-wc-float-can"><img src="./assets/ui/watering-can.png" alt=""/></div>`;
+      document.body.appendChild(root);
+      this.root = root;
+      this.canEl = root.querySelector('.bt-wc-float-can');
+      this.imgEl = this.canEl.querySelector('img');
+      this.streamEl = root.querySelector('.bt-wc-stream-svg');
+      this.ringEl = root.querySelector('.bt-wc-progress-ring');
+      const size = wcSize();
+      this.canEl.style.width = size.w + 'px';
+      this.canEl.style.height = size.h + 'px';
+      this.tick();
+    },
+    move(ev) {
+      if (!this.active || ev.pointerId !== this.pointerId) return;
+      this.x = ev.clientX; this.y = ev.clientY;
+    },
+    end(ev) {
+      if (!this.active || (ev && ev.pointerId !== undefined && ev.pointerId !== this.pointerId)) return;
+      this.active = false;
+      cancelAnimationFrame(this.rafId);
+      document.querySelectorAll('.wc-fab.bt-wc-active').forEach((b) => b.classList.remove('bt-wc-active'));
+      const stage = document.getElementById('bt-stage');
+      if (stage) stage.classList.remove('bt-watering-mode');
+      if (this.root) { this.root.remove(); this.root = null; }
+    },
+    findHoverPlot() {
+      const off = wcOffsets(wcSize(), true);
+      const lx = this.x + off.lx, ly = this.y + off.ly;
+      const plots = (view.garden?.plots || []).filter((p) => (p.zone || 'main') === (BT.state.zone || 'main') && p.unlocked && p.job);
+      let best = null, bestD = 62;
+      for (const p of plots) {
+        const sp = BT.plotScreenPoint(p.index);
+        if (!sp) continue;
+        const d = Math.hypot(sp.x - lx, (sp.y - 6) - ly);
+        if (d < bestD) { bestD = d; best = p; }
+      }
+      return best;
+    },
+    async doWater(index, landPt) {
+      if (this.busy) return;
+      this.busy = true;
+      try {
+        const res = await BT.api('POST', `/garden/plots/${index}/water`, {});
+        this.wateredAny = true;
+        spawnWaterBurst(landPt || BT.plotScreenPoint(index) || { x: this.x - 90, y: this.y + 40 }, !res || res.activated !== false);
+        window.BloomGuides?.onGardenAction?.('water', index);
+        window.BTGuide?.notify?.('water');
+        try {
+          await reload();
+          BT.renderContent();
+        } catch (_) {}
+      } catch (e) {
+        toast(e?.message || t('浇水失败，请稍后重试'), true);
+      } finally {
+        this.busy = false;
+      }
+    },
+    tick() {
+      if (!this.active) return;
+      const now = performance.now();
+      const target = this.findHoverPlot();
+      const nextIdx = target ? target.index : null;
+      if (nextIdx !== this.hoverIdx) {
+        this.hoverIdx = nextIdx;
+        this.hoverStart = now;
+        this.currentDone = false;
+      }
+      const canHoldWater = target && nextIdx !== null;
+      if (canHoldWater && !this.currentDone && !this.busy) {
+        this.pouring = true;
+        if (now - this.hoverStart >= 1000) {
+          this.currentDone = true;
+          this.pouring = false;
+          const sp = BT.plotScreenPoint(target.index);
+          this.doWater(target.index, sp);
+        }
+      } else {
+        this.pouring = false;
+      }
+
+      const size = wcSize();
+      const off = wcOffsets(size, this.pouring);
+      this.canEl.style.transform = `translate(${(this.x + off.icx - size.w / 2).toFixed(1)}px, ${(this.y + off.icy - size.h / 2).toFixed(1)}px)`;
+      this.imgEl.style.transform = `rotate(${off.angle}deg)`;
+
+      const nxp = this.x + off.nox, nyp = this.y + off.noy;
+      if (this.pouring && target) {
+        const sp = BT.plotScreenPoint(target.index) || { x: this.x + off.lx, y: this.y + off.ly };
+        const mx = (nxp + sp.x) / 2 - 10, my = Math.min(nyp, sp.y) - 6;
+        this.streamEl.innerHTML = `
+          <path d="M ${nxp} ${nyp} Q ${mx - 7} ${my} ${sp.x - 7} ${sp.y}" fill="none" stroke="#7fe3ff" stroke-width="4.5" stroke-linecap="round" stroke-dasharray="9 5" stroke-dashoffset="${-(now / 22) % 14}" opacity=".85"/>
+          <path d="M ${nxp} ${nyp} Q ${mx} ${my} ${sp.x} ${sp.y}" fill="none" stroke="#e8fcff" stroke-width="3" stroke-linecap="round" stroke-dasharray="7 7" stroke-dashoffset="${-(now / 18) % 14}"/>
+          <path d="M ${nxp} ${nyp} Q ${mx + 7} ${my} ${sp.x + 7} ${sp.y}" fill="none" stroke="#9beeff" stroke-width="3.5" stroke-linecap="round" stroke-dasharray="6 8" stroke-dashoffset="${-(now / 26) % 14}" opacity=".9"/>
+          <circle cx="${sp.x}" cy="${sp.y}" r="14" fill="rgba(130,232,255,.28)"/>`;
+        const prog = Math.min(1, (now - this.hoverStart) / 1000);
+        this.ringEl.style.display = 'block';
+        this.ringEl.style.left = sp.x + 'px';
+        this.ringEl.style.top = sp.y + 'px';
+        this.ringEl.style.background = `conic-gradient(rgba(255,255,255,.95) ${prog * 360}deg, rgba(120,225,255,.2) 0deg)`;
+        this.ringEl.style.webkitMask = 'radial-gradient(ellipse at center, transparent 61%, #000 63%)';
+        this.ringEl.style.mask = 'radial-gradient(ellipse at center, transparent 61%, #000 63%)';
+      } else {
+        this.streamEl.innerHTML = '';
+        this.ringEl.style.display = 'none';
+      }
+      this.rafId = requestAnimationFrame(() => this.tick());
+    },
+  };
+
+  // ---------- 子目录弹出层：从触发按钮中心冒出 ----------
+  let _dockRO = null, _obsDock = null;
+  let _lastTrayKind = null;
+  function syncTrayBurst() {
+    const card = document.querySelector('.bt-stage-card');
+    const dock = document.querySelector('.bt-stage-dock');
+    if (card && dock) card.style.setProperty('--dock-h', dock.offsetHeight + 'px');
+    const layer = document.querySelector('.bt-tray-anchor-layer');
+    if (!layer) { _lastTrayKind = null; return; }
+    const kind = BT.state.tray;
+    const trayJustOpened = kind !== _lastTrayKind;
+    _lastTrayKind = kind;
+    const btnSel = kind === 'seeds' ? '[data-guide-id="dock-seeds"]' : kind === 'decor' ? '[data-guide-id="dock-decor"]' : '[data-guide-id="dock-pots"]';
+    let btn = document.querySelector(btnSel);
+    if (!btn) btn = document.querySelector('.bt-dock-btn');
+    if (!btn) return;
+    const br = btn.getBoundingClientRect();
+    const bx = br.left + br.width / 2, by = br.top + br.height / 2;
+    const trayEl = layer.querySelector('.bt-tray');
+    if (trayEl) {
+      const tr = trayEl.getBoundingClientRect();
+      const originPct = tr.width ? ((bx - tr.left) / tr.width) * 100 : 20;
+      trayEl.style.setProperty('--tray-origin-x', Math.max(4, Math.min(96, originPct)).toFixed(1) + '%');
+    }
+    const items = layer.querySelectorAll('.bt-pot-card, .bt-seed-chip');
+    items.forEach((it, i) => {
+      if (it.dataset.burstReady === '1') return;
+      if (trayJustOpened) {
+        const r = it.getBoundingClientRect();
+        const dx = bx - (r.left + r.width / 2);
+        const dy = by - (r.top + r.height / 2);
+        it.style.setProperty('--burst-dx', dx.toFixed(1) + 'px');
+        it.style.setProperty('--burst-dy', dy.toFixed(1) + 'px');
+        it.style.setProperty('--burst-delay', Math.min(i * 20, 150) + 'ms');
+      } else {
+        it.style.setProperty('--burst-dx', '0px');
+        it.style.setProperty('--burst-dy', '0px');
+        it.style.setProperty('--burst-delay', '0ms');
+      }
+      it.dataset.burstReady = '1';
+    });
+  }
+
+  function afterGardenRender() {
+    syncTrayBurst();
+    const dock = document.querySelector('.bt-stage-dock');
+    if (dock && typeof ResizeObserver !== 'undefined' && dock !== _obsDock) {
+      _obsDock = dock;
+      if (_dockRO) _dockRO.disconnect();
+      _dockRO = new ResizeObserver(() => syncTrayBurst());
+      _dockRO.observe(dock);
+    }
+  }
+
+  BT.actions['bt-batch-water'] = () => BT.waterAll();
+  const _origPagesGarden = BT.pages.garden;
+  BT.pages.garden = function () {
+    const html = _origPagesGarden.apply(this, arguments);
+    setTimeout(afterGardenRender, 0);
+    return html;
+  };
+  if (typeof MutationObserver !== 'undefined') {
+    const mo = new MutationObserver(() => {
+      if (document.querySelector('.bt-tray-anchor-layer')) {
+        syncTrayBurst();
+      }
+    });
+    const startObserve = () => {
+      const c = document.getElementById('content');
+      if (c) mo.observe(c, { childList: true, subtree: true });
+      else setTimeout(startObserve, 500);
+    };
+    startObserve();
+  }
+
+  // 触摸拖动花盆/种子卡片（移动端）
+  const TDrag = { active: false, kind: null, potKey: null, seed: null, sx: 0, sy: 0, x: 0, y: 0, ghost: null, pointerId: null, moved: false };
+  document.addEventListener('pointerdown', (ev) => {
+    const fab = ev.target.closest && ev.target.closest('#bt-watering-can-btn');
+    if (fab) { WTool.start(ev, fab); return; }
+    if (ev.pointerType !== 'touch' && ev.pointerType !== 'pen') return;
+    const potEl = ev.target.closest && ev.target.closest('.bt-tray [data-drag-pot]');
+    const seedEl = !potEl && ev.target.closest && ev.target.closest('.bt-tray [data-drag-seed]');
+    if (!potEl && !seedEl) return;
+    TDrag.active = true; TDrag.moved = false;
+    TDrag.pointerId = ev.pointerId;
+    TDrag.sx = ev.clientX; TDrag.sy = ev.clientY; TDrag.x = ev.clientX; TDrag.y = ev.clientY;
+    if (potEl) {
+      TDrag.kind = 'pot';
+      TDrag.potKey = potEl.dataset.dragPot;
+      TDrag.seed = null;
+    } else {
+      TDrag.kind = 'seed';
+      let seed = null;
+      if (seedEl.dataset.seedKind === 'species') seed = { kind: 'species', flowerKey: seedEl.dataset.species, grade: null };
+      else seed = { kind: 'bag', seedId: seedEl.dataset.seedId, flowerKey: seedEl.dataset.species, grade: seedEl.dataset.grade || null, groupKey: seedEl.dataset.groupKey };
+      TDrag.seed = seed;
+      TDrag.potKey = null;
+    }
+  }, { passive: true });
+
+  document.addEventListener('pointermove', (ev) => {
+    if (WTool.active && ev.pointerId === WTool.pointerId) { ev.preventDefault(); WTool.move(ev); return; }
+    if (!TDrag.active || ev.pointerId !== TDrag.pointerId) return;
+    TDrag.x = ev.clientX; TDrag.y = ev.clientY;
+    if (!TDrag.moved && Math.hypot(TDrag.x - TDrag.sx, TDrag.y - TDrag.sy) > 8) {
+      TDrag.moved = true;
+      const ghost = document.createElement('div');
+      ghost.className = 'bt-tray-touch-ghost';
+      if (TDrag.kind === 'pot') ghost.innerHTML = `<img src="${BT.potImg(TDrag.potKey)}" style="width:66px;height:76px;object-fit:contain" alt=""/>`;
+      else ghost.innerHTML = `<div style="width:58px;height:58px;border-radius:50%;background:rgba(10,40,29,.9);border:2px solid #f2d482;display:flex;align-items:center;justify-content:center">${BT.avatar(TDrag.seed?.flowerKey || 'stardust_pea', 44, 'COMMON')}</div>`;
+      document.body.appendChild(ghost);
+      TDrag.ghost = ghost;
+    }
+    if (TDrag.ghost) { TDrag.ghost.style.left = TDrag.x + 'px'; TDrag.ghost.style.top = TDrag.y + 'px'; }
+  }, { passive: false });
+
+  function finishTouchDrag(ev, cancelled) {
+    if (TDrag.active && (ev.pointerId === undefined || ev.pointerId === TDrag.pointerId)) {
+      const moved = TDrag.moved, kind = TDrag.kind, potKey = TDrag.potKey, seed = TDrag.seed;
+      const x = TDrag.x, y = TDrag.y;
+      if (TDrag.ghost) { TDrag.ghost.remove(); TDrag.ghost = null; }
+      TDrag.active = false; TDrag.moved = false;
+      if (moved && !cancelled) {
+        const stage = document.getElementById('bt-stage');
+        if (stage) {
+          const r = stage.getBoundingClientRect();
+          if (x >= r.left && x <= r.right && y >= r.top && y <= r.bottom) {
+            const norm = lawnNormalizedFromPointClamped(BT.state.zone || 'main', ((x - r.left) / r.width) * 100, ((y - r.top) / r.height) * 100);
+            if (kind === 'pot') {
+              BT.state.selectedPotKey = potKey;
+              BT.placePotAt(norm.nx, norm.ny, potKey);
+            } else if (seed && seed.flowerKey) {
+              const zonePlots = (view.garden?.plots || []).filter((p) => (p.zone || 'main') === (BT.state.zone || 'main') && !p.job && p.placedPotKey);
+              let hitPot = null, hd = 56;
+              for (const p of zonePlots) {
+                const sp = BT.plotScreenPoint(p.index);
+                if (!sp) continue;
+                const d = Math.hypot(sp.x - x, sp.y - y);
+                if (d < hd) { hd = d; hitPot = p; }
+              }
+              if (hitPot) BT.plantSeedIntoPlot(hitPot.index, seed);
+              else handleLawnSeedDrop(norm.nx, norm.ny, seed);
+            }
+          }
+        }
+      }
+    }
+    if (WTool.active && (ev.pointerId === undefined || ev.pointerId === WTool.pointerId)) WTool.end(ev);
+  }
+  document.addEventListener('pointerup', (ev) => finishTouchDrag(ev, false));
+  document.addEventListener('pointercancel', (ev) => finishTouchDrag(ev, true));
+
+  let _wcDownAt = null, _wcDownPos = null;
+  document.addEventListener('pointerdown', (ev) => {
+    if (ev.target.closest && ev.target.closest('#bt-watering-can-btn')) { _wcDownAt = Date.now(); _wcDownPos = { x: ev.clientX, y: ev.clientY }; }
+  }, true);
+  document.addEventListener('pointerup', (ev) => {
+    if (_wcDownAt && _wcDownPos && Date.now() - _wcDownAt < 230 && Math.hypot(ev.clientX - _wcDownPos.x, ev.clientY - _wcDownPos.y) < 8) {
+      toast(t('按住浇水壶拖到花盆上方停住 1 秒喷水；手指不松开移到下一盆可连续浇水'));
+    }
+    _wcDownAt = null; _wcDownPos = null;
+  }, true);
+
+  window.addEventListener('resize', () => syncTrayBurst());
+  window.BTWaterTool = WTool;
 })();

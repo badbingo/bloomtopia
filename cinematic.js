@@ -827,11 +827,26 @@
       st.step = 'grow';
       st.job = job;
       const now = Date.now();
-      const rem = job && job.remainingSeconds != null ? Number(job.remainingSeconds) : (job ? (parseDate(job.finishesAt) - now) / 1000 : 60);
+      const remRaw = job && job.remainingSeconds != null ? Number(job.remainingSeconds) : (job ? (parseDate(job.finishesAt) - now) / 1000 : 60);
+      const rem = job && job.waterActivated === false ? 60 : Math.min(60, remRaw);
       st.growTotal = Math.min(Math.max(rem, 15), 60);
       st.finishAt = now + Math.max(rem, 0) * 1000;
       st.remaining = Math.max(rem, 0);
       st.busy = false;
+      // 新规则：种子需浇水激活后才随时间成熟；进入 60 秒唤醒演出时自动浇一次水
+      if (!st.autoWatered && st.plotIndex !== undefined && st.plotIndex !== null) {
+        st.autoWatered = true;
+        api().request('POST', `/garden/plots/${st.plotIndex}/water`, {}).then(() => api().request('GET', '/garden')).then((g) => {
+          if (st.closed || st.step !== 'grow') return;
+          const j2 = (g.plots || []).find((pl) => Number(pl.index) === Number(st.plotIndex))?.job;
+          if (j2 && j2.finishesAt) {
+            const r2 = Math.min(60, Math.max(5, (parseDate(j2.finishesAt) - Date.now()) / 1000));
+            st.finishAt = Date.now() + r2 * 1000;
+            st.growTotal = Math.max(r2, 15);
+            st.remaining = r2;
+          }
+        }).catch(() => {});
+      }
       renderGrow();
     }
 
@@ -1363,7 +1378,7 @@
             api().request('GET', '/garden').then((g) => {
               if (st.closed || (st.step !== 'grow' && st.step !== 'memory')) return;
               const job = (g.plots || []).find((pl) => Number(pl.index) === st.plotIndex)?.job;
-              if ((job && job.state === 'READY') || (!job && st.remaining <= 0)) enterBloom();
+              if ((job && job.state === 'READY') || (!job && st.remaining <= 0) || st.remaining <= -4) enterBloom();
             }).catch(() => {});
           }
         }
@@ -1372,7 +1387,7 @@
           api().request('GET', '/garden').then((g) => {
             if (st.closed || (st.step !== 'grow' && st.step !== 'memory')) return;
             const job = (g.plots || []).find((pl) => Number(pl.index) === st.plotIndex)?.job;
-            if (!job || job.state === 'READY') enterBloom();
+            if (!job || job.state === 'READY' || st.remaining <= -4) enterBloom();
           }).catch(() => { if (st.remaining <= -4 && !st.closed) enterBloom(); });
         }
       }
