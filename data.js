@@ -902,6 +902,10 @@ const FLOWER_VISUALS = {
   snowdrop_pearl: { style: 'bell', rarity: 'LEGENDARY', primary: '#f5faff', secondary: '#dbf0ff', edge: '#9ec7eb', center: '#ffdb70', core: '#c28a29', leaf: '#6bad85', leafDark: '#2e6b4d', glow: '#dbeeff' },
   twilight_camellia: { style: 'rose', rarity: 'LEGENDARY', primary: '#c7333d', secondary: '#fa9e70', edge: '#851f2e', center: '#ffd161', core: '#b36b1f', leaf: '#337a57', leafDark: '#144733', glow: '#ff7a5c' },
   suncrown_peony: { style: 'rose', rarity: 'LEGENDARY', primary: '#faad9e', secondary: '#ffebc7', edge: '#e08066', center: '#ffdb57', core: '#c28524', leaf: '#5ca357', leafDark: '#296638', glow: '#ffcc8f' },
+  crimson_lantern_camellia: { style: 'rose', rarity: 'UNCOMMON', primary: '#db3352', secondary: '#ff9e9e', edge: '#9e1a33', center: '#ffd16b', core: '#b8661a', leaf: '#4d8f57', leafDark: '#1f522e', glow: '#ff8f80' },
+  froststar_tulip: { style: 'lily', rarity: 'UNCOMMON', primary: '#75b3f5', secondary: '#dbf2ff', edge: '#3d75cc', center: '#faf0b8', core: '#b3943d', leaf: '#579e94', leafDark: '#245c5c', glow: '#a3d6ff' },
+  moon_tide_hydrangea: { style: 'rose', rarity: 'RARE', primary: '#99a8fa', secondary: '#e0e6ff', edge: '#616bd1', center: '#faf5c7', core: '#a3943d', leaf: '#529478', leafDark: '#245747', glow: '#b8c7ff' },
+  lantern_bell_orchid: { style: 'bell', rarity: 'RARE', primary: '#facc52', secondary: '#fff0b3', edge: '#cc851f', center: '#ffeb99', core: '#b3701a', leaf: '#579960', leafDark: '#245c38', glow: '#ffd670' },
 };
 
 let _flowerSvgSeq = 0;
@@ -1001,14 +1005,16 @@ const RARE_SPECIES_ASSETS = [
   'StardustPea', 'Moonbell', 'EmberLily', 'OpalRose', 'MoonlitPea', 'EmberBell', 'OpalLily', 'Sunlace', 'Frostbell', 'RoseQuartz',
   'AuroraLily', 'HoneyClover', 'DewTulip', 'CoralAnemone', 'MistOrchid', 'HoneySunflower', 'StarlightHyacinth', 'SnowdropPearl', 'TwilightCamellia', 'SuncrownPeony',
   'GoldenIris', 'SilverPeony', 'GalaxyLily', 'BlushRose', 'FrostOrchid',
+  'MoonTideHydrangea', 'LanternBellOrchid',
 ];
-const RARE_NO_VARIANT_B = new Set(['GoldenIris', 'SilverPeony', 'GalaxyLily', 'BlushRose', 'FrostOrchid']);
+const RARE_NO_VARIANT_B = new Set(['GoldenIris', 'SilverPeony', 'GalaxyLily', 'BlushRose', 'FrostOrchid', 'MoonTideHydrangea', 'LanternBellOrchid']);
 const RARE_GLOW_COLORS = {
   StardustPea: '255,199,219', Moonbell: '143,184,255', EmberLily: '255,158,82', OpalRose: '214,173,255', MoonlitPea: '194,199,255',
   EmberBell: '255,148,133', OpalLily: '204,143,255', Sunlace: '255,219,128', Frostbell: '173,230,255', RoseQuartz: '255,168,204',
   AuroraLily: '133,240,214', HoneyClover: '173,235,148', DewTulip: '255,112,112', CoralAnemone: '255,148,122', MistOrchid: '209,219,255',
   HoneySunflower: '255,209,107', StarlightHyacinth: '173,143,255', SnowdropPearl: '240,245,255', TwilightCamellia: '245,117,128', SuncrownPeony: '255,204,112',
   GoldenIris: '255,209,107', SilverPeony: '204,230,255', GalaxyLily: '158,143,255', BlushRose: '255,168,173', FrostOrchid: '219,240,255',
+  MoonTideHydrangea: '173,194,255', LanternBellOrchid: '255,214,117',
 };
 const DIAMOND_ARCHETYPES = [
   { key: 'skull', asset: 'DiamondSkull', glow: '168,102,255', center: [80, 60], radius: 62 },
@@ -1026,6 +1032,7 @@ const FLOWER_ART_KEYS = new Set([
   'stardust_pea', 'moonbell', 'ember_lily', 'opal_rose', 'moonlit_pea', 'ember_bell', 'opal_lily', 'sunlace', 'frostbell', 'rose_quartz',
   'aurora_lily', 'honey_clover', 'dew_tulip', 'coral_anemone', 'mist_orchid', 'honey_sunflower', 'starlight_hyacinth', 'snowdrop_pearl', 'twilight_camellia', 'suncrown_peony',
   'dawn_iris', 'coral_clover', 'frost_tulip', 'amber_camellia', 'moon_hyacinth',
+  'crimson_lantern_camellia', 'froststar_tulip',
 ]);
 
 function _swiftHash(text) {
@@ -1052,6 +1059,8 @@ function flowerSpeciesRarity(flowerKey, serverRarity, traits) {
 
 function resolveRareSpecies(flowerKey, traits) {
   const key = String(flowerKey || traits?.customSpeciesKey || '').toLowerCase();
+  if (key.includes('moon_tide_hydrangea')) return 'MoonTideHydrangea';
+  if (key.includes('lantern_bell_orchid')) return 'LanternBellOrchid';
   if (key.includes('dawn_iris')) return 'AuroraLily';
   if (key.includes('coral_clover')) return 'HoneyClover';
   if (key.includes('frost_tulip')) return 'DewTulip';

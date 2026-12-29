@@ -18,8 +18,8 @@
   // 为无专属原画的赛季花映射相近原画，避免统一显示默认粉色 SVG 小花
   const _origAvatar = BT.avatar;
   const SPECIAL_ART = {
-    crimson_lantern_camellia: './assets/flowers/twilight_camellia.png',
-    froststar_tulip: './assets/flowers/frost_tulip.png',
+    crimson_lantern_camellia: './assets/flowers/crimson_lantern_camellia.png',
+    froststar_tulip: './assets/flowers/froststar_tulip.png',
   };
   BT.avatar = function (key, opts) {
     opts = opts || {};
