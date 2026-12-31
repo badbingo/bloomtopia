@@ -269,6 +269,7 @@
           <div style="font-size:12px;font-weight:700;margin-bottom:6px">${t('培育动作与加速：', 'Cultivation & Acceleration Actions:')}</div>
           <div class="bt-row" style="gap:7px;flex-wrap:wrap">
             <button type="button" class="bt-btn bt-btn-sm bt-btn-primary" data-ga="gm-ult" data-act="plant">🌱 ${t('种下神种', 'Plant')}</button>
+            <button type="button" class="bt-btn bt-btn-sm" data-ga="uf-open">🌷 ${t('在游戏培育页查看', 'View in Game')}</button>
             <button type="button" class="bt-btn bt-btn-sm" data-ga="gm-ult" data-act="water">💧 ${t('浇水', 'Water')}</button>
             <button type="button" class="bt-btn bt-btn-sm" data-ga="gm-ult" data-act="setRemaining" data-sec="3600">⏳ ${t('剩余 1 小时', 'Remain 1h')}</button>
             <button type="button" class="bt-btn bt-btn-sm" data-ga="gm-ult" data-act="setRemaining" data-sec="60">⏳ ${t('剩余 60 秒', 'Remain 60s')}</button>
@@ -441,6 +442,13 @@
       act === 'harvest' ? '归来之花收获成功！完全复活结局达成' : act === 'jumpDay' ? '已跳转到第 ' + body.day + ' 培育日预览立绘' : '',
       act === 'harvest' ? 'Return Flower harvested! Full revival achieved.' : '',
     );
+    if (act === 'plant' && window.BTUltimate) {
+      window.BTUltimate.previewStage = null;
+      window.BTUltimate.openLetterDay = null;
+      BT.openModal({ type: 'ultimateFlower', sizeClass: 'bt-modal-lg' });
+      await window.BTUltimate.loadState(true);
+      BT.renderModals();
+    }
   };
 
   BT.actions['gm-ult-claim'] = (el) => runGm(
