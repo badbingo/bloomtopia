@@ -2,7 +2,59 @@
  * 说明：本文件仅包含 Web 前端引导逻辑与 UI，不包含任何 App 源代码。
  */
 (function () {
-  const T = (zh, vars) => (window.BloomI18n ? window.BloomI18n.t(zh, vars) : zh);
+  const GUIDE_EN = {
+    '种下第一颗生命种子': 'Plant your first life seed',
+    '生命种子已经准备好了。打开下方「种子袋」选一颗花种，再点草坪上的空花盆种下；也可以直接点「帮我种下」。': 'Your living seeds are ready. Open the Seed Bag below, pick a seed, and tap an empty pot on the lawn—or tap "Plant for me".',
+    '帮我种下': 'Plant for me',
+    '挑一颗种子种进花盆': 'Pick a seed to plant',
+    '点选下方种子袋里的一颗花种，再点击草坪上有花盆的位置种下。也可以点「帮我种下」。': 'Pick a seed from the Seed Bag below, then tap a pot on the lawn to plant it. Or tap "Plant for me".',
+    '种子已拿好，点花盆种下': 'Seed in hand—tap a pot',
+    '现在点击草坪上的空花盆，就能把种子种下去啦！': 'Tap any empty pot on the lawn to plant your seed!',
+    '花盆需要先就位': 'Place a pot first',
+    '先在草坪空位放好一个花盆（点下方「花盆架」选一个），再种下生命种子。': 'Place an empty pot on the lawn first (tap "Pots" below to choose one), then plant your living seed.',
+    '去放花盆': 'Open Pots',
+    '给生命种子浇水': 'Water your living seed',
+    '点击「浇水」唤醒种子生长。浇水后种子就会开始生长，施肥完全可选、不影响开花！': 'Tap "Water" to wake the seed and start growth. Watering alone activates growth—fertilizer is completely optional and never required for blooming!',
+    '帮我浇水': 'Water for me',
+    '打开花盆照料并浇水': 'Water your seed',
+    '点击这盆正在等待的种子，选择「浇水」。浇水即可唤醒生长，施肥可选。': 'Tap this pot and choose "Water". Watering alone wakes the seed—fertilizer is optional.',
+    '生命种子正在为你发芽': 'Your living seed is sprouting',
+    '浇水完成，种子已经开始生长！很快就会为你开出第一朵花，成熟后我会提醒你收获。（施肥为可选加速，不是必需）': 'Watering is done and growth has begun! It will bloom for you very soon, and I\'ll let you know when it\'s ready to harvest. (Fertilizer is optional, not required.)',
+    '知道了，等花开': 'Got it, wait for bloom',
+    '第一朵花开了！去收获吧': 'Your first bloom is ready!',
+    '生命种子已经成熟！点击发光的花朵或「收获」按钮，收下你的第一朵花。': 'Your first flower has bloomed! Tap the glowing flower or the "Harvest" button to collect it.',
+    '第一朵花收获成功！你的花园正式苏醒啦。': 'First bloom harvested! Your garden is officially awake.',
+    '第一朵花收获成功！': 'First flower harvested!',
+    '晚星想对你说': 'A gentle note from Vesper',
+    '欢迎来到真正的花屿。': 'Welcome to the real Bloomtopia.',
+    '你刚刚跳过了序章，但丝毫不影响你继续种花。这盆花是你亲手种下、浇灌并收获的——晚星一直在花影里看着你，也很为你开心。': 'You skipped the prologue, and that\'s perfectly fine. You planted, watered, and harvested this flower all on your own—and Vesper has been quietly cheering for you among the petals.',
+    '领取晚星回礼（可选）': 'Claim Vesper\'s gift (optional)',
+    '晚星回礼已领取': 'Vesper\'s gift claimed',
+    '去逛逛': 'Keep exploring',
+    '谢谢你喜欢第一朵花。晚星说，花屿的每一片花瓣，都会记得你的手温。': 'Thank you for nurturing the first bloom. Vesper says every petal in Bloomtopia remembers the warmth of your hands.',
+    '回礼暂时没领成功，稍后再试也没关系。': 'The gift couldn\'t be claimed right now. You can try again later—no rush.',
+    '最小化': 'Minimize',
+    '打开种子袋': 'Open Seed Bag',
+    '背包里暂时没有可播种的种子，已为你打开种子袋；若为空可去种子铺选购。': 'No plantable seeds in your bag right now. Opening your Seed Bag—if it\'s empty, you can visit the Seed Shop.'
+  };
+  try {
+    window.BLOOM_L10N_EXTRA = window.BLOOM_L10N_EXTRA || {};
+    Object.keys(GUIDE_EN).forEach((k) => {
+      if (!window.BLOOM_L10N_EXTRA[k]) window.BLOOM_L10N_EXTRA[k] = GUIDE_EN[k];
+    });
+  } catch (err) { /* 忽略词典预注入失败 */ }
+
+  const T = (zh, vars) => {
+    let out = window.BloomI18n ? window.BloomI18n.t(zh) : zh;
+    try {
+      const en = window.BloomI18n ? window.BloomI18n.getLang() === 'en' : false;
+      if (en && out === zh && GUIDE_EN[zh]) out = GUIDE_EN[zh];
+    } catch (err) { /* 忽略 */ }
+    if (Array.isArray(vars)) {
+      vars.forEach((v, i) => { out = String(out).replace(new RegExp('\\{' + i + '\\}', 'g'), String(v)); });
+    }
+    return out;
+  };
   const LANG = () => (window.BloomI18n ? window.BloomI18n.getLang() : 'zh');
   const STORY_PREFIX = 'bloomtopia-garden-story-v2:';
   const SHOP_SEEN_PREFIX = 'bloomtopia-shop-guide-seen-v1:';
@@ -23,6 +75,11 @@
   let labBaselineReady = null;
   let lastStoryPhase = null;
   let storyToastShownForPhase = null;
+  let prologueAutoOpening = false;
+  let prologueAutoBlockedUntil = 0;
+  let storyCoachPausedForManual = false;
+  let lastGrowthPollAt = 0;
+  let growthPollInFlight = false;
 
   // ---------- 基础工具 ----------
   function playerKey() {
@@ -130,8 +187,10 @@
   }
 
   function jobReady(job) {
-    if (!job) return false;
-    if (job.state === 'READY' || job.status === 'READY') return true;
+    if (!job || job.deadAt || job.state === 'DEAD') return false;
+    // 未首次浇水激活的休眠种子不会成熟（服务端每次刷新会重置 startedAt/finishesAt）
+    if (job.waterActivated === false) return false;
+    if (job.canHarvest === true || job.ready === true || job.state === 'READY' || job.status === 'READY') return true;
     if (typeof gardenStageForJob === 'function') {
       try {
         return gardenStageForJob(job, currentNow()).ready;
@@ -139,7 +198,17 @@
         /* 回退 */
       }
     }
-    return Date.now() >= new Date(job.finishesAt).getTime();
+    const fin = job.finishesAt ? new Date(job.finishesAt).getTime() : NaN;
+    return !Number.isNaN(fin) && currentNow() >= fin;
+  }
+
+  function storyRemaining(job) {
+    if (!job || job.waterActivated === false) return 0;
+    if (job.finishesAt) {
+      const fin = new Date(job.finishesAt).getTime();
+      if (!Number.isNaN(fin)) return Math.max(0, fin - currentNow());
+    }
+    return 0;
   }
 
   // ---------- 调试参数（仅用于本地验证） ----------
@@ -251,14 +320,80 @@
   }
 
   function derivedStoryPhase(job) {
-    if (!job) return 'plant';
-    if (job.state === 'DEAD') return 'plant';
+    if (!job || job.deadAt || job.state === 'DEAD') return 'plant';
     if (jobReady(job)) return 'harvest';
+    if (job.waterActivated === true) return 'waiting';
     return 'care';
   }
 
   function clearStoryNotify() {
     /* 浏览器通知由统一循环判断，无需额外定时器 */
+  }
+
+  function scheduleAutoPrologue() {
+    try {
+      if (prologueAutoOpening || Date.now() < prologueAutoBlockedUntil) return;
+      if (window.BloomCinematic && typeof window.BloomCinematic.isOpen === 'function' && window.BloomCinematic.isOpen()) return;
+      if (!window.BloomCinematic || typeof window.BloomCinematic.open !== 'function') return;
+      const st = loadStory();
+      if (!st || st.phase !== 'intro') return;
+      prologueAutoOpening = true;
+      window.BloomCinematic.open({
+        isReplay: false,
+        auto: true,
+        onFinish: (info) => {
+          prologueAutoOpening = false;
+          handleCinePrologueFinish(info || { skipped: true });
+        },
+        onClose: () => {
+          prologueAutoOpening = false;
+          prologueAutoBlockedUntil = Date.now() + 15000;
+        }
+      });
+    } catch (err) {
+      prologueAutoOpening = false;
+    }
+  }
+
+  function pollGardenGrowth() {
+    try {
+      const st = loadStory();
+      if (!st || (st.phase !== 'care' && st.phase !== 'waiting' && st.phase !== 'harvest')) return;
+      if (typeof mode !== 'undefined' && mode === 'demo') return;
+      if (growthPollInFlight || Date.now() - lastGrowthPollAt < 2500) return;
+      let reqFn = null;
+      if (window.BT && typeof window.BT.api === 'function') reqFn = () => window.BT.api('GET', '/garden');
+      else if (typeof apiAdapter !== 'undefined' && apiAdapter && typeof apiAdapter.request === 'function' && apiAdapter.token) {
+        reqFn = () => apiAdapter.request('GET', '/garden');
+      }
+      if (!reqFn) return;
+      lastGrowthPollAt = Date.now();
+      growthPollInFlight = true;
+      Promise.resolve(reqFn()).then((res) => {
+        growthPollInFlight = false;
+        if (!res || !Array.isArray(res.plots)) return;
+        if (typeof view !== 'undefined' && view && view.garden) {
+          view.garden.plots = res.plots;
+          if (res.zoneSlots) view.garden.zoneSlots = res.zoneSlots;
+          if (res.flowers) view.garden.flowers = res.flowers;
+          if (res.decorations) view.garden.decorations = res.decorations;
+          if (res.decorationSlots !== undefined) view.garden.decorationSlots = res.decorationSlots;
+        }
+        const beforePhase = st.phase;
+        const prevPlot = res.plots.find((p) => Number(p.index) === Number(st.plotIndex));
+        const prevJobState = prevPlot && prevPlot.job ? String(prevPlot.job.state || '') : '';
+        reconcileStory();
+        const after = loadStory();
+        if (after && (after.phase !== beforePhase || (after.phase === 'harvest' && prevJobState !== 'READY'))) {
+          if (window.BT && typeof window.BT.renderContent === 'function' && !window.BT.modal) {
+            try { window.BT.renderContent(); } catch (err) { /* 忽略 */ }
+          }
+          refreshOverlay();
+        }
+      }).catch(() => { growthPollInFlight = false; });
+    } catch (err) {
+      growthPollInFlight = false;
+    }
   }
 
   function reconcileStory() {
@@ -275,33 +410,21 @@
 
     if (state.phase === 'intro') {
       lastStoryPhase = 'intro';
+      scheduleAutoPrologue();
       return;
     }
     if (state.phase === 'plant') {
-      const jobs = (view.garden?.plots || []).filter((p) => p.job);
-      const candidate = jobs.length === 1 ? jobs[0] : null;
-      if (candidate && Number(candidate.index) === Number(window.storyJustPlantedPlot)) {
-        // 刚播种的过渡状态，由动作钩子处理
-      } else if (candidate) {
-        const derived = derivedStoryPhase(candidate.job);
-        if (derived !== 'plant') {
-          state.plotIndex = candidate.index;
-          state.watered = false;
-          state.fertilized = false;
-          state.phase = derived === 'harvest' ? 'harvest' : 'care';
-          changed = true;
-        }
-      }
+      // 严格等待真实播种回调 onGardenPlanted 推进到 care，避免场上已有地块/旧快照抢走 1/5 引导
       lastStoryPhase = state.phase;
-      if (changed) saveStory(state);
       return;
     }
 
     if (state.phase === 'care' || state.phase === 'waiting' || state.phase === 'harvest') {
-      if (!job) {
+      if (!job || job.deadAt || job.state === 'DEAD') {
         if (state.phase === 'harvest') {
           state.phase = 'completed';
-          state.epilogueSeen = false;
+          // 保留原 epilogueSeen（正常看完序章为 true，不弹打断卡；跳过早为 false，给温和欢迎卡）
+          state.epilogueSeen = state.epilogueSeen === true;
           state.flowerKey = state.flowerKey || 'stardust_pea';
           changed = true;
         } else {
@@ -328,25 +451,34 @@
             storyWaitingDismissed = false;
             changed = true;
             if (wasWaiting) {
+              safeToast(T('花开了！回花园收获第一朵花吧'));
               if (typeof activeTab !== 'undefined' && activeTab !== 'garden') {
-                safeToast(T('花开了！回花园收获第一朵花吧'));
                 showBrowserNotification(T('花开了！'), T('你在院子里种下的花成熟了，快回花园收获第一朵花吧。'));
               }
             }
           }
-        } else {
-          if (state.phase === 'harvest') {
-            state.phase = state.watered ? 'waiting' : 'care';
-            changed = true;
-          } else if (state.phase === 'care' && state.watered) {
+        } else if (derived === 'waiting' || state.phase === 'waiting' || state.watered) {
+          // 浇水激活即推进 waiting（单向推进，不因过期快照回退导致闪烁/卡死），施肥可选
+          if (state.phase !== 'waiting' || !state.watered) {
             state.phase = 'waiting';
+            state.watered = true;
             storyWaitingDismissed = false;
+            changed = true;
+          }
+        } else {
+          // 尚未浇水激活：停留在 care 提示浇水
+          if (state.phase !== 'care') {
+            state.phase = 'care';
             changed = true;
           }
         }
       }
       if (changed) saveStory(state);
-      if (changed && state.phase === 'completed') syncOpeningDone({ completed: true, plotIndex: state.plotIndex });
+      // 收获完成不再调用会覆盖 phase/epilogueSeen 的 opening/complete，仅重试未完成的上报
+      if (changed && state.phase === 'completed' && state.pendingSync) {
+        try { window.BloomOpeningSync?.retryPending?.(); } catch (err) { /* 忽略 */ }
+      }
+      if (lastStoryPhase !== state.phase) storyCoachPausedForManual = false;
       lastStoryPhase = state.phase;
       return;
     }
@@ -398,87 +530,89 @@
     }
   }
 
+  function findAnchorEl(sel) {
+    if (!sel) return null;
+    try {
+      const parts = String(sel).split(',');
+      for (let i = 0; i < parts.length; i++) {
+        const s = parts[i].trim();
+        if (!s) continue;
+        const el = document.querySelector(s);
+        if (el) return el;
+      }
+    } catch (err) { /* 忽略 */ }
+    return null;
+  }
+
+  function modernPlotNodeSel(index) {
+    if (index === null || index === undefined || Number.isNaN(Number(index))) return '';
+    return `.bt-plot-node[data-plot-idx="${Number(index)}"]`;
+  }
+
   // ---------- 引导内容配置 ----------
   function storyHint(state) {
     const job = storyJob(state);
     const plotIndex = state.plotIndex;
     if (state.phase === 'plant') {
-      if (window.selectedPlotIndex !== null && window.selectedPlotIndex !== undefined) {
-        return {
-          stepText: '1/5',
-          icon: '🌱',
-          title: T('把生命种子种进花圃'),
-          detail: T('花圃已经准备好啦！确认花种是「星尘豌豆」，再点击下方金色的「种下生命种子」按钮。'),
-          anchor: '[data-guide="garden-sow"]',
-          primaryTitle: null,
-          primaryAction: null,
-          skipAction: 'story-skip',
-          scrollAnchor: true,
-        };
+      const armed = !!(window.BT && window.BT.state && window.BT.state.armedSeed);
+      const seedTrayOpen = !!(window.BT && window.BT.state && window.BT.state.tray === 'seeds');
+      const potsTrayOpen = !!(window.BT && window.BT.state && window.BT.state.tray === 'pots');
+      const base = { stepText: '1/5', icon: '🌱', dim: false, skipAction: 'story-skip' };
+      if (armed) {
+        return Object.assign(base, {
+          title: T('种子已拿好，点花盆种下'),
+          detail: T('现在点击草坪上的空花盆，就能把种子种下去啦！'),
+          anchor: '.bt-plot-node:not(.bt-bare-slot), .bt-plot-node',
+          primaryTitle: T('帮我种下'),
+          primaryAction: 'story-quick-plant',
+        });
       }
-      return {
-        stepText: '1/5',
-        icon: '👆',
-        title: T('花屿的草坪上，生命种子在发光'),
-        detail: T('点一下草坪上发着微光的种子，把它种进花圃，开始你的第一朵花。'),
-        anchor: '[data-guide="garden-sprout"]',
-        primaryTitle: null,
-        primaryAction: null,
-        skipAction: 'story-skip',
-      };
+      if (potsTrayOpen) {
+        return Object.assign(base, {
+          icon: '🪴',
+          title: T('花盆需要先就位'),
+          detail: T('先在草坪空位放好一个花盆（点下方「花盆架」选一个），再种下生命种子。'),
+          anchor: '[data-guide-id="dock-pots"]',
+          primaryTitle: T('帮我种下'),
+          primaryAction: 'story-quick-plant',
+        });
+      }
+      if (seedTrayOpen) {
+        return Object.assign(base, {
+          title: T('挑一颗种子种进花盆'),
+          detail: T('点选下方种子袋里的一颗花种，再点击草坪上有花盆的位置种下。也可以点「帮我种下」。'),
+          anchor: '.bt-tray [data-drag-seed], [data-guide-id="dock-seeds"]',
+          primaryTitle: T('帮我种下'),
+          primaryAction: 'story-quick-plant',
+        });
+      }
+      return Object.assign(base, {
+        title: T('种下第一颗生命种子'),
+        detail: T('生命种子已经准备好了。打开下方「种子袋」选一颗花种，再点草坪上的空花盆种下；也可以直接点「帮我种下」。'),
+        anchor: '[data-guide-id="dock-seeds"], [data-guide="garden-sprout"], [data-guide="garden-sow"]',
+        primaryTitle: T('帮我种下'),
+        primaryAction: 'story-quick-plant',
+      });
     }
     if (state.phase === 'care') {
       if (!job || plotIndex === null || plotIndex === undefined) return null;
-      const panelOpen = window.selectedPlotIndex !== null && window.selectedPlotIndex !== undefined
-        && Number(window.selectedPlotIndex) === Number(plotIndex);
       if (!state.watered) {
-        if (panelOpen) {
-          return {
-            stepText: '2/5',
-            icon: '💧',
-            title: T('给生命种子浇水'),
-            detail: T('点击「浇水」，让土壤保持湿润，小芽才会健康长大。'),
-            anchor: '[data-guide="garden-water"]',
-            primaryTitle: null,
-            primaryAction: null,
-            skipAction: 'story-skip',
-            scrollAnchor: true,
-          };
-        }
+        const waterVisible = findAnchorEl('[data-guide-id="care-water"]:not([disabled]), [data-guide="garden-water"]:not([disabled])');
+        const plotSel = modernPlotNodeSel(plotIndex) || '.bt-plot-node';
         return {
           stepText: '2/5',
-          icon: '👆',
-          title: T('照料你的生命种子'),
-          detail: T('点一下花圃里的小芽，打开照料面板。'),
-          anchor: null,
-          primaryTitle: T('打开照料面板'),
-          primaryAction: 'story-open-plot',
+          icon: '💧',
+          title: T('给生命种子浇水'),
+          detail: waterVisible
+            ? T('点击「浇水」唤醒种子生长。浇水后种子就会开始生长，施肥完全可选、不影响开花！')
+            : T('点击这盆正在等待的种子，选择「浇水」。浇水即可唤醒生长，施肥可选。'),
+          anchor: waterVisible
+            ? '[data-guide-id="care-water"]:not([disabled]), [data-guide="garden-water"]:not([disabled])'
+            : `${plotSel}, #bt-watering-can-btn`,
+          primaryTitle: T('帮我浇水'),
+          primaryAction: 'story-water-now',
           skipAction: 'story-skip',
-        };
-      }
-      if (!state.fertilized) {
-        if (panelOpen) {
-          return {
-            stepText: '3/5',
-            icon: '🌿',
-            title: T('给小芽施肥'),
-            detail: T('点击「施肥」，补充养分，小芽会长得更壮。'),
-            anchor: '[data-guide="garden-fertilize"]',
-            primaryTitle: null,
-            primaryAction: null,
-            skipAction: 'story-skip',
-            scrollAnchor: true,
-          };
-        }
-        return {
-          stepText: '3/5',
-          icon: '👆',
-          title: T('继续照料小芽'),
-          detail: T('点一下花圃里的小芽，打开照料面板。'),
-          anchor: null,
-          primaryTitle: T('打开照料面板'),
-          primaryAction: 'story-open-plot',
-          skipAction: 'story-skip',
+          dim: false,
         };
       }
       return null;
@@ -489,49 +623,33 @@
         return {
           stepText: '4/5',
           icon: '⏳',
-          title: T('生命种子正在苏醒'),
-          detail: T('浇水和施肥都完成啦！晚星留下的生命种子只需要大约 5 分钟就会盛开，成熟后我会提醒你回来收获。'),
+          title: T('生命种子正在为你发芽'),
+          detail: T('浇水完成，种子已经开始生长！很快就会为你开出第一朵花，成熟后我会提醒你收获。（施肥为可选加速，不是必需）'),
           anchor: null,
-          primaryTitle: T('知道了'),
+          primaryTitle: T('知道了，等花开'),
           primaryAction: 'story-waiting-dismiss',
-          skipAction: 'story-skip',
+          skipTitle: T('最小化'),
+          skipAction: 'story-waiting-dismiss',
           dim: false,
         };
       }
-      if (window.selectedPlotIndex === null || window.selectedPlotIndex === undefined) {
-        return {
-          type: 'pill',
-          plotIndex: plotIndex,
-        };
-      }
-      return null;
+      return { type: 'pill', plotIndex };
     }
     if (state.phase === 'harvest') {
-      if (plotIndex === null || plotIndex === undefined) return null;
-      const panelOpen = window.selectedPlotIndex !== null && window.selectedPlotIndex !== undefined
-        && Number(window.selectedPlotIndex) === Number(plotIndex);
-      if (panelOpen) {
-        return {
-          stepText: '5/5',
-          icon: '✨',
-          title: T('花开了！'),
-          detail: T('点击「收获」，收下你亲手种出的第一朵花。'),
-          anchor: '[data-guide="garden-harvest"]',
-          primaryTitle: null,
-          primaryAction: null,
-          skipAction: 'story-skip',
-          scrollAnchor: true,
-        };
-      }
+      const harvestVisible = findAnchorEl('[data-guide-id="care-harvest"], [data-guide="garden-harvest"]');
+      const plotSel = modernPlotNodeSel(plotIndex) || '.bt-plot-node';
       return {
         stepText: '5/5',
-        icon: '👆',
-        title: T('第一朵花开了！'),
-        detail: T('点击花圃里盛开的花，把它收获下来吧。'),
-        anchor: null,
+        icon: '✨',
+        title: T('第一朵花开了！去收获吧'),
+        detail: T('生命种子已经成熟！点击发光的花朵或「收获」按钮，收下你的第一朵花。'),
+        anchor: harvestVisible
+          ? '[data-guide-id="care-harvest"], [data-guide="garden-harvest"]'
+          : `${plotSel}, [data-guide="garden-harvest"]`,
         primaryTitle: T('去收获'),
         primaryAction: 'story-open-plot',
         skipAction: 'story-skip',
+        dim: false,
       };
     }
     return null;
@@ -665,7 +783,7 @@
         <span data-block="top"></span><span data-block="bottom"></span><span data-block="left"></span><span data-block="right"></span>
       </div>
       <div class="guide-ring" data-guide-ring></div>
-      <div class="guide-card" style="top:${top}px" role="dialog" aria-modal="true" aria-label="${esc(cfg.title)}">
+      <div class="guide-card" style="top:${top}px" role="dialog" aria-modal="false" aria-label="${esc(cfg.title)}">
         <div class="guide-card-head">
           <span class="guide-icon">${esc(cfg.icon || '✨')}</span>
           <strong class="guide-title">${esc(cfg.title)}</strong>
@@ -673,7 +791,7 @@
         </div>
         <p class="guide-detail">${esc(cfg.detail)}</p>
         <div class="guide-actions">
-          <button class="guide-skip" data-guide-action="${esc(cfg.skipAction || 'skip')}">${esc(T('跳过引导'))}</button>
+          <button class="guide-skip" data-guide-action="${esc(cfg.skipAction || 'story-skip')}">${esc(cfg.skipTitle || T('跳过引导'))}</button>
           <span class="guide-spacer"></span>
           ${primary}
         </div>
@@ -686,32 +804,41 @@
 
   async function handleCinePrologueFinish(result) {
     const info = result || {};
-    if (info.isReplay) {
-      // 纯影像回放：不标记完成、不回传服务端、不上报完成埋点
+    prologueAutoOpening = false;
+    if (info.isReplay || info.closedOnly) {
+      // 重温或纯关闭：不改变任何引导 phase
+      overlaySig = '';
+      refreshOverlay();
       return;
     }
-    const state = loadStory() || { phase: 'intro', plotIndex: null, watered: false, fertilized: false, epilogueSeen: false };
-    if (info.skippedBeforePlant) {
-      state.phase = 'skipped';
-      state.plotIndex = null;
-      state.epilogueSeen = true;
-    } else {
-      state.phase = 'completed';
-      if (info.plotIndex !== null && info.plotIndex !== undefined) state.plotIndex = Number(info.plotIndex);
-      state.watered = true;
-      state.epilogueSeen = true;
+    if (info.autoSkipped) {
+      // 服务端已完成过序章，已由 applyServerSeen 写入本地
+      overlaySig = '';
+      reconcileStory();
+      refreshOverlay();
+      return;
     }
+    // cinematic.js 已写入 phase:'plant' 并上报服务端（keepLocalPhase）。这里做幂等兜底，绝不改成 completed。
+    const state = loadStory() || {};
+    state.phase = 'plant';
+    state.plotIndex = null;
+    state.watered = false;
+    state.fertilized = false;
+    state.epilogueSeen = info.epilogueSeen !== undefined ? !!info.epilogueSeen : !info.skipped;
+    state.epilogueCardShown = false;
     saveStory(state);
-    syncOpeningDone({ skipped: !!info.skippedBeforePlant, completed: !info.skippedBeforePlant && info.completed !== false, plotIndex: state.plotIndex });
     writeJSON('bloom.guestNudgeUntil', Date.now() + 30 * 60 * 1000);
+    storyWaitingDismissed = false;
+    storyCoachPausedForManual = false;
+    lastStoryPhase = 'plant';
     overlaySig = '';
-    refreshOverlay();
     try {
-      if (typeof reload === 'function') await reload();
-      if (typeof render === 'function') render();
-      if (typeof renderContent === 'function') renderContent();
-    } catch (err) { /* 忽略局部刷新失败 */ }
-    overlaySig = '';
+      if (typeof activeTab !== 'undefined' && activeTab !== 'garden') {
+        if (window.BT && typeof window.BT.go === 'function') window.BT.go('garden');
+        else activeTab = 'garden';
+      }
+    } catch (err) { /* 忽略 */ }
+    reconcileStory();
     refreshOverlay();
   }
 
@@ -720,8 +847,9 @@
       try {
         if (typeof view === 'undefined' || !view || !view.account || !view.account.isGuest) return false;
         const state = loadStory();
-        // 第一朵花与序章惊喜完成前，绝不展示注册横幅
+        // 第一朵花与序章惊喜完成前，绝不展示注册横幅；未看尾声/欢迎卡前也不展示
         if (!state || (state.phase !== 'completed' && state.phase !== 'skipped')) return false;
+        if (!state.epilogueSeen) return false;
         const until = Number(readJSON('bloom.guestNudgeUntil', 0) || 0);
         return Date.now() >= until;
       } catch (err) {
@@ -764,8 +892,36 @@
       </div>`;
   }
 
+  function welcomeCardHtml(state) {
+    const key = state.flowerKey || 'stardust_pea';
+    const claimed = !!state.epilogueRewardClaimed;
+    const giftBtn = claimed
+      ? `<button class="guide-primary" type="button" disabled style="opacity:.65;">✓ ${esc(T('晚星回礼已领取'))}</button>`
+      : `<button class="guide-skip" type="button" data-guide-action="story-claim-bloom-reward" style="color:#ffe3a1;">🎁 ${esc(T('领取晚星回礼（可选）'))}</button>`;
+    let artInner = '';
+    try {
+      if (typeof flowerSvg === 'function') artInner = flowerSvg(key, { stage: 'bloom' });
+    } catch (err) { artInner = ''; }
+    return `
+      <div class="guide-card" style="top:88px;pointer-events:auto;" role="dialog" aria-modal="false" aria-label="${esc(T('欢迎来到真正的花屿。'))}">
+        <div class="guide-card-head">
+          <span class="guide-icon">🌸</span>
+          <strong class="guide-title">${esc(T('欢迎来到真正的花屿。'))}</strong>
+        </div>
+        <div style="display:flex;gap:12px;align-items:center;margin-top:10px;">
+          <div style="width:64px;height:64px;flex:none;">${artInner}</div>
+          <p class="guide-detail" style="margin:0;">${esc(T('你刚刚跳过了序章，但丝毫不影响你继续种花。这盆花是你亲手种下、浇灌并收获的——晚星一直在花影里看着你，也很为你开心。'))}</p>
+        </div>
+        <div class="guide-actions" style="margin-top:12px;flex-wrap:wrap;">
+          ${giftBtn}
+          <span class="guide-spacer"></span>
+          <button class="guide-primary" type="button" data-guide-action="story-epilogue-close">${esc(T('去逛逛'))}</button>
+        </div>
+      </div>`;
+  }
+
   function waitingPillHtml() {
-    return `<button class="garden-story-pill" data-guide-action="story-open-plot">🌱 ${esc(T('生命种子成长中 ·'))} <span data-guide-pill-time>--:--</span> ›</button>`;
+    return `<button class="garden-story-pill" data-guide-action="story-waiting-expand">🌱 ${esc(T('生命种子成长中 ·'))} <span data-guide-pill-time>--:--</span> ›</button>`;
   }
 
   function computeOverlay() {
@@ -775,15 +931,20 @@
     if (tab === 'garden') {
       const state = loadStory();
       if (!state) return null;
-      if (state.phase === 'intro') {
-        return { kind: 'intro', sig: `intro:${storyKey()}`, html: introHtml() };
-      }
+      if (state.phase === 'intro') return null; // 序章由 BloomCinematic.open 全屏打开
       if (state.phase === 'skipped') return null;
       if (state.phase === 'completed') {
         const hasModal = !!(window.harvestReveal || window.bloomActionItem || window.sceneDetailOpen || window.sceneGalleryOpen || window.labClaimResult || window.shopConfirmItem || window.authModal || window.rewardReveal);
-        if (state.epilogueSeen || hasModal) return null;
-        return { kind: 'epilogue', sig: `epilogue:${state.flowerKey || 'stardust_pea'}:${view?.account?.isGuest ? 'guest' : 'member'}:${LANG()}`, html: epilogueHtml(state) };
+        // 正常看完序章（epilogueSeen=true）不强行打断；跳过序章且未弹过欢迎卡时给温和欢迎卡
+        if (state.epilogueSeen || state.epilogueCardShown || hasModal) return null;
+        return {
+          kind: 'welcome',
+          sig: `welcome:${state.flowerKey || 'stardust_pea'}:${state.epilogueRewardClaimed ? 1 : 0}:${LANG()}`,
+          html: welcomeCardHtml(state),
+          state,
+        };
       }
+      if (storyCoachPausedForManual) return null;
       const hint = storyHint(state);
       if (!hint) return null;
       if (hint.type === 'pill') {
@@ -819,11 +980,6 @@
 
     const overlay = computeOverlay();
     root.classList.toggle('guide-cine-active', !!(overlay && overlay.kind === 'intro'));
-    if (overlay && window.BloomModernGuide && overlay.kind !== 'intro' && overlay.kind !== 'epilogue') {
-      if (root.innerHTML !== '') root.innerHTML = '';
-      overlaySig = '';
-      return;
-    }
     if (!overlay) {
       if (root.innerHTML !== '') root.innerHTML = '';
       overlaySig = '';
@@ -834,24 +990,17 @@
     if (overlay.sig !== overlaySig) {
       overlaySig = overlay.sig;
       root.innerHTML = overlay.html;
-      if (overlay.kind === 'intro' && window.BloomCinematic) {
-        window.BloomCinematic.mount(root.querySelector('[data-bloom-cine]'), {
-          onFinish: (result) => handleCinePrologueFinish(result),
-          onStart: () => handleCinePrologueFinish({ plotIndex: null, completed: true }),
-          onSkip: () => handleCinePrologueFinish({ skippedBeforePlant: true, completed: false }),
-        });
-      }
       const cfg = overlay.cfg;
       if (cfg && cfg.scrollAnchor) {
         const scrollKey = overlay.sig;
         if (lastScrollKey !== scrollKey) {
           lastScrollKey = scrollKey;
           setTimeout(() => {
-            const anchor = cfg.anchor ? document.querySelector(cfg.anchor) : null;
+            const anchor = findAnchorEl(cfg.anchor);
             if (anchor && anchor.scrollIntoView) {
               anchor.scrollIntoView({ block: 'center', behavior: 'smooth' });
             }
-            setTimeout(positionOverlay, 420);
+            setTimeout(() => positionOverlay(overlay), 420);
           }, 180);
         }
       } else {
@@ -863,7 +1012,7 @@
   }
 
   function positionOverlay(overlay) {
-    if (!overlay || overlay.kind === 'intro' || overlay.kind === 'epilogue') return;
+    if (!overlay || overlay.kind === 'intro' || overlay.kind === 'epilogue' || overlay.kind === 'welcome') return;
     const root = guideRootEl();
     if (!root) return;
 
@@ -871,36 +1020,45 @@
       const pillTime = root.querySelector('[data-guide-pill-time]');
       if (pillTime && overlay.state) {
         const job = storyJob(overlay.state);
-        if (job) {
-          const remaining = Math.max(0, new Date(job.finishesAt).getTime() - currentNow());
-          pillTime.textContent = formatRemaining(remaining);
-        }
+        if (job) pillTime.textContent = formatRemaining(storyRemaining(job));
       }
       return;
     }
 
-    const cfg = overlay.cfg;
+    const cfg = overlay.cfg || {};
     const cardEl = root.querySelector('.guide-card');
-    if (cardEl) {
-      const barEl = document.querySelector('.app-topbar');
-      const barH = barEl ? barEl.getBoundingClientRect().height : 0;
-      const cardTop = Math.max(Number(cfg.cardTop) || 76, barH + 8);
-      cardEl.style.top = `${cardTop}px`;
-    }
     const spotlight = root.querySelector('[data-guide-spot]');
     const ring = root.querySelector('[data-guide-ring]');
     const blockers = root.querySelector('[data-guide-blockers]');
-    const anchor = cfg.anchor ? document.querySelector(cfg.anchor) : null;
     if (!spotlight || !ring || !blockers) return;
+    const barEl = document.querySelector('.app-topbar');
+    const barH = barEl ? barEl.getBoundingClientRect().height : 0;
 
-    if (!anchor || cfg.dim === false) {
-      spotlight.style.display = 'none';
-      ring.style.display = 'none';
-      blockers.style.display = 'none';
-      return;
+    const anchor = cfg.anchor ? findAnchorEl(cfg.anchor) : null;
+    const rect = anchor ? anchor.getBoundingClientRect() : null;
+    const rectValid = !!(rect && rect.width > 0 && rect.height > 0);
+
+    if (cardEl) {
+      const cardH = cardEl.offsetHeight || 140;
+      let cardTopPos = Math.max(Number(cfg.cardTop) || 76, barH + 8);
+      if (rectValid) {
+        const centerY = rect.top + rect.height / 2;
+        if (centerY < window.innerHeight * 0.5) {
+          // 目标在上半屏 -> 卡片放到下半屏（避开底部导航）
+          const bottomFit = Math.max(barH + 8, window.innerHeight - cardH - 96);
+          cardTopPos = Math.max(barH + 8, bottomFit);
+        } else {
+          // 目标在下半屏（如底部种子袋/花盆架 dock）-> 卡片放到顶栏下方，绝不遮住按钮
+          cardTopPos = Math.max(barH + 8, barH + 10);
+          const aboveTop = rect.top - cardH - 14;
+          if (aboveTop >= barH + 8 && cardTopPos + cardH > rect.top - 10) cardTopPos = aboveTop;
+        }
+      }
+      cardEl.style.animation = 'none';
+      cardEl.style.top = `${Math.round(cardTopPos)}px`;
     }
-    const rect = anchor.getBoundingClientRect();
-    if (!rect || rect.width <= 0 || rect.height <= 0) {
+
+    if (!rectValid) {
       spotlight.style.display = 'none';
       ring.style.display = 'none';
       blockers.style.display = 'none';
@@ -917,7 +1075,7 @@
     hole.width = Math.max(0, hole.right - hole.left);
     hole.height = Math.max(0, hole.bottom - hole.top);
 
-    spotlight.style.display = 'block';
+    spotlight.style.display = cfg.dim === false ? 'none' : 'block';
     spotlight.style.left = `${hole.left}px`;
     spotlight.style.top = `${hole.top}px`;
     spotlight.style.width = `${hole.width}px`;
@@ -929,7 +1087,8 @@
     ring.style.width = `${hole.width}px`;
     ring.style.height = `${hole.height}px`;
 
-    blockers.style.display = 'block';
+    blockers.style.display = cfg.dim === false ? 'none' : 'block';
+    if (cfg.dim === false) return;
     const top = blockers.querySelector('[data-block="top"]');
     const bottom = blockers.querySelector('[data-block="bottom"]');
     const left = blockers.querySelector('[data-block="left"]');
@@ -962,9 +1121,133 @@
     }
   }
 
-  // ---------- 动作处理 ----------
-  function handleGuideAction(action) {
+  async function storyQuickPlant() {
     const state = loadStory();
+    if (!state || state.phase !== 'plant') return;
+    try {
+      const seeds = ((view && view.breeding && view.breeding.seeds) || []).filter((sd) => !sd.consumedAt && sd.id);
+      const plots = ((view && view.garden && view.garden.plots) || []).filter((p) => p.unlocked !== false && !p.job);
+      const curZone = (window.BT && window.BT.state && window.BT.state.zone) || 'main';
+      const freePotted = plots.filter((p) => p.placedPotKey);
+      let plot = freePotted.find((p) => (p.zone || 'main') === curZone) || freePotted[0] || null;
+      if (!seeds.length) {
+        if (window.BT && window.BT.state) {
+          window.BT.state.tray = 'seeds';
+          if (typeof window.BT.renderContent === 'function') window.BT.renderContent();
+        }
+        safeToast(T('背包里暂时没有可播种的种子，已为你打开种子袋；若为空可去种子铺选购。'), false);
+        return;
+      }
+      if (!plot && window.BT && typeof window.BT.api === 'function') {
+        const barePlots = plots.filter((p) => p.unlocked !== false && !p.job && !p.placedPotKey);
+        const bare = barePlots.find((p) => (p.zone || 'main') === curZone) || barePlots[0];
+        if (bare) {
+          try {
+            const potKey = (typeof window.BT.potEntry === 'function' && window.BT.potEntry(window.BT.state && window.BT.state.selectedPotKey).key) || 'pot_clay_basic';
+            const placeReq = () => window.BT.api('POST', `/garden/plots/${bare.index}/place-pot`, { potKey });
+            if (typeof window.BT.act === 'function') await window.BT.act(placeReq, null);
+            else await placeReq();
+            const nowFree = ((view && view.garden && view.garden.plots) || []).filter((p) => p.unlocked !== false && !p.job && p.placedPotKey);
+            plot = nowFree.find((p) => (p.zone || 'main') === curZone) || nowFree[0] || null;
+          } catch (err) {}
+        }
+      }
+      if (!plot) {
+        if (window.BT && window.BT.state) {
+          window.BT.state.tray = 'pots';
+          if (typeof window.BT.renderContent === 'function') window.BT.renderContent();
+        }
+        return;
+      }
+      if (window.BT && typeof window.BT.plantSeedIntoPlot === 'function') {
+        const zone = plot.zone || 'main';
+        if (window.BT.state && zone !== window.BT.state.zone && typeof window.BT.switchZone === 'function') {
+          try { window.BT.switchZone(zone); } catch (err) { /* 忽略 */ }
+        }
+        const seed = seeds[0];
+        const ok = await window.BT.plantSeedIntoPlot(Number(plot.index), { seedId: seed.id, flowerKey: seed.speciesKey });
+        if (ok) return;
+      }
+      // 兜底：打开空盆选种弹窗或种子袋
+      window.selectedPlotIndex = Number(plot.index);
+      if (window.BT) {
+        if (window.BT.state) window.BT.state.selectedPlotIndex = Number(plot.index);
+        if (typeof window.BT.openModal === 'function') window.BT.openModal({ type: 'seedPicker', plotIndex: Number(plot.index) });
+        else if (typeof window.BT.renderContent === 'function') window.BT.renderContent();
+      }
+    } catch (err) { /* 忽略 */ }
+    overlaySig = '';
+    refreshOverlay();
+  }
+
+  async function storyWaterNow() {
+    const state = loadStory();
+    if (!state || state.phase !== 'care' || state.plotIndex === null || state.plotIndex === undefined) return;
+    const idx = Number(state.plotIndex);
+    const btn = findAnchorEl('[data-guide-id="care-water"]:not([disabled]), [data-guide="garden-water"]:not([disabled])');
+    if (window.BT && typeof window.BT.carePlot === 'function') {
+      try {
+        await window.BT.carePlot(idx, 'water');
+        // BT.carePlot 成功后会触发 onGardenAction；兜底再对账一次服务端状态
+        reconcileStory();
+        refreshOverlay();
+        return;
+      } catch (err) { /* 忽略，继续 DOM 按钮兜底 */ }
+    }
+    if (btn && typeof btn.click === 'function') {
+      btn.click();
+      return;
+    }
+    try {
+      if (typeof carePlot === 'function') { carePlot('water'); return; }
+    } catch (err) { /* 忽略 */ }
+  }
+
+  async function storyClaimBloomReward(btnEl) {
+    const state = loadStory();
+    if (!state || state.epilogueRewardClaimed) return;
+    if (btnEl) btnEl.disabled = true;
+    try {
+      let res = null;
+      if (window.BT && typeof window.BT.api === 'function') res = await window.BT.api('POST', '/story/prologue/bloom-reward', {});
+      else if (typeof apiAdapter !== 'undefined' && apiAdapter && typeof apiAdapter.request === 'function') {
+        res = await apiAdapter.request('POST', '/story/prologue/bloom-reward', {});
+      }
+      const cur = loadStory() || state;
+      cur.epilogueRewardClaimed = true;
+      saveStory(cur);
+      const coins = res && (res.coins ?? (res.reward && res.reward.coins));
+      const seedKeys = res && (res.seeds || (res.reward && res.reward.seeds));
+      let msg = T('晚星回礼已领取');
+      if (coins || (Array.isArray(seedKeys) && seedKeys.length)) {
+        msg += coins ? ` · +${coins} ` : '';
+        msg += (Array.isArray(seedKeys) && seedKeys.length) ? `🌱×${seedKeys.length}` : '';
+      }
+      safeToast(msg, false);
+      try {
+        if (typeof reload === 'function') await reload();
+        if (window.BT && typeof window.BT.renderContent === 'function' && !window.BT.modal) window.BT.renderContent();
+      } catch (err) { /* 忽略 */ }
+    } catch (err) {
+      // 失败静默友好提示，不阻断卡片关闭与继续游玩
+      safeToast(T('回礼暂时没领成功，稍后再试也没关系。'), false);
+    }
+    overlaySig = '';
+    refreshOverlay();
+  }
+
+  // ---------- 动作处理 ----------
+  function handleGuideAction(action, btnEl) {
+    const state = loadStory();
+    if (action === 'story-quick-plant') { storyQuickPlant(); return; }
+    if (action === 'story-water-now') { storyWaterNow(); return; }
+    if (action === 'story-claim-bloom-reward') { storyClaimBloomReward(btnEl); return; }
+    if (action === 'story-waiting-expand') {
+      storyWaitingDismissed = false;
+      overlaySig = '';
+      refreshOverlay();
+      return;
+    }
     if (action === 'story-start') {
       if (state) {
         state.phase = 'plant';
@@ -984,9 +1267,12 @@
       if (state) {
         state.phase = 'skipped';
         state.plotIndex = null;
+        state.epilogueSeen = true;
         saveStory(state);
       }
-      syncOpeningDone({ skipped: true, completed: false, plotIndex: null });
+      if (state && state.pendingSync) {
+        try { window.BloomOpeningSync?.retryPending?.(); } catch (err) { /* 忽略 */ }
+      }
       clearStoryNotify();
       overlaySig = '';
       refreshOverlay();
@@ -994,12 +1280,18 @@
     }
     if (action === 'story-open-plot') {
       if (state && state.plotIndex !== null && state.plotIndex !== undefined) {
-        window.selectedPlotIndex = Number(state.plotIndex);
+        const idx = Number(state.plotIndex);
+        window.selectedPlotIndex = idx;
         window.pendingSpot = null;
-        try {
-          if (typeof renderContent === 'function') renderContent();
-        } catch (err) {
-          /* 忽略 */
+        if (window.BT) {
+          if (window.BT.state) window.BT.state.selectedPlotIndex = idx;
+          if (typeof window.BT.selectPlotAndMaybeOpen === 'function') {
+            try { window.BT.selectPlotAndMaybeOpen(idx); } catch (err) { /* 忽略 */ }
+          } else if (typeof window.BT.renderContent === 'function') {
+            try { window.BT.renderContent(); } catch (err) { /* 忽略 */ }
+          }
+        } else {
+          try { if (typeof renderContent === 'function') renderContent(); } catch (err) { /* 忽略 */ }
         }
       }
       overlaySig = '';
@@ -1015,9 +1307,10 @@
     if (action === 'story-epilogue-close') {
       if (state) {
         state.epilogueSeen = true;
+        state.epilogueCardShown = true;
         saveStory(state);
       }
-      syncOpeningDone({ completed: true, plotIndex: state ? state.plotIndex : null });
+      try { window.BloomOpeningSync?.retryPending?.(); } catch (err) { /* 忽略 */ }
       overlaySig = '';
       refreshOverlay();
       return;
@@ -1089,54 +1382,90 @@
   function onGardenPlanted(index) {
     const state = loadStory();
     if (!state) return;
-    const active = state.phase === 'plant' || state.phase === 'intro'
-      || (state.phase === 'care' && Number(state.plotIndex) === Number(index));
+    if (index !== null && typeof index === 'object') index = index.index != null ? index.index : index.plotIndex;
+    const idx = Number(index);
+    if (Number.isNaN(idx)) return;
+    const active = state.phase === 'plant'
+      || (state.phase === 'care' && !state.watered && Number(state.plotIndex) === idx);
     if (!active) return;
+    // 只摆放了空花盆（还没播种）时不推进到 care，避免来回抖动
+    try {
+      if (typeof view !== 'undefined' && view && view.garden) {
+        const plot = (view.garden.plots || []).find((p) => Number(p.index) === idx);
+        if (plot && !plot.job) return;
+      }
+    } catch (err) { /* 忽略 */ }
     state.phase = 'care';
-    state.plotIndex = Number(index);
+    state.plotIndex = idx;
     state.watered = false;
     state.fertilized = false;
+    storyWaitingDismissed = false;
+    storyCoachPausedForManual = false;
     saveStory(state);
-    window.selectedPlotIndex = Number(index);
+    window.selectedPlotIndex = idx;
     window.pendingSpot = null;
+    if (window.BT && window.BT.state) window.BT.state.selectedPlotIndex = idx;
+    lastStoryPhase = state.phase;
     overlaySig = '';
-    try {
-      if (typeof renderContent === 'function') renderContent();
-    } catch (err) {
-      /* 忽略 */
-    }
     refreshOverlay();
   }
 
   function onGardenAction(type, index) {
     const state = loadStory();
-    if (!state || state.phase !== 'care') return;
+    if (!state || (state.phase !== 'care' && state.phase !== 'waiting')) return;
     if (Number(state.plotIndex) !== Number(index)) return;
     if (type === 'water') state.watered = true;
     if (type === 'fertilize') state.fertilized = true;
-    if (state.watered) {
+    // 浇水成功即推进到 waiting，施肥可选不强求
+    if (state.watered && type === 'water') {
       state.phase = 'waiting';
       storyWaitingDismissed = false;
       requestNotifyPermission();
     }
+    lastStoryPhase = state.phase;
     saveStory(state);
     overlaySig = '';
     refreshOverlay();
   }
 
-  function onGardenHarvested(index, reveal) {
+  function onGardenHarvested(first, second) {
     const state = loadStory();
     if (!state) return;
     const active = state.phase === 'care' || state.phase === 'waiting' || state.phase === 'harvest';
-    if (!active || Number(state.plotIndex) !== Number(index)) return;
+    if (!active) return;
+    let reveal = null;
+    let idx = null;
+    if (typeof first === 'number' || (typeof first === 'string' && first !== '' && !Number.isNaN(Number(first)))) {
+      idx = Number(first);
+      reveal = second && typeof second === 'object' ? second : null;
+    } else if (first && typeof first === 'object') {
+      reveal = first;
+      if (first.index !== undefined && first.index !== null) idx = Number(first.index);
+      else if (window.BT && window.BT.modal && window.BT.modal.plotIndex !== undefined && window.BT.modal.plotIndex !== null) idx = Number(window.BT.modal.plotIndex);
+    }
+    if (idx !== null && state.plotIndex !== null && state.plotIndex !== undefined && Number(state.plotIndex) !== idx) {
+      return; // 收获的是其它花盆，不打断当前引导目标
+    }
+    const prevEpilogueSeen = state.epilogueSeen === true;
     state.phase = 'completed';
-    state.epilogueSeen = false;
-    state.flowerKey = (reveal && reveal.flowerKey) || state.flowerKey || 'stardust_pea';
+    state.flowerKey = (reveal && (reveal.flowerKey || (reveal.flower && reveal.flower.key))) || state.flowerKey || 'stardust_pea';
+    state.plotIndex = idx !== null ? idx : state.plotIndex;
+    state.epilogueCardShown = false;
+    state.epilogueSeen = prevEpilogueSeen ? true : false;
+    lastStoryPhase = state.phase;
     saveStory(state);
-    syncOpeningDone({ completed: true, plotIndex: index });
+    if (state.pendingSync) {
+      try { window.BloomOpeningSync?.retryPending?.(); } catch (err) { /* 忽略 */ }
+    }
     clearStoryNotify();
     overlaySig = '';
     refreshOverlay();
+    if (prevEpilogueSeen) {
+      // 正常看完序章：不强行弹尾声卡，只 toast 首花收获成功
+      safeToast(T('第一朵花收获成功！你的花园正式苏醒啦。'), false);
+    } else {
+      safeToast(T('第一朵花收获成功！'), false);
+    }
   }
 
   function onGardenReady() {
@@ -1158,11 +1487,28 @@
     if (state) {
       state.phase = 'completed';
       state.epilogueSeen = true;
+      state.epilogueCardShown = true;
       saveStory(state);
-      syncOpeningDone({ completed: true, plotIndex: state.plotIndex });
+      if (state.pendingSync) {
+        try { window.BloomOpeningSync?.retryPending?.(); } catch (err) { /* 忽略 */ }
+      }
     }
     overlaySig = '';
     refreshOverlay();
+  }
+
+  function suppressBtGuideIfNeeded() {
+    try {
+      if (!window.BTGuide || storyCoachPausedForManual) return;
+      const st = loadStory();
+      if (!st) return;
+      if (st.phase === 'intro' || st.phase === 'plant' || st.phase === 'care' || st.phase === 'waiting' || st.phase === 'harvest') {
+        if (typeof window.BTGuide.isDone === 'function' && !window.BTGuide.isDone() && typeof window.BTGuide.markDone === 'function') {
+          window.BTGuide.markDone();
+        }
+        if (window.BTGuide.active && typeof window.BTGuide.closeGuide === 'function') window.BTGuide.closeGuide();
+      }
+    } catch (err) { /* 忽略 */ }
   }
 
   // ---------- 实验室：就绪提醒 ----------
@@ -1249,6 +1595,7 @@
         overlaySig = '';
         if (typeof render === 'function') render();
       }
+      reconcileStory();
       refreshOverlay();
     },
     onRender() {
@@ -1308,6 +1655,11 @@
     isLabGuideActive() {
       return labGuideStep > 0;
     },
+    clearOverlay() {
+      storyCoachPausedForManual = true;
+      overlaySig = '';
+      refreshOverlay();
+    },
     handleGuideAction,
   };
 
@@ -1319,15 +1671,17 @@
       if (!target) return;
       event.preventDefault();
       event.stopPropagation();
-      handleGuideAction(target.dataset.guideAction);
+      handleGuideAction(target.dataset.guideAction, target);
     },
     true,
   );
 
-  // 周期循环：等待倒计时、成熟对账、位置跟随
+  // 周期循环：等待倒计时、成熟对账、位置跟随、服务端生长状态轮询
   setInterval(() => {
     if (typeof view === 'undefined' || !view) return;
+    suppressBtGuideIfNeeded();
     reconcileStory();
+    pollGardenGrowth();
     checkLabReadyNotifications();
     refreshOverlay();
   }, 400);

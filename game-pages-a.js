@@ -457,6 +457,18 @@
       }
       return true;
     });
+    if (cat === 'FLOWER_POT') {
+      const rankOf = (it) => {
+        const pe = BT.potEntry(it.key);
+        const cur = it.currency || pe.currency || 'coins';
+        const price = Number(it.price !== undefined && it.price !== null ? it.price : pe.price) || 0;
+        return { star: cur === 'stardust' ? 1 : 0, price, order: BT.POTS.indexOf(pe) };
+      };
+      items.sort((a, b) => {
+        const ra = rankOf(a), rb = rankOf(b);
+        return (ra.star - rb.star) || (ra.price - rb.price) || (ra.order - rb.order);
+      });
+    }
 
     const dailyRewardBtn = `<button type="button" class="bt-btn bt-btn-sm bt-btn-primary" data-ga="daily-reward">🎁 ${t('季票/月卡礼遇')}</button>`;
 
@@ -494,6 +506,10 @@
 
   function renderShopItemCard(it) {
     const isPot = it.itemType === 'FLOWER_POT';
+    const pe = isPot ? BT.potEntry(it.key) : null;
+    const cur = isPot ? (it.currency || pe.currency || 'coins') : it.currency;
+    const price = isPot ? (it.price !== undefined && it.price !== null ? it.price : pe.price) : it.price;
+    const bonus = isPot ? Number(pe.growthBonusPct || 0) : 0;
     const owned = Number(it.owned || 0);
     const name = isPot ? BT.potName(it.key) : it.name;
     const desc = isPot ? BT.potDesc(it.key) : BT.shopItemDesc(it);
@@ -502,16 +518,20 @@
     else if (it.itemType === 'DECORATION') art = `<div style="width:100px;height:100px">${decorationSvg(it.key)}</div>`;
     else if (it.flowerKey) art = BT.avatar(it.flowerKey, { size: 96 });
     else art = `<div style="font-size:52px">${it.key === 'breeding_booster' ? '💧' : it.key.includes('stabilizer') ? '🧪' : it.key.includes('catalyst') ? '⚗️' : it.key.includes('element') ? '🔮' : it.key.includes('nutrient') ? '🌙' : '🌿'}</div>`;
+    const bonusBadge = bonus > 0
+      ? `<span class="pps-shop-bonus" style="position:absolute;top:0;left:0;z-index:2;font-size:10.5px;padding:2px 7px;border-radius:999px;background:rgba(32,22,58,.9);border:1px solid rgba(191,230,255,.55);color:#bfe6ff;font-weight:800">✦ ${esc(t('生长加速 +{0}%', [bonus]))}</span>`
+      : '';
 
-    return `<div class="bt-card bt-shop-item" ${isPot ? 'data-guide-id="shop-pot-card"' : ''}>
+    return `<div class="bt-card bt-shop-item" ${isPot ? 'data-guide-id="shop-pot-card"' : ''} ${isPot ? `data-item-key="${esc(pe.key)}" data-pot-key="${esc(pe.key)}"` : ''}>
       <div class="bt-shop-art">
         ${art}
+        ${bonusBadge}
         ${isPot && owned >= 1 ? `<span class="bt-badge bt-badge-jade" style="position:absolute;top:0;right:0">✓ ${t('已永久解锁')}</span>` : owned > 0 ? `<span class="bt-badge" style="position:absolute;top:0;right:0">${t('拥有')} ${owned}</span>` : ''}
       </div>
       <div style="font-weight:700;font-size:14.5px;color:var(--bt-gold-bright);margin-bottom:5px">${esc(name)}</div>
       <div class="bt-muted" style="font-size:11.5px;line-height:1.55;flex:1;margin-bottom:12px;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden">${esc(desc || '')}</div>
       <div class="bt-between">
-        <span style="font-weight:800;font-size:14px;color:${it.currency === 'stardust' ? 'var(--bt-gold)' : 'var(--bt-gold-bright)'}">${it.currency === 'stardust' ? '✦' : BT.curSymbol('coins')} ${esc(it.price)}</span>
+        <span class="${cur === 'stardust' ? 'pps-price-stardust' : ''}" style="font-weight:800;font-size:14px;color:${cur === 'stardust' ? '#bfe6ff' : 'var(--bt-gold-bright)'}">${cur === 'stardust' ? '✦' : BT.curSymbol('coins')} ${esc(BT.num(price))}</span>
         ${isPot && owned >= 1
           ? `<button type="button" class="bt-btn bt-btn-xs" data-ga="go-place-pot" data-pot-key="${it.key}">${t('去摆盆')}</button>`
           : `<button type="button" class="bt-btn bt-btn-sm bt-btn-primary" data-ga="shop-buy-modal" data-key="${esc(it.key)}" ${isPot ? 'data-guide-id="buy-pot-btn"' : ''}>${t('购买')}</button>`}

@@ -339,20 +339,28 @@ const BloomOpeningSync = (() => {
   }
 
   // 非 isReplay 的真实完成/跳过分支调用：立即写本地标记，后台异步上报服务端与埋点
+  // keepLocalPhase: true 时保留本地新手引导 phase（例如序章看完进入种花引导的 'plant'），不改成 completed/skipped
   function complete(opts) {
     opts = opts || {};
     if (opts.isReplay) return Promise.resolve(false);
+    const keepLocalPhase = opts.keepLocalPhase === true;
     const finalCompleted = opts.skipped || opts.skippedBeforePlant ? false : opts.completed !== false;
 
     try {
       const gKey = guideStoryKey();
       const st = readJson(gKey, null) || { plotIndex: null, watered: false, fertilized: false, epilogueSeen: false };
       if (opts.plotIndex !== undefined && opts.plotIndex !== null) st.plotIndex = Number(opts.plotIndex);
-      st.phase = finalCompleted ? 'completed' : 'skipped';
-      st.epilogueSeen = true;
+      if (keepLocalPhase) {
+        if (opts.phase) st.phase = opts.phase;
+        else if (!st.phase || st.phase === 'intro' || st.phase === 'completed' || st.phase === 'skipped') st.phase = 'plant';
+        st.epilogueSeen = opts.epilogueSeen !== undefined ? !!opts.epilogueSeen : !opts.skipped && !opts.skippedBeforePlant;
+      } else {
+        st.phase = finalCompleted ? 'completed' : 'skipped';
+        st.epilogueSeen = true;
+      }
       st.pendingSync = true;
       writeJson(gKey, st);
-      writeJson(mirrorKey(), { seen: true, completed: finalCompleted, phase: st.phase, pendingSync: true, ts: Date.now() });
+      writeJson(mirrorKey(), { seen: true, completed: finalCompleted, phase: keepLocalPhase ? st.phase : (finalCompleted ? 'completed' : 'skipped'), pendingSync: true, ts: Date.now() });
 
       const now = Date.now();
       if (now - lastTrackAt > 1000) {

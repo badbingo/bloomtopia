@@ -5,7 +5,21 @@
   const esc = (v) => BT.esc(v);
 
   BT.P1 = BT.P1 || {};
-  BT.P1.itemName = function (key) {
+  BT.P1.itemName = function (key, itemType) {
+    const rawKey = String(key && typeof key === 'object' ? (key.itemKey || key.key || '') : (key || ''));
+    const type = itemType || (key && typeof key === 'object' ? key.itemType : '') || '';
+    const isCatalogPot = (BT.POTS || []).some((p) => p.key === rawKey || p.shortKey === rawKey.replace(/^pot_/, ''));
+    const memorialPots = {
+      pot_first_lantern: '纪念花盆·第一盏灯',
+      pot_twin_star_clay: '纪念花盆·双子星陶盆',
+      pot_hundred_blooms: '纪念花盆·百花园',
+      pot_frost_star: '纪念花盆·星霜纪念盆',
+      pot_watcher_50: '纪念花盆·繁花守望者之盆',
+    };
+    if (!isCatalogPot && memorialPots[rawKey]) return t(memorialPots[rawKey]);
+    if (type === 'FLOWER_POT' || rawKey.startsWith('pot_')) {
+      if (typeof BT.potName === 'function') return BT.potName(rawKey);
+    }
     const map = {
       starlight_ticket: '星芒券',
       fertilizer_growth: '速生营养液',
@@ -14,14 +28,8 @@
       seed_guard: '护种罩',
       starlight_stabilizer: '星尘稳定剂',
       moonlight_nutrient: '月光营养液',
-      pot_celadon_tall: '青瓷收腰高盆',
-      pot_first_lantern: '纪念花盆·第一盏灯',
-      pot_twin_star_clay: '纪念花盆·双子星陶盆',
-      pot_hundred_blooms: '纪念花盆·百花园',
-      pot_frost_star: '纪念花盆·星霜纪念盆',
-      pot_watcher_50: '纪念花盆·繁花守望者之盆',
     };
-    return map[key] ? t(map[key]) : key;
+    return map[rawKey] ? t(map[rawKey]) : rawKey;
   };
 
   BT.P1.bundleParts = function (b) {

@@ -76,29 +76,68 @@
 
   // ---- Pot catalog (identical geometry to iOS FlowerPotCatalog) ----
   BT.POTS = [
-    { shortKey: 'clay_basic', key: 'pot_clay_basic', zhName: '粗陶素盆', enName: 'Terracotta Pot', zhDesc: '赤陶哑光素烧花盆，经典耐用。购买后永久解锁样式，可在花园无限摆放。', enDesc: 'Classic matte terracotta pot. Unlocks permanently for unlimited garden placement.', aw: 496, ah: 556, soilAbove: 499.35, ry: 40.47, displayH: 72, bloomTarget: 94, footFrac: 0.548, price: 300, currency: 'coins' },
-    { shortKey: 'celadon_tall', key: 'pot_celadon_tall', zhName: '青瓷收腰高盆', enName: 'Celadon Waisted Tall Pot', zhDesc: '釉色温润的青瓷收腰高盆，器型修长雅致，适合高挑花茎。', enDesc: 'Glazed celadon waisted tall pot with an elegant silhouette for tall stems.', aw: 466, ah: 603, soilAbove: 551.84, ry: 36.07, displayH: 96, bloomTarget: 108, footFrac: 0.53, price: 1200, currency: 'coins' },
-    { shortKey: 'mauve_urn', key: 'pot_mauve_urn', zhName: '藕紫陶瓮', enName: 'Mauve Clay Urn', zhDesc: '柔雾藕紫釉色陶瓮，饱满圆润，衬出花瓣的温柔色泽。', enDesc: 'Soft misty mauve clay urn, round and full, complementing gentle petal hues.', aw: 447, ah: 507, soilAbove: 456.64, ry: 35.97, displayH: 88, bloomTarget: 106, footFrac: 0.488, price: 1600, currency: 'coins' },
-    { shortKey: 'ivory_relief', key: 'pot_ivory_relief', zhName: '象牙浮雕瓷盆', enName: 'Ivory Relief Porcelain Pot', zhDesc: '象牙白瓷配立体浮雕纹样，古典优雅，像博物馆藏品。', enDesc: 'Ivory-white porcelain with raised classical relief patterns.', aw: 561, ah: 487, soilAbove: 420.88, ry: 47.23, displayH: 92, bloomTarget: 112, footFrac: 0.419, price: 2400, currency: 'coins' },
-    { shortKey: 'star_gilt_urn', key: 'pot_star_gilt_urn', zhName: '星穹鎏金珐琅盆', enName: 'Starlight Gilt Enamel Urn', zhDesc: '深邃星蓝珐琅描金，盆身缀满星轨纹样，如夜空般璀璨。星辰花盆专属：花朵生长加速 +15%。', enDesc: 'Deep star-blue gilt enamel urn traced with celestial constellations. Stardust pot bonus: +15% growth speed.', aw: 526, ah: 609, soilAbove: 552.5, ry: 35.0, displayH: 110, bloomTarget: 116, footFrac: 0.599, price: 88, currency: 'stardust' },
-    { shortKey: 'moon_pearl_crown', key: 'pot_moon_pearl_crown', zhName: '月华珠冕幻彩瓷盆', enName: 'Moonlit Pearl Crown Pot', zhDesc: '月光珠光幻彩瓷与珠冕口沿，只为最珍稀的花而绽放。星辰花盆专属：花朵生长加速 +25%。', enDesc: 'Iridescent moonlit pearl glaze crowned with pearls for the rarest blooms. Stardust pot bonus: +25% growth speed.', aw: 566, ah: 533, soilAbove: 426.5, ry: 30.5, displayH: 106, bloomTarget: 118, footFrac: 0.557, price: 168, currency: 'stardust' },
-    { shortKey: 'crimson_lantern', key: 'pot_crimson_lantern', zhName: '绯灯金边盆', enName: 'Crimson Lantern Gilt Pot', zhDesc: '描着细细金边的绛红花盆，盆底刻着一盏小灯笼。', enDesc: 'Deep crimson lacquer bowl edged in gold, with a tiny glowing lantern carved at its heart.', aw: 561, ah: 487, soilAbove: 420.88, ry: 47.23, displayH: 98, bloomTarget: 114, footFrac: 0.419, price: 1888, currency: 'coins' },
-    { shortKey: 'frost_moon_glass', key: 'pot_frost_moon_glass', zhName: '霜月琉璃盆', enName: 'Frost Moon Glass Pot', zhDesc: '半透明冰蓝琉璃质地，在月光下会泛出星砂般的光。星辰花盆专属：花朵生长加速 +10%。', enDesc: 'Translucent ice-blue glass with drifting starlight sand. Stardust pot bonus: +10% growth speed.', aw: 466, ah: 603, soilAbove: 551.84, ry: 36.07, displayH: 102, bloomTarget: 114, footFrac: 0.53, price: 68, currency: 'stardust' },
-  ];
+    { shortKey: 'clay_basic', key: 'pot_clay_basic', zhName: '粗陶素盆', enName: 'Basic Clay Pot', zhDesc: '赤陶素烧圆腹盆，盆沿厚实温润，是每位花匠的第一只花盆（默认免费拥有）。购买即永久解锁样式使用权，可在花园无限摆放。', enDesc: 'Round belly fired-clay pot with a thick, warm rim — every gardener’s very first pot (owned by default). Unlocks permanently for unlimited placement in your garden.', aw: 201, ah: 175, soilAbove: 150, ry: 13.6, rootLandFrac: 0.08, displayH: 72, bloomTarget: 94, footFrac: 0.485, price: 300, currency: 'coins', growthBonusPct: 0 },
+    { shortKey: 'white_ceramic', key: 'pot_white_ceramic', zhName: '素白瓷筒盆', enName: 'Plain White Ceramic Pot', zhDesc: '素白釉面直筒瓷盆，线条干净利落，衬得花色更清透。购买即永久解锁样式使用权，可在花园无限摆放。', enDesc: 'Plain white glazed cylindrical porcelain pot with clean lines that make flower colors clearer. Unlocks permanently for unlimited garden placement.', aw: 164, ah: 177, soilAbove: 154, ry: 13.0, rootLandFrac: 0.08, displayH: 78, bloomTarget: 98, footFrac: 0.585, price: 600, currency: 'coins', growthBonusPct: 0 },
+    { shortKey: 'mauve_urn', key: 'pot_mauve_urn', zhName: '原石粗陶盆', enName: 'Raw Stone Clay Pot', zhDesc: '原石打磨的粗陶厚壁盆，盆口随形起伏、岩纹质朴，像从山间拾回的一方小石臼。购买即永久解锁样式使用权，可在花园无限摆放。', enDesc: 'Thick-walled coarse clay pot ground from raw stone, with an organic rim and natural rock texture like a stone mortar from the hills. Unlocks permanently for unlimited garden placement.', aw: 207, ah: 165, soilAbove: 134, ry: 16.1, rootLandFrac: 0.08, displayH: 76, bloomTarget: 96, footFrac: 0.466, price: 1200, currency: 'coins', growthBonusPct: 0 },
+    { shortKey: 'ivory_relief', key: 'pot_ivory_relief', zhName: '象牙浮雕瓷盆', enName: 'Ivory Relief Porcelain Pot', zhDesc: '象牙白瓷胎细腻，器身缠枝浮雕描金，圈足鎏金。购买即永久解锁样式使用权，可在花园无限摆放。', enDesc: 'Fine ivory-white porcelain with raised scrolling-branch relief traced in gold and a gilded ring foot. Unlocks permanently for unlimited garden placement.', aw: 185, ah: 183, soilAbove: 159, ry: 12.4, rootLandFrac: 0.08, displayH: 86, bloomTarget: 106, footFrac: 0.551, price: 1800, currency: 'coins', growthBonusPct: 0 },
+    { shortKey: 'frost_moon_glass', key: 'pot_frost_moon_glass', zhName: '霜月琉璃盆', enName: 'Frost Moon Glass Pot', zhDesc: '半透明冰蓝琉璃质地，盆壁星光流转，在月光下会泛出星砂般的光。星尘花盆专属：浇水后生长速度 +10%（播种时生效）。购买即永久解锁样式使用权，可在花园无限摆放。', enDesc: 'Translucent ice-blue glazed glass with starlight drifting across its walls and star-sand shimmer under moonlight. Stardust pot exclusive: +10% growth speed after watering (takes effect at sowing). Unlocks permanently for unlimited garden placement.', aw: 187, ah: 175, soilAbove: 149, ry: 13.6, rootLandFrac: 0.08, displayH: 88, bloomTarget: 108, footFrac: 0.511, price: 68, currency: 'stardust', growthBonusPct: 10 },
+    { shortKey: 'crimson_lantern', key: 'pot_crimson_lantern', zhName: '绯灯金边盆', enName: 'Crimson Gold-Edged Pot', zhDesc: '绛红陶胎描金卷草纹，高脚圈足托起一盏暖灯般的绯色。星尘花盆专属：浇水后生长速度 +15%（播种时生效）。购买即永久解锁样式使用权，可在花园无限摆放。', enDesc: 'Deep crimson clay traced with gilt scrollwork, its tall foot cradling a warm lantern-red glow. Stardust pot exclusive: +15% growth speed after watering (takes effect at sowing). Unlocks permanently for unlimited garden placement.', aw: 189, ah: 181, soilAbove: 158, ry: 12.4, rootLandFrac: 0.08, displayH: 88, bloomTarget: 108, footFrac: 0.534, price: 98, currency: 'stardust', growthBonusPct: 15 },
+    { shortKey: 'wood_barrel', key: 'pot_wood_barrel', zhName: '藤蔓木桶盆', enName: 'Vine-Wrapped Barrel Pot', zhDesc: '橡木桶改制的花盆，铁箍两道、藤蔓攀缘，带着果园的质朴气息。购买即永久解锁样式使用权，可在花园无限摆放。', enDesc: 'An oak barrel repurposed as a planter, bound with two iron hoops and climbing vines with rustic orchard charm. Unlocks permanently for unlimited garden placement.', aw: 221, ah: 193, soilAbove: 157, ry: 14.3, rootLandFrac: 0.08, displayH: 86, bloomTarget: 106, footFrac: 0.556, price: 2600, currency: 'coins', growthBonusPct: 0 },
+    { shortKey: 'moon_pearl_crown', key: 'pot_moon_pearl_crown', zhName: '月华珠冕幻彩瓷盆', enName: 'Moon Pearl Crown Iridescent Pot', zhDesc: '月华珍珠母贝幻彩釉，粉青渐变如珠光流转，盆口描一圈柔光。星尘花盆专属：浇水后生长速度 +25%（播种时生效）。购买即永久解锁样式使用权，可在花园无限摆放。', enDesc: 'Moonlit mother-of-pearl iridescent glaze shifting from blush to celadon with a soft halo around the rim. Stardust pot exclusive: +25% growth speed after watering (takes effect at sowing). Unlocks permanently for unlimited garden placement.', aw: 209, ah: 183, soilAbove: 156, ry: 13.6, rootLandFrac: 0.08, displayH: 96, bloomTarget: 114, footFrac: 0.478, price: 128, currency: 'stardust', growthBonusPct: 25 },
+    { shortKey: 'celadon_tall', key: 'pot_celadon_tall', zhName: '青瓷莲纹盆', enName: 'Celadon Lotus Pot', zhDesc: '青瓷釉色温润，盆身浮雕莲瓣层叠绽放，清雅出尘。购买即永久解锁样式使用权，可在花园无限摆放。', enDesc: 'Warm, lustrous celadon glaze with layered relief lotus petals in full bloom — pure and refined. Unlocks permanently for unlimited garden placement.', aw: 207, ah: 177, soilAbove: 150, ry: 14.9, rootLandFrac: 0.08, displayH: 84, bloomTarget: 104, footFrac: 0.451, price: 3400, currency: 'coins', growthBonusPct: 0 },
+    { shortKey: 'star_gilt_urn', key: 'pot_star_gilt_urn', zhName: '星穹紫晶盆', enName: 'Star Dome Amethyst Pot', zhDesc: '紫晶星穹质感盆身，两道星环流光环绕托底，仿佛把一小片夜空捧在手里。星尘花盆专属：浇水后生长速度 +30%（播种时生效）。购买即永久解锁样式使用权，可在花园无限摆放。', enDesc: 'Amethyst star-dome finish with two glowing star rings orbiting its base, like holding a slice of night sky. Stardust pot exclusive: +30% growth speed after watering (takes effect at sowing). Unlocks permanently for unlimited garden placement.', aw: 279, ah: 180, soilAbove: 154, ry: 10.5, rootLandFrac: 0.08, displayH: 80, bloomTarget: 104, footFrac: 0.314, price: 168, currency: 'stardust', growthBonusPct: 30 },
+  ].map((p) => Object.assign(p, {
+    name: p.zhName,
+    assetWidth: p.aw,
+    assetHeight: p.ah,
+    soilAboveBottomPx: p.soilAbove,
+    soilRadiusYPx: p.ry,
+    displayHeight: p.displayH,
+    bloomTargetHeight: p.bloomTarget,
+    potTextureName: `Pot_${p.shortKey}`,
+    frontTextureName: `PotFront_${p.shortKey}`,
+  }));
   BT.potEntry = function (key) {
-    const k = String(key || 'pot_clay_basic');
-    return BT.POTS.find((p) => p.key === k || p.shortKey === k.replace(/^pot_/, '')) || BT.POTS[0];
+    const raw = String(key === undefined || key === null ? '' : key).trim();
+    const k = raw || 'pot_clay_basic';
+    const short = k.replace(/^pot_/, '');
+    const found = BT.POTS.find((p) => p.key === k || p.shortKey === short);
+    if (found) return found;
+    if (!raw) return BT.POTS[0];
+    // 未知花盆键保留请求自身的 key，不兜底错配成粗陶素盆
+    return Object.assign({}, BT.POTS[0], {
+      key: k.startsWith('pot_') ? k : `pot_${k}`,
+      shortKey: short,
+      zhName: k,
+      enName: k,
+      name: k,
+      zhDesc: '',
+      enDesc: '',
+      growthBonusPct: 0,
+      isFallbackPot: true,
+    });
   };
   BT.potName = function (key) {
     const p = BT.potEntry(key);
-    return BT.isEn() ? p.enName : p.zhName;
+    if (p.isFallbackPot) return String(key || p.zhName);
+    if (BT.isEn()) {
+      const en = BT.t(p.zhName);
+      return en && en !== p.zhName ? en : (p.enName || p.zhName);
+    }
+    return p.zhName;
   };
   BT.potDesc = function (key) {
     const p = BT.potEntry(key);
-    return BT.isEn() ? p.enDesc : p.zhDesc;
+    if (p.isFallbackPot) return '';
+    if (BT.isEn()) {
+      const en = BT.t(p.zhDesc);
+      return en && en !== p.zhDesc ? en : (p.enDesc || '');
+    }
+    return p.zhDesc;
   };
   BT.potImg = function (key, front) {
-    return `./assets/pots/${front ? 'PotFront_' : 'Pot_'}${BT.potEntry(key).shortKey}.png`;
+    const p = BT.potEntry(key);
+    return `./assets/pots/${front ? 'PotFront_' : 'Pot_'}${p.isFallbackPot ? 'clay_basic' : p.shortKey}.png`;
   };
   BT.potUnlocked = function (key) {
     const full = BT.potEntry(key).key;
