@@ -9,6 +9,7 @@
 
   const GM = (window.BTOwenGM = {
     isAdmin: false,
+    eligible: false,
     loading: false,
     lastToken: null,
     data: null,
@@ -31,6 +32,7 @@
     if (tok !== GM.lastToken) {
       GM.lastToken = tok;
       GM.isAdmin = false;
+      GM.eligible = false;
       GM.data = null;
       removeFab();
       if (BT.modal && BT.modal.type === 'gmSuperAdmin') BT.closeModal();
@@ -38,11 +40,14 @@
     if (!tok || (GM.isAdmin && !force)) { renderFab(); return; }
     try {
       const res = await BT.api('GET', '/gm/super-admin/status');
+      GM.eligible = true;
       GM.isAdmin = !!(res && res.isSuperAdmin);
     } catch (e) {
+      GM.eligible = false;
       GM.isAdmin = false;
     }
     renderFab();
+    injectBagBanner();
     if (!GM.isAdmin && BT.modal && BT.modal.type === 'gmSuperAdmin') BT.closeModal();
   }
 
@@ -77,6 +82,7 @@
   }
 
   function injectBagBanner() {
+    document.querySelectorAll('.gm-bag-banner').forEach((el) => el.remove());
     if (!GM.isAdmin) return;
     const bag = document.querySelector('[data-guide-id="seed-bag"]');
     if (!bag || bag.querySelector('.gm-bag-banner')) return;
@@ -462,10 +468,11 @@
   setInterval(() => {
     const tok = (typeof apiAdapter !== 'undefined' && apiAdapter.token) || null;
     if (!tok) {
-      if (GM.isAdmin) { GM.isAdmin = false; GM.lastToken = null; removeFab(); }
+      if (GM.isAdmin) { GM.isAdmin = false; GM.eligible = false; GM.lastToken = null; removeFab(); }
       return;
     }
     if (tok !== GM.lastToken) checkAccess(false);
+    else if (GM.eligible) checkAccess(true);
   }, 2500);
 
   if (typeof apiAdapter !== 'undefined' && apiAdapter.token) {
