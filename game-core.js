@@ -249,6 +249,7 @@
     EMAIL_ALREADY_REGISTERED: ['该邮箱已注册，请直接登录', 'Email already registered. Please sign in.'],
     EMAIL_NOT_REGISTERED: ['该邮箱尚未注册正式账号', 'Email is not registered yet.'],
     INVALID_CREDENTIALS: ['账号或密码不正确', 'Incorrect account or password.'],
+    LOGGED_IN_ELSEWHERE: ['你的账号已在 App 端登录，当前网页端已退出，请重新登录', 'This account is now signed in on the App. You have been signed out on the web — please sign in again.'],
   };
   BT.friendlyError = function (raw) {
     raw = String(raw || '');

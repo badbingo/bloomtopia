@@ -479,6 +479,7 @@ const apiAdapter = {
           ...(body ? { 'content-type': 'application/json' } : {}),
           ...(this.token ? { authorization: `Bearer ${this.token}` } : {}),
           'x-lang': window.BloomI18n ? window.BloomI18n.getLang() : 'zh',
+          'x-client-platform': 'web',
         },
         body: body ? JSON.stringify(body) : undefined,
       });
@@ -501,6 +502,17 @@ const apiAdapter = {
         rawMsg && typeof rawMsg === 'object' && !Array.isArray(rawMsg)
           ? rawMsg.code || data?.code
           : data?.code || (typeof rawMsg === 'string' && /^[A-Z0-9_]+$/.test(rawMsg) ? rawMsg : undefined);
+      if (res.status === 401 && code === 'LOGGED_IN_ELSEWHERE') {
+        // 同一账号在 App 端登录后，本网页端会话已被顶下线
+        const kickedText = (typeof t === 'function')
+          ? t('你的账号已在 App 端登录，当前网页端已退出，请重新登录')
+          : '你的账号已在 App 端登录，当前网页端已退出，请重新登录';
+        const kickedErr = Object.assign(new Error(kickedText), { status: 401, code, kicked: true });
+        if (window.BloomSessionKick && typeof window.BloomSessionKick.onKicked === 'function') {
+          try { window.BloomSessionKick.onKicked(kickedErr); } catch (err) {}
+        }
+        throw kickedErr;
+      }
       if (res.status === 401 && AUTH_PRESERVED_CODES.has(code)) {
         throw Object.assign(new Error(code), { status: res.status, code });
       }
@@ -594,6 +606,7 @@ const apiAdapter = {
       password,
     });
     this.applyAuth(data);
+    try { localStorage.setItem('bloomtopia-last-account', account); } catch (err) {}
     trackAppOpenOnce();
     return data;
   },

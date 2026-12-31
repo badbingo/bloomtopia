@@ -63,6 +63,7 @@ const AUTH_ERROR_MESSAGES = {
   ACCOUNT_ALREADY_BOUND: '当前账号已绑定，无需重复绑定',
   USER_NOT_FOUND: '登录状态已失效，请重新登录',
   INVALID_REFRESH_TOKEN: '登录已过期，请重新登录',
+  LOGGED_IN_ELSEWHERE: '你的账号已在 App 端登录，当前网页端已退出，请重新登录',
   MAIL_NOT_CONFIGURED: '服务器尚未配置发信服务，暂时无法发送验证码',
   MAIL_SEND_FAILED: '验证码邮件发送失败，请稍后重试',
 };
@@ -250,6 +251,49 @@ function toast(message, isError = false) {
   el.onclick = () => { clearTimeout(toastTimer); el.classList.add('hidden'); };
 }
 
+let kickedFlow = null;
+let kickedHandling = false;
+
+async function handleSessionKicked() {
+  if (kickedFlow) return kickedFlow;
+  kickedHandling = true;
+  kickedFlow = (async () => {
+    const lastAccount = localStorage.getItem('bloomtopia-last-account') || '';
+    const notice = (typeof t === 'function')
+      ? t('你的账号已在 App 端登录，当前网页端已退出，请重新登录')
+      : '你的账号已在 App 端登录，当前网页端已退出，请重新登录';
+    apiAdapter.clearAuth();
+    // 换一个新游客设备标识，避免自动游客登录再次登进同一个已绑定账号，把 App 端又顶下线
+    apiAdapter.deviceId = `web-${Math.random().toString(36).slice(2, 10)}`;
+    try { localStorage.setItem('bloomtopia-device-id', apiAdapter.deviceId); } catch (err) {}
+    view = null;
+    try {
+      await reload();
+    } catch (err) {}
+    try { render(); } catch (err) {}
+    try {
+      if (window.BT && typeof BT.openModal === 'function') {
+        BT.openModal({ type: 'auth', tab: 'login' });
+        const accInput = document.getElementById('bt-auth-account');
+        if (accInput && lastAccount) accInput.value = lastAccount;
+        const msgEl = document.getElementById('bt-auth-msg');
+        if (msgEl) msgEl.innerHTML = `<span style="color:#ffb3b3">${(window.BT && BT.esc ? BT.esc(notice) : notice)}</span>`;
+      }
+    } catch (err) {}
+    try { toast(notice, true); } catch (err) {}
+  })().finally(() => {
+    kickedHandling = false;
+    kickedFlow = null;
+  });
+  return kickedFlow;
+}
+
+window.BloomSessionKick = {
+  isHandling: () => kickedHandling,
+  handleKicked: handleSessionKicked,
+  onKicked: () => { handleSessionKicked().catch(() => {}); },
+};
+
 async function reload() {
   if (mode === 'demo') {
     if (!demoState) demoState = loadDemoState();
@@ -261,6 +305,12 @@ async function reload() {
   }
 
   const options = { leaderboardType, leaderboardScope };
+  const isKicked = (err) => !!(err && (err.code === 'LOGGED_IN_ELSEWHERE' || err.kicked));
+  const handleKickedIfNeeded = async () => {
+    if (window.BloomSessionKick && typeof window.BloomSessionKick.handleKicked === 'function' && !window.BloomSessionKick.isHandling()) {
+      await window.BloomSessionKick.handleKicked();
+    }
+  };
   const recoverSession = async () => {
     apiAdapter.token = null;
     sessionStorage.removeItem('bloomtopia-token');
@@ -269,6 +319,7 @@ async function reload() {
         await apiAdapter.refreshSession();
         return;
       } catch (err) {
+        if (isKicked(err)) throw err;
         apiAdapter.clearAuth();
       }
     }
@@ -281,6 +332,10 @@ async function reload() {
         try {
           await apiAdapter.refreshSession();
         } catch (err) {
+          if (isKicked(err)) {
+            await handleKickedIfNeeded();
+            return;
+          }
           apiAdapter.clearAuth();
         }
       }
@@ -291,6 +346,10 @@ async function reload() {
     try {
       view = await apiAdapter.loadAll(options);
     } catch (err) {
+      if (isKicked(err)) {
+        await handleKickedIfNeeded();
+        return;
+      }
       const msg = err.message || '';
       if (msg.includes('登录已过期') || msg.includes('未授权') || msg.includes('请先连接后端')) {
         await recoverSession();
@@ -306,6 +365,10 @@ async function reload() {
     }
     apiError = null;
   } catch (err) {
+    if (isKicked(err)) {
+      await handleKickedIfNeeded();
+      return;
+    }
     view = null;
     apiError = err.message || '自动连接后台失败';
     if (apiError.includes('登录已过期') || apiError.includes('未授权')) {

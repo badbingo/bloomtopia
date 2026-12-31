@@ -1788,7 +1788,7 @@ function renderAuthModal(view) {
   } else if (tab === 'login') {
     body = `<form class="auth-form" onsubmit="return false">
         <label class="auth-field"><span>用户名或邮箱</span>
-          <input id="auth-account" class="auth-input" type="text" autocomplete="username" placeholder="输入用户名或邮箱" />
+          <input id="auth-account" class="auth-input" type="text" autocomplete="username" placeholder="输入用户名或邮箱" value="${esc(modal.prefillAccount || '')}" />
         </label>
         <label class="auth-field"><span>密码</span>
           <input id="auth-password" class="auth-input" type="password" autocomplete="current-password" placeholder="输入登录密码" />
