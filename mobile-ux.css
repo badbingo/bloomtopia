@@ -30,15 +30,18 @@ html, body {
 /* Toast 永远在最上层（高于弹窗 1500），弹窗打开时显示在弹窗顶部；支持点击关闭 */
 #toast.toast {
   z-index: 3000 !important;
-  max-width: min(92vw, 560px) !important;
+  width: min(320px, calc(100vw - 48px)) !important;
+  max-width: min(320px, calc(100vw - 48px)) !important;
+  box-sizing: border-box !important;
   text-align: center;
   white-space: normal !important;
-  line-height: 1.45;
-  box-shadow: 0 12px 36px rgba(0, 0, 0, 0.5);
+  line-height: 1.55;
+  box-shadow: 0 18px 48px rgba(0, 0, 0, 0.55), 0 0 26px rgba(255, 200, 90, 0.35);
 }
 body.bt-modal-open #toast.toast {
   bottom: auto !important;
-  top: calc(12px + env(safe-area-inset-top, 0px)) !important;
+  top: 50% !important;
+  transform: translate(-50%, -50%) !important;
 }
 
 /* 通用新提示条 */

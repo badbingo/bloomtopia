@@ -206,7 +206,7 @@
     if (kind === 'harvest') return BT.harvestPlot(idx);
     return BT.act(
       () => BT.api('POST', `/garden/plots/${idx}/${url}`, kind === 'fertilize' ? { itemKey: itemKey || 'basic_fertilizer' } : {}),
-      { water: () => (wasDormant ? t('🌱 浇水成功！种子破土发芽，开始生长啦') : t('浇水完成，水分已补充')), fertilize: t('施肥完成，花儿更有精神了'), pest: t('除虫完成：1 次清除并防虫 24 小时'), clear: t('花园整理完成，不会丢失种植记录') }[kind],
+      { water: () => (wasDormant ? t('🌱 浇水成功！种子破土发芽，开始生长啦') : t('浇水完成，水分已补充')), fertilize: t('施肥完成，养分已补满'), pest: t('除虫完成：花费 20 金币，1 次清除并防虫 24 小时'), clear: t('花园整理完成，不会丢失种植记录') }[kind],
       {
         after: async () => {
           window.BloomGuides?.onGardenAction?.(kind, idx);
@@ -581,8 +581,9 @@
     const now = info.pct;
     const moisture = Math.round(Number(job.moisture ?? 0));
     const nutrients = Math.round(Number(job.nutrients ?? 0));
+    const needsFert = nutrients < 30;
     const health = Math.round(Number(job.health ?? 100));
-    const ferts = (view.inventory?.items || []).filter((i) => i.itemType === 'FERTILIZER' && Number(i.quantity) > 0);
+    const ferts = (view.inventory?.items || []).filter((i) => i.itemType === 'FERTILIZER' && Number(i.effectSeconds) > 0 && Number(i.quantity) > 0);
 
     return `<div class="bt-context-hero">
         <div class="bt-context-pot-art">${BT.avatar(job.flowerKey, { size: 76, traits: job.traits, grade: job.grade })}</div>
@@ -598,18 +599,18 @@
       </div>
       <div class="bt-progress gold" style="margin-bottom:12px"><i style="width:${info.pct}%"></i></div>
       <div class="bt-stat-row"><span>💧 ${t('水分')}</span><div class="bt-progress blue"><i style="width:${moisture}%"></i></div><span>${moisture}%</span></div>
-      <div class="bt-stat-row"><span>🌿 ${t('养分')}</span><div class="bt-progress"><i style="width:${nutrients}%"></i></div><span>${nutrients}%</span></div>
+      <div class="bt-stat-row"><span>🌿 ${t('养分')}${needsFert ? ` · ${t('需要施肥')}` : ''}</span><div class="bt-progress"><i style="width:${nutrients}%"></i></div><span>${nutrients}%</span></div>
       <div class="bt-stat-row"><span>❤️ ${t('健康')}</span><div class="bt-progress ${health < 50 ? 'gold' : ''}"><i style="width:${health}%"></i></div><span>${health}%</span></div>
       ${job.pestType ? `<div class="bt-badge bt-badge-danger" style="margin-top:10px">🐛 ${t('发现虫害：')}${esc(job.pestType)}</div>` : ''}
       <div class="bt-row" style="margin-top:14px;gap:7px">
         ${info.dead ? `<button type="button" class="bt-btn bt-btn-sm" data-ga="care" data-kind="clear" data-index="${plot.index}" title="${esc(t('花园整理：清理后可重新种植，不会丢失图鉴与种植记录'))}">${t('花园整理')}</button>`
           : info.ready ? `<button type="button" class="bt-btn bt-btn-sm bt-btn-primary" data-ga="care" data-kind="harvest" data-index="${plot.index}" data-guide-id="care-harvest">🧺 ${t('收获')}</button>`
           : `<button type="button" class="bt-btn bt-btn-sm ${moisture < 95 ? 'bt-btn-jade' : ''}" data-ga="care" data-kind="water" data-index="${plot.index}" data-guide-id="care-water" title="${esc(t('浇水 +30 水分，浇水后恢复全速生长'))}" ${moisture >= 100 ? 'disabled' : ''}>💧 ${t('浇水')}</button>
-             <button type="button" class="bt-btn bt-btn-sm" data-ga="care" data-kind="fertilize" data-index="${plot.index}" data-guide-id="care-fertilize" ${nutrients >= 100 ? 'disabled' : ''}>🌿 ${t('施肥')}</button>`}
-        ${job.pestType && !info.dead ? `<button type="button" class="bt-btn bt-btn-sm bt-btn-primary" data-ga="care" data-kind="pest" data-index="${plot.index}" title="${esc(t('除虫 1 次清除并防虫 24 小时'))}">🐛 ${t('除虫')}</button>` : ''}
+             <button type="button" class="bt-btn bt-btn-sm ${needsFert ? 'bt-btn-jade' : ''}" data-ga="care" data-kind="fertilize" data-index="${plot.index}" data-guide-id="care-fertilize" title="${esc(t('一次施肥补满养分（消耗 1 份肥料）'))}" ${nutrients >= 100 ? 'disabled' : ''}>🌿 ${needsFert ? t('需要施肥') : t('施肥')}</button>`}
+        ${job.pestType && !info.dead ? `<button type="button" class="bt-btn bt-btn-sm bt-btn-primary" data-ga="care" data-kind="pest" data-index="${plot.index}" title="${esc(t('除虫 20 金币，1 次清除并防虫 24 小时'))}">🐛 ${t('除虫 20 金币')}</button>` : ''}
       </div>
       ${!info.dead && !info.ready && ferts.length ? `<div style="margin-top:10px" class="bt-row"><span class="bt-muted" style="font-size:11px" title="${esc(t('速生营养液减少剩余时间 15%、盛放精华减少 30%'))}">${t('营养液加速（15%/30%）：')}</span>${ferts.slice(0, 2).map((f) => `<button type="button" class="bt-btn bt-btn-xs bt-btn-ghost" title="${esc(t('速生营养液减少剩余时间 15%、盛放精华减少 30%'))}" data-ga="care" data-kind="fertilize" data-item-key="${esc(f.itemKey)}" data-index="${plot.index}">${esc(f.name)} (${f.quantity})</button>`).join('')}</div>` : ''}
-      ${!info.dead ? `<div class="bt-muted" style="font-size:11px;margin-top:10px;line-height:1.6">${t('口渴减速50%但不会枯死，品质最低70')} · ${t('浇水 +30 水分')}（${t('基础蒸发约 5/小时，温室约 4、池塘约 3')}）<br>${t('除虫 1 次清除并防虫 24 小时')} · ${t('速生营养液减少剩余时间 15%、盛放精华减少 30%')}</div>` : `<div class="bt-muted" style="font-size:11px;margin-top:10px">${t('花园整理不会丢失图鉴与历史种植记录')}</div>`}
+      ${!info.dead ? `<div class="bt-muted" style="font-size:11px;margin-top:10px;line-height:1.6">${t('口渴减速50%但不会枯死，品质最低70')} · ${t('浇水 +30 水分')}（${t('基础蒸发约 5/小时，温室约 4、池塘约 3')}）<br>${t('除虫 20 金币 · 1 次清除并防虫 24 小时')} · ${t('速生营养液减少剩余时间 15%、盛放精华减少 30%')}</div>` : `<div class="bt-muted" style="font-size:11px;margin-top:10px">${t('花园整理不会丢失图鉴与历史种植记录')}</div>`}
       <div class="bt-muted" style="font-size:11px;margin-top:6px">${t('直接按住花盆拖动可移动位置 · 收获后花盆会收回花架，可再次摆放')}</div>`;
   };
 
@@ -1998,9 +1999,9 @@
   // 智能批量照料面板 & 多盆同步浇水 / 施肥动画
   // ==========================================================================
   const BC_ITEM_META = {
-    fertilizer_growth: { name: '速生营养液', c1: '#67d8ff', c2: '#2477e8', glow: 'rgba(95,200,255,.5)', benefit: '补养分 + 缩短生长时间 15%', note: '库存' },
-    fertilizer_bloom: { name: '盛放精华', c1: '#ffaddb', c2: '#c93d95', glow: 'rgba(255,130,205,.5)', benefit: '补养分 + 缩短生长时间 30%', note: '库存' },
-    basic_fertilizer: { name: '基础花肥', c1: '#9cf2a6', c2: '#2f9d55', glow: 'rgba(120,235,150,.5)', benefit: '只补养分 15，不缩短时间', note: '金币购买' },
+    fertilizer_growth: { name: '速生营养液', c1: '#67d8ff', c2: '#2477e8', glow: 'rgba(95,200,255,.5)', benefit: '补满养分 + 缩短生长时间 15%', note: '库存' },
+    fertilizer_bloom: { name: '盛放精华', c1: '#ffaddb', c2: '#c93d95', glow: 'rgba(255,130,205,.5)', benefit: '补满养分 + 缩短生长时间 30%', note: '库存' },
+    basic_fertilizer: { name: '基础花肥', c1: '#9cf2a6', c2: '#2f9d55', glow: 'rgba(120,235,150,.5)', benefit: '一次补满养分，不缩短时间', note: '金币购买' },
   };
 
   function bcEnsureStyle() {
@@ -2091,7 +2092,7 @@
     return !!(job && !job.deadAt && job.state !== 'READY' && job.state !== 'HARVESTED' && Number(job.moisture ?? 100) < 95);
   }
   function bcNeedsFert(job) {
-    return !!(job && !job.deadAt && job.state !== 'READY' && job.state !== 'HARVESTED' && Number(job.nutrients ?? 100) < 95);
+    return !!(job && !job.deadAt && job.state !== 'READY' && job.state !== 'HARVESTED' && Number(job.nutrients ?? 100) < 30);
   }
   function bcStock(itemKey) {
     if (itemKey === 'basic_fertilizer') return Infinity;
@@ -2186,7 +2187,7 @@
       const fertConsumeTxt = ik === 'basic_fertilizer' ? t('0 瓶（用金币施肥）') : t('{0} 瓶', [p.usePots]);
       const coinTxt = ik === 'basic_fertilizer' ? `${p.maxCoins} ${t('金币')}` : `0 ${t('金币（用背包库存）')}`;
       body += `<div class="bt-bc-detail">
-        <div class="bt-bc-detail-row"><span>${t('本次施肥花田（仅选养分低于 95% 的）')}</span><b>${p.usePots} ${t('盆')}</b></div>
+        <div class="bt-bc-detail-row"><span>${t('本次施肥花田（仅选养分低于 30% 的）')}</span><b>${p.usePots} ${t('盆')}</b></div>
         <div class="bt-bc-detail-row"><span>${t('消耗肥料')}</span><b>${t(meta.name)} × ${fertConsumeTxt}</b></div>
         <div class="bt-bc-detail-row"><span>${t('消耗金币')}</span><b>${coinTxt}</b></div>
       </div>`;
@@ -2268,7 +2269,7 @@
         const ty = Math.round(Math.sin(ang) * dist * 0.85);
         return `<i class="sp" style="--tx:${tx}px;--ty:${ty}px">${g}</i>`;
       }).join('');
-      el.innerHTML = `<div class="glow"></div><div class="ring"></div>${sparks}<div class="pill">${mode === 'water' ? t('✓ 已浇水') : t('✦ 养分 +15')}</div>`;
+      el.innerHTML = `<div class="glow"></div><div class="ring"></div>${sparks}<div class="pill">${mode === 'water' ? t('✓ 已浇水') : t('✦ 养分已补满')}</div>`;
       document.body.appendChild(el);
       setTimeout(() => el.remove(), 1500);
     }, delay || 0);

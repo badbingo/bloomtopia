@@ -125,6 +125,7 @@ const REASON_LABELS = {
   AUCTION_REFUND: '拍卖退回',
   AUCTION_SETTLE: '拍卖成交',
   FERTILIZE_BASIC: '浇水施肥',
+  PEST_CONTROL: '除虫',
 };
 
 const CURRENCY_LABELS = {

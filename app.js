@@ -1146,7 +1146,7 @@ document.addEventListener('click', async (event) => {
       const ok = await runAction(async () => {
         if (mode === 'demo') demoActions.fertilize(index, itemKey);
         else await apiAdapter.fertilize(index, itemKey);
-      }, isBasic ? '施肥成功，养分 +15' : '施肥成功，生长时间已缩短');
+      }, isBasic ? '施肥成功，养分已补满' : '施肥成功，养分已补满，生长时间已缩短');
       if (ok) window.BloomGuides?.onGardenAction?.('fertilize', index);
       return;
     }

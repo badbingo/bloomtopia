@@ -955,21 +955,31 @@ html, body.bt-body {
 
 .bt-body #toast {
   z-index: 3000 !important;
-  max-width: min(92vw, 520px) !important;
-  border-radius: 999px !important;
-  font-size: 13px !important;
-  top: calc(var(--bt-topbar-h) + 12px) !important;
+  width: min(320px, calc(100vw - 48px)) !important;
+  max-width: min(320px, calc(100vw - 48px)) !important;
+  box-sizing: border-box !important;
+  border-radius: 20px !important;
+  font-size: 13.5px !important;
+  top: 50% !important;
   bottom: auto !important;
   left: 50% !important;
   right: auto !important;
-  transform: translateX(-50%) !important;
-  background: rgba(14, 40, 30, 0.96) !important;
-  border: 1px solid rgba(232, 199, 120, 0.5) !important;
-  color: #f7efd9 !important;
-  box-shadow: 0 12px 34px rgba(0,0,0,.45) !important;
-  padding: 10px 20px !important;
+  transform: translate(-50%, -50%) !important;
+  background: linear-gradient(135deg, #fff8e4 0%, #f8e4ae 58%, #efd089 100%) !important;
+  border: 1.5px solid #c99a3a !important;
+  color: #2b1e0a !important;
+  box-shadow: 0 18px 48px rgba(0,0,0,.55), 0 0 26px rgba(255,200,90,.35) !important;
+  padding: 14px 18px !important;
+  font-weight: 800 !important;
+  line-height: 1.55 !important;
+  text-align: center !important;
 }
-.bt-body #toast.error { border-color: rgba(240, 128, 128, 0.65) !important; color: #ffd4d4 !important; }
+.bt-body #toast.error {
+  background: linear-gradient(135deg, #fff2e8 0%, #ffc9b6 58%, #f29a7e 100%) !important;
+  border-color: #d9583a !important;
+  color: #5a1a0e !important;
+  box-shadow: 0 18px 48px rgba(0,0,0,.55), 0 0 26px rgba(255,120,80,.35) !important;
+}
 
 /* Scrollbars */
 .bt-body ::-webkit-scrollbar { width: 7px; height: 7px; }

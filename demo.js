@@ -1455,7 +1455,7 @@ const demoActions = {
       if ((Number(demoState.wallet.coins) || 0) < 15) throw new Error('金币不足（基础施肥需要 15 金币）');
       demoState.wallet.coins -= 15;
       plot.job.fertilizedAt = new Date().toISOString();
-      plot.job.nutrients = Math.min(100, Number(plot.job.nutrients ?? 60) + 15);
+      plot.job.nutrients = 100;
       demoState.ledger.push(makeLedger('coins', -15, 'FERTILIZE_BASIC', 'growth_job', plot.job.id));
       saveDemoState(demoState);
       return;
@@ -1465,6 +1465,7 @@ const demoActions = {
     demoState.items = demoState.items || {};
     if ((demoState.items[itemKey] || 0) < 1) throw new Error('没有该肥料库存');
     demoState.items[itemKey] -= 1;
+    plot.job.nutrients = 100;
     const finishes = new Date(plot.job.finishesAt).getTime();
     plot.job.finishesAt = new Date(
       Math.max(Date.now(), finishes - item.effectSeconds * 1000),
