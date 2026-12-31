@@ -149,7 +149,7 @@
   }
 
   function imgUrl(name) {
-    return ASSET_BASE + name + '.jpg';
+    return ASSET_BASE + name + '.jpg?v=20270101vesper2';
   }
 
   function playerScope() {
