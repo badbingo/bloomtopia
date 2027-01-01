@@ -105,6 +105,24 @@
     return { kind: 'bag', seedId: g.seedId, flowerKey: g.flowerKey, grade: g.grade, groupKey: g.groupKey, isLast: !!hit };
   }
 
+  // ---------- 区域花盆位容量提示（部分地块未开垦时说明还差几级解锁） ----------
+  const ZONE_PLOT_MIN_LEVEL = { 6: 4, 7: 4, 8: 4, 9: 9, 10: 9, 11: 9, 12: 12, 13: 12, 14: 12, 15: 15, 16: 15, 17: 15 };
+  function zoneCapacityInfo(zone) {
+    const plots = (view.garden?.plots || []).filter((p) => (p.zone || 'main') === zone);
+    if (!plots.length) return null;
+    const locked = plots.filter((p) => p.unlocked === false);
+    if (!locked.length) return null;
+    const unlockedCount = plots.length - locked.length;
+    if (unlockedCount <= 0) return null;
+    const nextReq = Math.min(...locked.map((p) => ZONE_PLOT_MIN_LEVEL[Number(p.index)] || 1));
+    const zoneName = zone === 'greenhouse' ? t('温室花房') : zone === 'pond' ? t('池塘小径') : t('主花园');
+    return { unlockedCount, total: plots.length, lockedCount: locked.length, nextReq, zoneName };
+  }
+  function zoneCapacityHintText(info) {
+    if (!info) return '';
+    return t('{0}已开垦 {1}/{2} 个花盆位 · 剩余 {3} 个需 Lv{4} 解锁', [info.zoneName, info.unlockedCount, info.total, info.lockedCount, info.nextReq]);
+  }
+
   // ---------- Actions ----------
   BT.placePotAt = async function (nx, ny, potKey, opts) {
     opts = opts || {};
@@ -118,7 +136,10 @@
     const plots = (view.garden?.plots || []).filter((p) => (p.zone || 'main') === zone);
     const free = plots.filter((p) => p.unlocked && !p.job && !p.placedPotKey);
     if (!free.length) {
-      toast(t('该区域的花盆位已经放满啦，可以先收回空盆或切换场景'), true);
+      const cap = zoneCapacityInfo(zone);
+      toast(cap
+        ? t('{0}已摆满 {1} 个花盆（已开垦 {1}/{2} 个花盆位），剩余 {3} 个需 Lv{4} 解锁', [cap.zoneName, cap.unlockedCount, cap.total, cap.lockedCount, cap.nextReq])
+        : t('这片草坪已经摆满花盆啦'), true);
       return false;
     }
     const plot = free[0];
@@ -240,6 +261,8 @@
     BT.state.selectedPlotIndex = null;
     window.selectedPlotIndex = null;
     BT.renderContent();
+    const cap = zoneCapacityInfo(zone);
+    if (cap) toast(zoneCapacityHintText(cap));
   };
 
   BT.carePlot = async function (index, kind, itemKey) {
@@ -456,11 +479,13 @@
     const s = BT.state;
     if (!s.tray) return '';
     if (s.tray === 'pots') {
+      const cap = zoneCapacityInfo(BT.state.zone);
       return `<div class="bt-tray" data-guide-id="pot-shelf">
         <div class="bt-tray-head">
           <div>
             <span class="bt-tray-title">🪴 ${t('花盆架 · 永久样式')}</span>
             <span class="bt-tray-hint" style="margin-left:10px">${s.armedSeed ? t('已选好种子，点击空盆或拖到花盆里即可种下') : t('点选花盆后点草坪摆放，或直接拖到草坪；再点击空盆放种子')}</span>
+            ${cap ? `<span class="bt-tray-hint" data-testid="pot-capacity-hint" style="display:block;margin-top:4px;color:var(--bt-gold-bright)">${esc(zoneCapacityHintText(cap))}</span>` : ''}
           </div>
           <div class="bt-row" style="gap:6px">
             <button type="button" class="bt-btn bt-btn-xs bt-btn-ghost" data-ga="nav" data-target="shop" data-shop-filter="FLOWER_POT">${t('去商店解锁更多花盆')}</button>

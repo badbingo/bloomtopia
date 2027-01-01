@@ -188,22 +188,90 @@
     return raw;
   };
 
-  // ---------- 全局 Toast 增强（模态框之上可见、错误可点击关闭、自动消隐） ----------
+  // ---------- 全局 Toast 增强（模态框之上可见、可点击/滑动关闭、自动消隐） ----------
+  let toastSwipeBound = false;
+  function hideGlobalToast(el) {
+    const timer = window.toastTimer || (typeof toastTimer !== 'undefined' ? toastTimer : null);
+    if (timer) clearTimeout(timer);
+    el.classList.add('hidden');
+    el.style.transition = '';
+    el.style.transform = '';
+    el.style.opacity = '';
+  }
+  function bindGlobalToastSwipe(el) {
+    if (toastSwipeBound) return;
+    toastSwipeBound = true;
+    let sx = 0, sy = 0, dx = 0, dy = 0, active = false;
+    const start = (x, y) => {
+      sx = x; sy = y; dx = 0; dy = 0; active = true;
+      const timer = window.toastTimer || (typeof toastTimer !== 'undefined' ? toastTimer : null);
+      if (timer) clearTimeout(timer);
+      el.style.transition = 'none';
+    };
+    const move = (x, y) => {
+      if (!active) return;
+      dx = x - sx; dy = y - sy;
+      if (Math.abs(dx) + Math.abs(dy) > 4) {
+        el.dataset.dragged = '1';
+        el.style.transform = `translate(${dx}px, ${dy}px)`;
+        el.style.opacity = String(Math.max(0.2, 1 - (Math.abs(dx) + Math.abs(dy)) / 200));
+      }
+    };
+    const end = () => {
+      if (!active) return;
+      active = false;
+      el.style.transition = 'transform .16s ease-out, opacity .16s ease-out';
+      if (Math.abs(dx) > 36 || Math.abs(dy) > 28) {
+        hideGlobalToast(el);
+      } else {
+        el.style.transform = '';
+        el.style.opacity = '';
+        const timer = setTimeout(() => { el.classList.add('hidden'); }, 1200);
+        window.toastTimer = timer;
+        try { toastTimer = timer; } catch (e) {}
+      }
+      dx = 0; dy = 0;
+      setTimeout(() => { delete el.dataset.dragged; }, 350);
+    };
+    // 触摸滑动划走
+    el.addEventListener('touchstart', (e) => { const p = e.touches[0]; if (p) start(p.clientX, p.clientY); }, { passive: true });
+    el.addEventListener('touchmove', (e) => { const p = e.touches[0]; if (p) move(p.clientX, p.clientY); }, { passive: true });
+    el.addEventListener('touchend', end);
+    el.addEventListener('touchcancel', end);
+    // 鼠标按住拖动也可划走
+    el.addEventListener('pointerdown', (e) => {
+      if (e.pointerType !== 'mouse') return;
+      start(e.clientX, e.clientY);
+      try { el.setPointerCapture(e.pointerId); } catch (err) {}
+    });
+    el.addEventListener('pointermove', (e) => { if (e.pointerType === 'mouse') move(e.clientX, e.clientY); });
+    el.addEventListener('pointerup', (e) => { if (e.pointerType === 'mouse') end(); });
+    el.addEventListener('pointercancel', (e) => { if (e.pointerType === 'mouse') end(); });
+  }
   window.toast = function (message, isError) {
     const el = document.getElementById('toast');
     if (!el) return;
     const text = isError && window.BT ? BT.friendlyError(String(message || '')) : String(message || '');
     el.textContent = text;
     el.className = `toast${isError ? ' error' : ''}`;
+    delete el.dataset.dragged;
     el.style.pointerEvents = 'auto';
     el.style.cursor = 'pointer';
+    el.style.transition = '';
+    el.style.transform = '';
+    el.style.opacity = '';
     el.title = t('点击关闭提示');
+    bindGlobalToastSwipe(el);
     if (typeof toastTimer !== 'undefined' && toastTimer) clearTimeout(toastTimer);
+    if (window.toastTimer) clearTimeout(window.toastTimer);
     const ms = isError ? 4400 : 2800;
     const timer = setTimeout(() => { el.classList.add('hidden'); }, ms);
     window.toastTimer = timer;
     try { toastTimer = timer; } catch (e) {}
-    el.onclick = () => { clearTimeout(timer); el.classList.add('hidden'); };
+    el.onclick = () => {
+      if (el.dataset.dragged === '1') return;
+      hideGlobalToast(el);
+    };
   };
   BT.toast = window.toast;
 
