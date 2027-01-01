@@ -1365,7 +1365,6 @@
 
     const cat = BT.state.shopFilter || 'SEED';
     const q = BT.state.shopSearch || '';
-    const showGifts = !!BT.state.showGiftPacks;
 
     return `
       <div class="bt-banner shop-banner" style="background-image:url('./assets/ui/banner-shop.jpg')">
@@ -1392,13 +1391,7 @@
 
       <div id="bt-shop-results">${BT.renderShopResultsHtml()}</div>
 
-      <div class="bt-card shop-gift-drawer ${showGifts ? 'open' : ''}">
-        <button type="button" class="shop-gift-toggle" data-ga="shop-toggle-gifts">
-          <span>🎁 <b>${t('月卡 · 季票 · 充值礼包中心')}</b> <small class="bt-muted">${t('账号互通，不影响种子与杂交体验')}</small></span>
-          <span class="shop-gift-chev">${showGifts ? '▲ ' + t('收起') : '▼ ' + t('展开查看')}</span>
-        </button>
-        ${showGifts ? `<div class="shop-gift-body">${giftHtml || `<div class="bt-empty">${t('礼包数据加载中，请稍候…')}</div>`}</div>` : ''}
-      </div>
+      ${giftHtml}
     `;
   };
 

@@ -370,75 +370,22 @@
   // ==========================================================================
   function renderGiftPackSection() {
     BT.loadModule('packsP2Data', () => BT.api('GET', '/store/packs'));
-    const p = BT.cache.packsP2Data;
-    if (!p) return '';
-    const m = p.monthly || {};
-    const packs = (p.packs || []).filter((pk) => !pk.isUpgradePack && pk.kind !== 'starter_pack' && pk.kind !== 'no_ads');
-    const iconFor = (kind) => {
-      switch (kind) {
-        case 'first_charge': return '🎉';
-        case 'monthly_dew': return '🌙';
-        case 'gardening_assistant': return '👑';
-        case 'season_pass': return '🎫';
-        case 'season_pass_deluxe': return '🏆';
-        case 'stardust_pack': return '✦';
-        default: return '🎁';
-      }
-    };
-    const monthlyBar = m.hasMonthly
-      ? `<div class="bt-card" style="padding:12px 14px;margin-bottom:12px;border-color:rgba(212,175,55,.4);display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap">
-          <div>
-            <b style="color:var(--bt-gold-bright);font-size:13.5px">${m.hasDeluxe ? '👑 ' + t('园丁典藏月卡生效中') : '🌙 ' + t('星光月卡生效中')}</b>
-            <div class="bt-muted" style="font-size:12px;margin-top:4px">
-              ${m.hasDeluxe ? t('特权：+1 额外培育队列 · 一键批量照料 · 每日免费刷新 +1（每日星与普通月卡共享不重复）') : t('每日可领 {0} 星辰（漏登可在 {1} 天内补领）· 每日免费刷新 +1', [m.dailyStardust || 15, m.graceDays || 3])}
-              ${(m.claimableCount || 0) > 0 ? ` · <span style="color:var(--bt-gold-bright)">${t('当前可领 {0} 天（共 +{1} 星）', [m.claimableCount, m.claimableStardust || 0])}</span>` : ` · <span style="color:#6ee7a0">${t('今日星礼已领')}</span>`}
-            </div>
-          </div>
-          ${(m.claimableCount || 0) > 0 ? `<button type="button" class="bt-btn bt-btn-sm bt-btn-primary" id="p2-monthly-claim" data-ga="p2-monthly-claim">${t('领取月卡星礼 +{0} 星', [m.claimableStardust || 0])}</button>` : ''}
-        </div>`
-      : `<div class="bt-card bt-muted" style="padding:10px 14px;margin-bottom:12px;font-size:12.5px">${t('🌙 星光月卡 ¥18（每日 15 星，3 日补领）/ 园丁典藏月卡 ¥30（额外培育队列 + 一键照料 + 园丁帽）：开通后每日在此一键领取星礼。')}</div>`;
-
-    const upgHtml = [];
-    if (p.monthlyUpgradeOffer && p.monthlyUpgradeOffer.eligible) {
-      upgHtml.push(`<div class="bt-card" style="padding:10px 14px;margin-bottom:10px;border-color:rgba(232,199,120,.45);display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap">
-        <div style="font-size:12.5px">${t('💡 已持有星光月卡：补 ¥12 差价即可升级园丁典藏月卡（解锁额外培育队列、批量照料与园丁帽）')}</div>
-        <button type="button" class="bt-btn bt-btn-xs bt-btn-primary" data-ga="p2-iap-guide" data-sku="${esc(p.monthlyUpgradeOffer.productId || 'com.bloomtopia.app.monthly_dew_upgrade')}" data-name="${t('月卡补差价升级（¥12）')}">${t('了解升级')} ¥12</button>
-      </div>`);
-    }
-
-    return `<div id="shop-gift-packs" style="margin-bottom:22px">
-      <div class="bt-between" style="margin-bottom:10px;flex-wrap:wrap;gap:8px">
-        <h3 style="margin:0;font-size:17px;color:var(--bt-gold-bright)">🎁 ${t('花园礼遇礼包')}</h3>
-        <span class="bt-muted" style="font-size:11.5px">${t('账号全平台互通 · 现金礼包在 iOS App 内购后 Web 同步享有全部权益')}</span>
-      </div>
-      ${monthlyBar}
-      ${upgHtml.join('')}
-      <div class="bt-pack-grid">
-        ${packs.map((pk) => {
-          const desc = pk.description ? t(pk.description) : '';
-          const perks = (pk.perks || []).slice(0, 3);
-          const kind = pk.kind || 'default';
-          const tag = pk.tag ? t(pk.tag) : '';
-          const isMonthly = kind === 'monthly_dew' || kind === 'gardening_assistant';
-          const ribbon = kind === 'first_charge' ? t('首充限定') : kind === 'monthly_dew' ? t('超值月卡') : kind === 'gardening_assistant' ? t('尊享典藏') : kind === 'season_pass' ? t('赛季限定') : kind === 'season_pass_deluxe' ? t('典藏季票') : '';
-          const cta = pk.owned && isMonthly ? t('去 App 续费') : pk.owned ? t('已拥有') : isMonthly ? t('去 App 开通') : t('去 App 购买');
-          const showFirst = pk.firstPurchaseAvailable && !tag.includes('首购双倍');
-          return `<div class="bt-pack-card pk-${esc(kind)}${pk.owned ? ' is-owned' : ''}">
-            <div class="bt-pack-deco">${iconFor(kind)}</div>
-            <div class="bt-pack-head">
-              <span class="bt-pack-emblem">${iconFor(kind)}</span>
-              <b class="bt-pack-name">${esc(pk.name || '')}</b>
-              ${pk.owned ? `<span class="bt-pack-owned">✓ ${pk.entitlementKey ? t('已开通') : t('已购买')}</span>` : ribbon ? `<span class="bt-pack-ribbon">${esc(ribbon)}</span>` : ''}
-            </div>
-            ${(tag || showFirst) ? `<div class="bt-pack-badges">${tag ? `<span class="bt-pack-tag">${esc(tag)}</span>` : ''}${showFirst ? `<span class="bt-pack-first">${t('首购双倍')}</span>` : ''}</div>` : ''}
-            <div class="bt-pack-desc">${esc(desc)}</div>
-            ${perks.length ? `<div class="bt-pack-perks">✦ ${perks.map((x) => esc(t(x))).join('<br>✦ ')}</div>` : ''}
-            <div class="bt-pack-foot">
-              <span class="bt-pack-price">${esc(pk.price || '')}</span>
-              <button type="button" class="bt-btn bt-btn-sm bt-pack-cta" data-ga="p2-iap-guide" data-sku="${esc(pk.productId || '')}" data-name="${esc(pk.name || '')}">${esc(cta)}</button>
-            </div>
-          </div>`;
-        }).join('')}
+    const en = !!(window.BloomI18n && BloomI18n.isEn && BloomI18n.isEn());
+    const m = (BT.cache.packsP2Data && BT.cache.packsP2Data.monthly) || {};
+    const claimBtn = (m.hasMonthly && (m.claimableCount || 0) > 0)
+      ? `<button type="button" class="bt-btn bt-btn-sm bt-btn-primary" id="p2-monthly-claim" data-ga="p2-monthly-claim">${en ? `Claim pass gift +${m.claimableStardust || 0} ✦` : `领取月卡星礼 +${m.claimableStardust || 0} 星`}</button>`
+      : '';
+    const activeNote = m.hasMonthly
+      ? `<div style="font-size:12px;color:#6ee7a0;margin-top:6px">${en ? (m.hasDeluxe ? '👑 Deluxe Gardener Pass active' : '🌙 Starlight Monthly Pass active') : (m.hasDeluxe ? '👑 园丁典藏月卡生效中' : '🌙 星光月卡生效中')}${(m.claimableCount || 0) > 0 ? '' : (en ? " · Today's gift claimed" : ' · 今日星礼已领')}</div>`
+      : '';
+    return `<div id="shop-gift-packs" class="bt-card" style="margin-top:18px;padding:15px 18px;border-color:rgba(232,199,120,.22);background:rgba(232,199,120,.04)">
+      <div style="display:flex;align-items:flex-start;justify-content:space-between;gap:14px;flex-wrap:wrap">
+        <div style="flex:1;min-width:240px">
+          <div style="font-weight:700;font-size:14px;color:var(--bt-gold-bright)">${en ? '🎁 Passes & top-up packs are sold in the iOS app' : '🎁 月卡 · 季票 · 充值礼包请在 iOS App 内购买'}</div>
+          <p class="bt-muted" style="font-size:12.5px;line-height:1.65;margin:6px 0 0">${en ? 'Web is a companion space for gardening, quests and friends. Download Bloomtopia on the App Store and sign in with the same account to buy passes or packs via Apple In-App Purchase; all benefits sync to web instantly.' : '网页端是花园养成、任务与好友社交的辅助游戏场所。请下载安装 Bloomtopia iOS App，用同一账号登录后在 App 内通过 App Store 购买月卡、季票或充值礼包；购买后全部权益在网页端实时同步生效。'}</p>
+          ${activeNote}
+        </div>
+        ${claimBtn}
       </div>
     </div>`;
   }

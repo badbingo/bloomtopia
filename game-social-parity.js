@@ -352,7 +352,7 @@
         <input class="bt-input" id="bt-friend-discover-q" value="${esc(S.discover.query || '')}" placeholder="${esc(L('搜索昵称、好友码或同城花匠…', 'Search nickname, friend code or city…'))}" maxlength="30" style="font-size:12.5px" />
         <button type="button" class="bt-btn bt-btn-sm" data-ga="friend-discover-search" style="flex-shrink:0">${L('搜索', 'Search')}</button>
       </div>
-      <div class="bt-muted" id="bt-friend-discover-sub" style="font-size:11.5px;margin-bottom:12px">${isSearch ? esc(L('搜索结果（最多显示 30 位）', 'Search results (up to 30 gardeners)')) : esc(L('同城与活跃花匠优先推荐；好友申请发出后需对方同意才会成为花友', 'Same-city and active gardeners are recommended first; friend requests need their approval'))}</div>
+      <div class="bt-muted" id="bt-friend-discover-sub" style="font-size:11.5px;margin-bottom:12px">${isSearch ? esc(L('搜索结果（最多显示 10 位）', 'Search results (up to 10 gardeners)')) : esc(L('官方花匠与活跃花友优先推荐（最多 10 位）；好友申请发出后需对方同意才会成为花友', 'Official gardeners and active players recommended first (up to 10); friend requests need their approval'))}</div>
       <div id="bt-friend-discover-body">${discoverItemsHtml()}</div>
     </div>`;
   }
@@ -401,8 +401,8 @@
     const sub = document.getElementById('bt-friend-discover-sub');
     if (sub) {
       sub.textContent = S.discover.mode === 'search' && S.discover.query
-        ? L('搜索结果（最多显示 30 位）', 'Search results (up to 30 gardeners)')
-        : L('同城与活跃花匠优先推荐；好友申请发出后需对方同意才会成为花友', 'Same-city and active gardeners are recommended first; friend requests need their approval');
+        ? L('搜索结果（最多显示 10 位）', 'Search results (up to 10 gardeners)')
+        : L('官方花匠与活跃花友优先推荐（最多 10 位）；好友申请发出后需对方同意才会成为花友', 'Official gardeners and active players recommended first (up to 10); friend requests need their approval');
     }
     const refreshBtn = document.querySelector('[data-ga="friend-discover-refresh"]');
     if (refreshBtn) refreshBtn.disabled = !!S.discover.loading;
@@ -411,6 +411,38 @@
   function updateOutgoingDom() {
     const wrap = document.getElementById('bt-friend-outgoing-wrap');
     if (wrap) wrap.innerHTML = outgoingSectionHtml(currentOutgoingList());
+  }
+
+  // 官方模拟花友（中文 5 个 + 英文 5 个），按固定好友码精确拉取，保证冷启动优先排在最前
+  const AI_BOT_CODES_ZH = ['BLMSIM01', 'BLMSIM02', 'BLMSIM03', 'BLMSIM04', 'BLMSIM05'];
+  const AI_BOT_CODES_EN = ['BLMSIM11', 'BLMSIM12', 'BLMSIM13', 'BLMSIM14', 'BLMSIM15'];
+  const officialBotsCache = { ts: 0, byCode: {} };
+  let officialBotsPromise = null;
+
+  function loadOfficialBots(force) {
+    const now = Date.now();
+    if (officialBotsPromise) return officialBotsPromise;
+    if (!force && now - officialBotsCache.ts < 300000 && Object.keys(officialBotsCache.byCode).length) {
+      return Promise.resolve(orderOfficialBots(officialBotsCache.byCode));
+    }
+    const codes = AI_BOT_CODES_ZH.concat(AI_BOT_CODES_EN);
+    officialBotsPromise = Promise.all(codes.map((code) =>
+      BT.api('GET', '/social/discover?q=' + encodeURIComponent(code))
+        .then((res) => {
+          officialBotsCache.byCode[code] = (res && Array.isArray(res.results) && res.results[0]) ? res.results[0] : null;
+        })
+        .catch(() => { /* 保留旧缓存 */ })
+    )).then(() => {
+      officialBotsCache.ts = Date.now();
+      return orderOfficialBots(officialBotsCache.byCode);
+    }).finally(() => { officialBotsPromise = null; });
+    return officialBotsPromise;
+  }
+
+  function orderOfficialBots(map) {
+    const isEnUi = !!(window.BloomI18n && typeof BloomI18n.isEn === 'function' && BloomI18n.isEn());
+    const ordered = isEnUi ? AI_BOT_CODES_EN.concat(AI_BOT_CODES_ZH) : AI_BOT_CODES_ZH.concat(AI_BOT_CODES_EN);
+    return ordered.map((c) => map[c]).filter(Boolean);
   }
 
   function fetchDiscover(force, queryOverride) {
@@ -423,12 +455,26 @@
     S.discover.error = '';
     updateDiscoverDom();
 
-    S.discover.promise = BT.api('GET', '/social/discover' + (q ? '?q=' + encodeURIComponent(q) : ''))
-      .then((data) => {
-        S.discover.items = Array.isArray(data && data.results) ? data.results : [];
+    const req = BT.api('GET', '/social/discover' + (q ? '?q=' + encodeURIComponent(q) : ''));
+    const allReq = q
+      ? req.then((data) => ({ data, bots: [] }))
+      : Promise.all([req, loadOfficialBots(force).catch(() => [])]).then(([data, bots]) => ({ data, bots }));
+
+    S.discover.promise = allReq
+      .then(({ data, bots }) => {
+        const raw = Array.isArray(data && data.results) ? data.results : [];
         S.discover.mode = (data && data.mode) || (q ? 'search' : 'recommend');
         S.discover.myCity = (data && data.myCity) || null;
         S.discover.query = q;
+        if (q) {
+          S.discover.items = raw.slice(0, 10);
+        } else {
+          const friendIds = currentFriendIds();
+          const botItems = bots.filter((b) => b && b.playerId && b.relation !== 'friend' && b.relation !== 'requested' && !friendIds.has(String(b.playerId)));
+          const seen = new Set(botItems.map((b) => String(b.playerId)));
+          const rest = raw.filter((r) => r && r.playerId && !seen.has(String(r.playerId)) && !friendIds.has(String(r.playerId)));
+          S.discover.items = botItems.concat(rest).slice(0, 10);
+        }
         S.discover.loadedAt = Date.now();
         S.discover.error = '';
         return S.discover.items;
