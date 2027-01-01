@@ -1549,3 +1549,98 @@ html, body.bt-body {
   .bag-detail-icon { width: 46px; height: 46px; }
 }
 
+
+/* ==========================================================================
+   成就勋章墙（与 iOS 端一致：5 大系列 × 5 个品质）
+   ========================================================================== */
+.tier-bronze { --m1:#facc9e; --m2:#cc8c57; --m3:#8c5933; --mi1:#4d301f; --mi2:#24140d; --rib1:#a36640; --rib2:#613821; --glow:#db945c; --accent:#e6a875; }
+.tier-silver { --m1:#f5faff; --m2:#c7d6e3; --m3:#808f9e; --mi1:#3d4a57; --mi2:#1a2129; --rib1:#617d99; --rib2:#33475e; --glow:#b8d1e6; --accent:#ccdde9; }
+.tier-gold { --m1:#fff2c2; --m2:#e0b761; --m3:#a8803d; --mi1:#4d3817; --mi2:#261c0a; --rib1:#b84047; --rib2:#7a242e; --glow:#e8c778; --accent:#f7e3ac; }
+.tier-platinum { --m1:#f2fffd; --m2:#9eebe3; --m3:#47a8a1; --mi1:#143d3d; --mi2:#081c1c; --rib1:#29857f; --rib2:#124d4a; --glow:#73e6db; --accent:#9ef0e6; }
+.tier-diamond { --m1:#f0faff; --m2:#7dc9ff; --m3:#8c7aff; --mi1:#1f216b; --mi2:#0d0d33; --rib1:#735cf0; --rib2:#3d2e8c; --glow:#8cb8ff; --accent:#b8e6ff; }
+
+.bt-ach-wrap { display: flex; flex-direction: column; gap: 10px; }
+.bt-ach-overview { display: flex; align-items: center; gap: 12px; padding: 12px 14px; border-radius: 18px; background: linear-gradient(135deg, rgba(232,199,120,.12), rgba(12,36,28,.9)); border: 1px solid var(--bt-line); }
+.bt-ach-overview-medal { width: 52px; height: 52px; flex: none; border-radius: 50%; display: grid; place-items: center; font-size: 23px; background: radial-gradient(circle at 30% 25%, #4d3d1f, #1f160a); border: 2px solid var(--bt-gold); box-shadow: 0 0 16px rgba(232,199,120,.35); }
+.bt-ach-overview-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 6px; }
+.bt-ach-overview-title { font-size: 14px; font-weight: 800; color: var(--bt-text); }
+.bt-ach-bar { height: 5px; }
+.bt-ach-chips { display: flex; gap: 6px; flex-wrap: wrap; }
+.bt-ach-chip { display: inline-flex; align-items: center; gap: 4px; padding: 5px 10px; border-radius: 999px; border: 1px solid rgba(255,255,255,.1); background: rgba(0,0,0,.24); color: var(--bt-text-dim); font-size: 11px; font-weight: 800; font-family: inherit; cursor: pointer; }
+.bt-ach-chip i { font-style: normal; font-size: 9.5px; opacity: .78; }
+.bt-ach-chip.active { background: linear-gradient(135deg, #b98c36, #f7e3ac); color: #1c1409; border-color: transparent; }
+
+.bt-ach-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.bt-ach-tile { position: relative; display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 10px 6px 7px; border-radius: 14px; border: 1px solid rgba(255,255,255,.07); background: linear-gradient(180deg, rgba(255,255,255,.05), rgba(255,255,255,.02)); cursor: pointer; font-family: inherit; color: inherit; transition: transform .15s ease, border-color .15s ease; }
+.bt-ach-tile:hover { transform: translateY(-1px); }
+.bt-ach-tile.is-claimable { border-color: var(--glow); background: linear-gradient(180deg, color-mix(in srgb, var(--glow) 24%, transparent), rgba(12,36,28,.78)); }
+.bt-ach-tile.is-claimed { border-color: color-mix(in srgb, var(--accent) 30%, transparent); background: linear-gradient(180deg, color-mix(in srgb, var(--accent) 10%, transparent), rgba(255,255,255,.02)); }
+
+.bt-medal { position: relative; display: inline-block; width: 54px; height: 58px; flex: none; }
+.bt-medal-ribbon { position: absolute; left: 50%; top: 24px; width: 20px; height: 28px; transform: translateX(-50%); }
+.bt-medal-ribbon::before, .bt-medal-ribbon::after { content: ''; position: absolute; top: 0; width: 8px; height: 100%; background: linear-gradient(180deg, var(--rib1), var(--rib2)); border-radius: 2px; }
+.bt-medal-ribbon::before { left: 1px; transform: rotate(-16deg); transform-origin: top center; }
+.bt-medal-ribbon::after { right: 1px; transform: rotate(16deg); transform-origin: top center; }
+.bt-medal-body { position: absolute; left: 50%; top: 0; width: 54px; height: 54px; transform: translateX(-50%); border-radius: 50%; background: linear-gradient(135deg, var(--m1), var(--m2) 55%, var(--m3)); box-shadow: 0 2px 12px var(--glow); }
+.bt-medal-body::before { content: ''; position: absolute; inset: 2px; border-radius: inherit; border: 2px solid rgba(255,255,255,.55); opacity: .65; }
+.bt-medal-body::after { content: ''; position: absolute; inset: 5px; border-radius: inherit; background: linear-gradient(160deg, rgba(255,255,255,.42), rgba(255,255,255,0) 55%); }
+.bt-medal-disc { position: absolute; inset: 9px; border-radius: inherit; background: linear-gradient(180deg, var(--mi1), var(--mi2)); display: grid; place-items: center; box-shadow: inset 0 0 0 1px rgba(255,255,255,.14); }
+.bt-medal-icon { font-size: 15px; line-height: 1; position: relative; z-index: 1; filter: drop-shadow(0 1px 1px rgba(0,0,0,.45)); }
+.bt-medal.tier-platinum .bt-medal-body { border-radius: 27%; }
+.bt-medal.tier-platinum .bt-medal-body::before { inset: 2px; }
+.bt-medal.tier-platinum .bt-medal-disc { border-radius: 22%; }
+.bt-medal.tier-diamond .bt-medal-body { width: 44px; height: 44px; top: 5px; border-radius: 18%; transform: translateX(-50%) rotate(45deg); }
+.bt-medal.tier-diamond .bt-medal-disc { inset: 7px; border-radius: 16%; }
+.bt-medal.tier-diamond .bt-medal-icon { transform: rotate(-45deg); font-size: 13px; }
+.bt-medal.is-locked .bt-medal-body { background: linear-gradient(135deg, #384a45, #1f2b29); box-shadow: none; }
+.bt-medal.is-locked .bt-medal-body::after { opacity: .35; }
+.bt-medal.is-locked .bt-medal-disc { background: linear-gradient(180deg, #1a2622, #0d1613); }
+.bt-medal.is-locked .bt-medal-icon { opacity: .42; filter: grayscale(1); }
+.bt-medal.is-locked .bt-medal-ribbon::before, .bt-medal.is-locked .bt-medal-ribbon::after { background: linear-gradient(180deg, rgba(255,255,255,.1), rgba(255,255,255,.04)); }
+.bt-medal.is-claimable .bt-medal-body { box-shadow: 0 0 18px var(--glow); }
+.bt-medal-state { position: absolute; right: 0; bottom: 2px; width: 17px; height: 17px; border-radius: 50%; display: grid; place-items: center; font-size: 8.5px; font-weight: 900; line-height: 1; border: 1px solid rgba(255,255,255,.55); z-index: 2; }
+.bt-medal.is-claimed .bt-medal-state { background: linear-gradient(135deg, #b98c36, #f7e3ac); color: #1c1409; }
+.bt-medal.is-claimable .bt-medal-state { background: #ffd76a; color: #1c1409; box-shadow: 0 0 8px rgba(255,215,106,.7); }
+.bt-medal.is-locked .bt-medal-state { background: #12201c; color: rgba(255,255,255,.85); border-color: rgba(255,255,255,.18); }
+
+.bt-ach-name { font-size: 10.5px; font-weight: 800; color: var(--bt-text); text-align: center; line-height: 1.25; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bt-ach-tile.is-locked .bt-ach-name { color: var(--bt-text-dim); opacity: .82; }
+.bt-ach-tile.is-claimed .bt-ach-name { color: var(--accent); }
+.bt-ach-bottom { display: flex; align-items: center; justify-content: center; width: 100%; min-height: 22px; }
+.bt-ach-claim { width: 100%; padding: 4px 0; border: none; border-radius: 999px; background: linear-gradient(135deg, #b98c36, #f7e3ac); color: #1c1409; font-size: 10px; font-weight: 900; font-family: inherit; cursor: pointer; }
+.bt-ach-claimed { font-size: 8.5px; font-weight: 900; color: var(--accent); white-space: nowrap; }
+.bt-ach-prog { display: flex; flex-direction: column; gap: 2px; width: 100%; padding: 0 4px; box-sizing: border-box; }
+.bt-ach-prog-bar { display: block; height: 3.5px; border-radius: 999px; background: rgba(255,255,255,.1); overflow: hidden; }
+.bt-ach-prog-bar i { display: block; height: 100%; border-radius: 999px; background: var(--accent); opacity: .85; }
+.bt-ach-prog em { font-style: normal; font-size: 8.5px; font-weight: 700; color: var(--bt-muted); text-align: center; }
+
+.bt-ach-modal { position: fixed; inset: 0; z-index: 120; background: rgba(2,10,8,.72); backdrop-filter: blur(4px); display: flex; align-items: center; justify-content: center; padding: 18px; }
+.bt-ach-modal-card { position: relative; width: min(360px, 100%); max-height: 86vh; overflow-y: auto; padding: 18px 16px 16px; border-radius: 20px; border: 1px solid var(--bt-line); background: linear-gradient(180deg, #0d2a21, #071711); box-shadow: var(--bt-shadow); display: flex; flex-direction: column; align-items: center; gap: 8px; text-align: center; box-sizing: border-box; }
+.bt-ach-modal-close { position: absolute; top: 10px; right: 10px; width: 28px; height: 28px; border-radius: 50%; border: 1px solid rgba(255,255,255,.14); background: rgba(255,255,255,.06); color: var(--bt-text); cursor: pointer; font-size: 12px; }
+.bt-ach-modal-medal .bt-medal { width: 96px; height: 104px; }
+.bt-ach-modal-medal .bt-medal-body { width: 96px; height: 96px; }
+.bt-ach-modal-medal .bt-medal-disc { inset: 16px; }
+.bt-ach-modal-medal .bt-medal-icon { font-size: 26px; }
+.bt-ach-modal-medal .bt-medal-ribbon { top: 44px; width: 34px; height: 48px; }
+.bt-ach-modal-medal .bt-medal-ribbon::before, .bt-ach-modal-medal .bt-medal-ribbon::after { width: 14px; }
+.bt-ach-modal-medal .bt-medal-state { width: 28px; height: 28px; font-size: 13px; right: 4px; bottom: 6px; }
+.bt-ach-modal-medal .bt-medal.tier-diamond .bt-medal-body { width: 76px; height: 76px; top: 10px; }
+.bt-ach-modal-medal .bt-medal.tier-diamond .bt-medal-disc { inset: 12px; }
+.bt-ach-modal-medal .bt-medal.tier-diamond .bt-medal-icon { font-size: 22px; }
+.bt-ach-modal-tags { display: flex; gap: 6px; flex-wrap: wrap; justify-content: center; }
+.bt-ach-tag { display: inline-flex; align-items: center; gap: 4px; padding: 4px 9px; border-radius: 999px; font-size: 10px; font-weight: 800; background: rgba(255,255,255,.08); border: 1px solid rgba(255,255,255,.12); color: var(--bt-text-dim); }
+.bt-ach-tag.tier-tag { background: linear-gradient(135deg, var(--m1), var(--m2)); color: #1c1409; border-color: transparent; }
+.bt-ach-modal-title { margin: 2px 0 0; font-family: var(--bt-serif); font-size: 21px; color: var(--bt-text); }
+.bt-ach-modal-card.is-claimed .bt-ach-modal-title { color: var(--accent); }
+.bt-ach-modal-desc { margin: 0; font-size: 12.5px; color: var(--bt-text-dim); line-height: 1.6; }
+.bt-ach-modal-progress { width: 100%; display: flex; flex-direction: column; gap: 6px; padding: 12px; border-radius: 14px; background: rgba(255,255,255,.04); border: 1px solid rgba(255,255,255,.07); box-sizing: border-box; font-size: 12px; }
+.bt-ach-modal-progress .bt-between { display: flex; justify-content: space-between; align-items: center; font-weight: 700; gap: 8px; }
+.bt-ach-modal-progress .bt-progress { height: 6px; }
+.bt-ach-modal-rewards { width: 100%; display: flex; flex-direction: column; gap: 8px; padding: 12px; border-radius: 14px; background: rgba(255,255,255,.04); border: 1px solid rgba(255,255,255,.07); box-sizing: border-box; align-items: flex-start; text-align: left; font-size: 10.5px; }
+.bt-ach-modal-rewards > div { display: flex; gap: 6px; flex-wrap: wrap; }
+.bt-ach-modal-state { width: 100%; padding: 10px; border-radius: 999px; background: rgba(255,255,255,.06); color: var(--bt-text-dim); font-size: 11.5px; font-weight: 700; box-sizing: border-box; }
+
+@media (max-width: 420px) {
+  .bt-ach-grid { gap: 6px; }
+  .bt-ach-tile { padding: 8px 4px 6px; }
+}

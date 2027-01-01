@@ -799,22 +799,177 @@
     return `<div class="bt-card bt-card-pad">${renderQuestList((data.quests || []).map((q) => ({ ...q, unlocked: !q.locked })), 'side', true)}</div>`;
   }
 
-  function renderAchievements(ach) {
-    const list = (ach.achievements || []).slice().sort((a, b) => {
-      const r = (x) => (x.unlocked && !x.claimed ? 0 : !x.claimed ? 1 : 2);
-      return r(a) - r(b);
-    });
-    return `<div class="bt-grid bt-grid-2">${list.map((a) => `<div class="bt-card" style="padding:16px">
-      <div class="bt-between" style="align-items:flex-start">
-        <div>
-          <div class="bt-row" style="gap:8px"><span style="font-size:20px">${a.claimed ? '🏅' : a.unlocked ? '🏆' : '🎖️'}</span><b style="font-size:15px;color:var(--bt-gold-bright)">${esc(a.title)}</b></div>
-          <p class="bt-muted" style="font-size:12px;margin:6px 0 10px">${esc(a.description || '')}</p>
+  // ===== 成就勋章墙（与 iOS 端一致：5 大系列 × 5 个品质） =====
+  const ACH_TIERS = {
+    BRONZE: { key: 'bronze', title: '青铜' },
+    SILVER: { key: 'silver', title: '白银' },
+    GOLD: { key: 'gold', title: '黄金' },
+    PLATINUM: { key: 'platinum', title: '铂金' },
+    DIAMOND: { key: 'diamond', title: '钻石' },
+  };
+  const ACH_CATS = [
+    ['GARDEN', '园艺', '🌿'],
+    ['BREED', '培育', '🪄'],
+    ['CODEX', '收藏', '🌸'],
+    ['BUSINESS', '经营', '📦'],
+    ['SOCIAL', '社交', '🤝'],
+  ];
+  const ACH_ICONS = {
+    'sprout.fill': '🌱', 'basket.fill': '🧺', 'hand.thumbsup.fill': '👍', 'leaf.fill': '🍃',
+    'tree.fill': '🌳', 'camera.macro': '🌸', 'crown.fill': '👑', 'sparkles': '✨',
+    'star.circle.fill': '🌟', 'seal.fill': '🏅', 'wand.and.stars': '🪄', 'atom': '⚛️',
+    'infinity': '♾️', 'square.grid.2x2.fill': '🧩', 'circle.hexagongrid.fill': '🧿',
+    'globe.americas.fill': '🌎', 'star.fill': '⭐', 'book.fill': '📖',
+    'books.vertical.fill': '📚', 'graduationcap.fill': '🎓', 'book.closed.fill': '📔',
+    'map.fill': '🗺️', 'trophy.fill': '🏆', 'diamond.fill': '💎', 'shippingbox.fill': '📦',
+    'list.clipboard.fill': '📋', 'bag.fill': '🛍️', 'building.2.fill': '🏛️', 'cart.fill': '🛒',
+    'dollarsign.circle.fill': '💰', 'banknote.fill': '💵', 'dollarsign.square.fill': '💲',
+    'drop.fill': '💧', 'heart.fill': '❤️', 'flame.fill': '🔥', 'gift.fill': '🎁',
+    'person.3.fill': '👥', 'house.fill': '🏠', 'calendar': '📅',
+    'calendar.badge.checkmark': '🗓️', 'calendar.circle.fill': '📆', 'medal.fill': '🎖️',
+  };
+
+  function achTier(a) {
+    return ACH_TIERS[String((a && a.tier) || '').toUpperCase()] || ACH_TIERS.BRONZE;
+  }
+  function achCat(a) {
+    const key = String((a && a.category) || '').toUpperCase();
+    return ACH_CATS.find((c) => c[0] === key) || ACH_CATS[0];
+  }
+  function achIcon(a) {
+    return ACH_ICONS[a && a.icon] || achCat(a)[2];
+  }
+  function achMedalHtml(a) {
+    const tier = achTier(a);
+    const claimed = !!a.claimed;
+    const unlocked = !!a.unlocked;
+    const state = claimed ? 'is-claimed' : (unlocked ? 'is-claimable' : 'is-locked');
+    const badge = claimed ? '✓' : (unlocked ? '🎁' : '🔒');
+    return `<span class="bt-medal tier-${tier.key} ${state}">
+      <span class="bt-medal-ribbon"></span>
+      <span class="bt-medal-body"><span class="bt-medal-disc"><span class="bt-medal-icon">${achIcon(a)}</span></span></span>
+      <span class="bt-medal-state">${badge}</span>
+    </span>`;
+  }
+  function achStatusMatch(a, status) {
+    if (status === 'claimable') return !!a.unlocked && !a.claimed;
+    if (status === 'claimed') return !!a.claimed;
+    if (status === 'locked') return !a.unlocked;
+    return true;
+  }
+  function renderAchTile(a) {
+    const tier = achTier(a);
+    const claimed = !!a.claimed;
+    const unlocked = !!a.unlocked;
+    const claimable = unlocked && !claimed;
+    const progress = a.progress || 0;
+    const target = Math.max(1, a.target || 1);
+    const pct = Math.min(100, (progress / target) * 100);
+    const bottom = claimable
+      ? `<button type="button" class="bt-ach-claim" data-ga="ach-claim" data-key="${esc(a.key)}">${t('领取')}</button>`
+      : claimed
+        ? `<span class="bt-ach-claimed">${t(tier.title)} · ${t('已获得')}</span>`
+        : `<span class="bt-ach-prog"><span class="bt-ach-prog-bar"><i style="width:${pct}%"></i></span><em>${Math.min(progress, target)}/${target}</em></span>`;
+    const state = claimable ? 'is-claimable' : (claimed ? 'is-claimed' : 'is-locked');
+    return `<div class="bt-ach-tile tier-${tier.key} ${state}" role="button" tabindex="0" data-ga="ach-detail-open" data-key="${esc(a.key)}">
+      ${achMedalHtml(a)}
+      <span class="bt-ach-name">${esc(a.title)}</span>
+      <span class="bt-ach-bottom">${bottom}</span>
+    </div>`;
+  }
+  function renderAchDetail(a) {
+    const tier = achTier(a);
+    const cat = achCat(a);
+    const claimed = !!a.claimed;
+    const unlocked = !!a.unlocked;
+    const claimable = unlocked && !claimed;
+    const progress = a.progress || 0;
+    const target = Math.max(1, a.target || 1);
+    const pct = Math.min(100, (progress / target) * 100);
+    const statusText = claimed ? t('已获得并领取') : (unlocked ? t('已达成 · 可领取奖励') : t('尚未达成'));
+    const action = claimable
+      ? `<button type="button" class="bt-btn bt-btn-primary bt-btn-block" data-ga="ach-claim" data-key="${esc(a.key)}">${t('领取奖励')}</button>`
+      : claimed
+        ? `<div class="bt-ach-modal-state">${t('已领取 · 这枚勋章已收入你的勋章墙')}</div>`
+        : `<div class="bt-ach-modal-state">${t('继续努力，达成条件后即可领取奖励')}</div>`;
+    return `<div class="bt-ach-modal" data-ga="ach-detail-close">
+      <div class="bt-ach-modal-card tier-${tier.key} ${claimed ? 'is-claimed' : ''}" data-ga="ach-detail-stop">
+        <button type="button" class="bt-ach-modal-close" data-ga="ach-detail-close" aria-label="${t('关闭')}">✕</button>
+        <div class="bt-ach-modal-medal">${achMedalHtml(a)}</div>
+        <div class="bt-ach-modal-tags">
+          <span class="bt-ach-tag tier-tag">${t(tier.title)}${t('勋章')}</span>
+          <span class="bt-ach-tag">${cat[2]} ${t(cat[1])}${t('系列')}</span>
         </div>
-        ${a.claimed ? `<span class="bt-badge">${t('已领取')}</span>` : a.unlocked ? `<button type="button" class="bt-btn bt-btn-sm bt-btn-primary" data-ga="ach-claim" data-key="${esc(a.key)}">${t('领取')}</button>` : ''}
+        <h3 class="bt-ach-modal-title">${esc(a.title)}</h3>
+        <p class="bt-ach-modal-desc">${esc(a.description || '')}</p>
+        <div class="bt-ach-modal-progress">
+          <div class="bt-between"><span>${statusText}</span><b>${Math.min(progress, target)} / ${target}</b></div>
+          <div class="bt-progress gold"><i style="width:${pct}%"></i></div>
+        </div>
+        <div class="bt-ach-modal-rewards">
+          <span class="bt-muted">${t('成就奖励')}</span>
+          <div>${BT.rewardHtml(a.rewards, true)}</div>
+        </div>
+        ${action}
       </div>
-      <div class="bt-progress gold" style="margin-bottom:6px"><i style="width:${Math.min(100, (a.progress / Math.max(1, a.target)) * 100)}%"></i></div>
-      <div class="bt-between"><span class="bt-muted" style="font-size:11px">${a.progress || 0}/${a.target}</span>${BT.rewardHtml(a.rewards, true)}</div>
-    </div>`).join('')}</div>`;
+    </div>`;
+  }
+  function renderAchievements(ach) {
+    const all = ach.achievements || [];
+    const summary = ach.summary || {};
+    const total = summary.total ?? all.length;
+    const unlockedCount = summary.unlocked ?? all.filter((a) => a.unlocked).length;
+    const claimedCount = summary.claimed ?? all.filter((a) => a.claimed).length;
+    const claimable = all.filter((a) => a.unlocked && !a.claimed).length;
+    const status = BT._achFilter || 'all';
+    const catKey = BT._achCategory || '';
+    const catMatch = (a) => !catKey || String(a.category || 'GARDEN').toUpperCase() === catKey;
+    const rank = (a) => (a.unlocked && !a.claimed ? 0 : a.claimed ? 1 : 2);
+    const list = all
+      .filter((a) => achStatusMatch(a, status) && catMatch(a))
+      .slice()
+      .sort((x, y) => {
+        const r = rank(x) - rank(y);
+        if (r !== 0) return r;
+        const rx = (x.progress || 0) / Math.max(1, x.target || 1);
+        const ry = (y.progress || 0) / Math.max(1, y.target || 1);
+        if (rx !== ry) return ry - rx;
+        return (x.sortOrder || 0) - (y.sortOrder || 0);
+      });
+    const pct = Math.min(100, (unlockedCount / Math.max(1, total)) * 100);
+    const statusFilters = [['all', '全部'], ['claimable', '可领取'], ['claimed', '已获得'], ['locked', '未解锁']];
+    const detail = BT._achDetailKey ? all.find((a) => a.key === BT._achDetailKey) : null;
+    const grid = list.length
+      ? `<div class="bt-ach-grid">${list.map(renderAchTile).join('')}</div>`
+      : `<div class="bt-card bt-card-pad bt-muted" style="text-align:center;font-size:12.5px">${t('没有符合条件的勋章')}</div>`;
+    return `<div class="bt-ach-wrap">
+      <div class="bt-ach-overview">
+        <span class="bt-ach-overview-medal">🎖️</span>
+        <div class="bt-ach-overview-main">
+          <div class="bt-ach-overview-title">${t('勋章墙 · 已获得 {0} / {1}', [String(unlockedCount), String(total)])}</div>
+          <div class="bt-progress gold bt-ach-bar"><i style="width:${pct}%"></i></div>
+          <div class="bt-row" style="gap:6px;flex-wrap:wrap">
+            <span class="bt-badge bt-badge-jade">${t('已领取 {0}', [String(claimedCount)])}</span>
+            ${claimable > 0 ? `<span class="bt-badge bt-badge-gold">${t('待领取 {0}', [String(claimable)])}</span>` : ''}
+          </div>
+        </div>
+      </div>
+      <div class="bt-ach-chips">
+        ${statusFilters.map(([k, label]) => {
+          const count = all.filter((a) => achStatusMatch(a, k) && catMatch(a)).length;
+          return `<button type="button" class="bt-ach-chip ${status === k ? 'active' : ''}" data-ga="ach-filter" data-value="${k}">${t(label)} <i>${count}</i></button>`;
+        }).join('')}
+      </div>
+      <div class="bt-ach-chips">
+        <button type="button" class="bt-ach-chip ${!catKey ? 'active' : ''}" data-ga="ach-category" data-value="">${t('全部系列')} <i>${all.filter((a) => achStatusMatch(a, status)).length}</i></button>
+        ${ACH_CATS.map(([k, label, emoji]) => {
+          const count = all.filter((a) => achStatusMatch(a, status) && String(a.category || 'GARDEN').toUpperCase() === k).length;
+          return `<button type="button" class="bt-ach-chip ${catKey === k ? 'active' : ''}" data-ga="ach-category" data-value="${k}">${emoji} ${t(label)} <i>${count}</i></button>`;
+        }).join('')}
+      </div>
+      ${grid}
+      ${detail ? renderAchDetail(detail) : ''}
+    </div>`;
   }
 
   function renderTutorial(tut) {
@@ -915,7 +1070,26 @@
   BT.actions['task-weekly-chest'] = async () => {
     await BT.act(() => BT.api('POST', '/tasks/weekly-chest/claim', {}), t('周宝箱已领取！'));
   };
+  BT.actions['ach-filter'] = (el) => {
+    BT._achFilter = el.dataset.value || 'all';
+    BT.renderContent();
+  };
+  BT.actions['ach-category'] = (el) => {
+    const v = el.dataset.value || '';
+    BT._achCategory = BT._achCategory === v ? '' : v;
+    BT.renderContent();
+  };
+  BT.actions['ach-detail-open'] = (el) => {
+    BT._achDetailKey = el.dataset.key || null;
+    BT.renderContent();
+  };
+  BT.actions['ach-detail-close'] = () => {
+    BT._achDetailKey = null;
+    BT.renderContent();
+  };
+  BT.actions['ach-detail-stop'] = () => {};
   BT.actions['ach-claim'] = async (el) => {
+    BT._achDetailKey = null;
     await BT.act(() => apiAdapter.claimAchievement(el.dataset.key), t('成就奖励已领取！'));
   };
   BT.actions['tutorial-step'] = async (el) => {
