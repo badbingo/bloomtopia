@@ -323,6 +323,125 @@
   // ==========================================================================
   // DIAMOND CODEX (钻石花图鉴)
   // ==========================================================================
+  function findDiamondStep(recipeId) {
+    const d = BT.cache.diamondData;
+    if (!d || !recipeId) return null;
+    for (const sp of (d.species || [])) {
+      for (const st of (sp.steps || [])) {
+        if (st && st.recipeId === recipeId) return st;
+      }
+    }
+    return null;
+  }
+  BT.findDiamondStep = findDiamondStep;
+
+  function diamondStepElementMap(st) {
+    const m = {};
+    (st.elements || []).forEach((k) => { m[k] = (m[k] || 0) + 1; });
+    return m;
+  }
+
+  function diamondElementText(st) {
+    const names = (st.elementNames && st.elementNames.length) ? st.elementNames : (st.elements || []);
+    return names.join('·') || t('无');
+  }
+
+  function diamondShortages(step) {
+    return BT.labShortages({
+      a: step.parentAKey, b: step.parentBKey, specimenA: null, specimenB: null,
+      affinity: step.affinityKey || null, items: [], elementsMap: diamondStepElementMap(step),
+    });
+  }
+
+  /** 放入培育舱前的材料核对：亲本花朵、亲和剂、五行元素、金币、空闲培育舱 */
+  function diamondPlaceInfo(step) {
+    const fresh = BT._sgFresh || {};
+    const b = fresh.b || {};
+    const s = fresh.s || {};
+    const bloomQty = (key) => (b.blooms || []).filter((x) => x.flowerKey === key).reduce((n, x) => n + Number(x.quantity || 0), 0);
+    const itemOwned = (key) => {
+      const inB = (b.breedingItems || []).find((i) => i.key === key);
+      if (inB) return Number(inB.owned || 0);
+      const inE = (b.elements || []).find((e) => e.itemKey === key || e.key === key);
+      if (inE) return Number(inE.owned || 0);
+      const inS = (s.items || []).find((i) => i.key === key);
+      if (inS) return Number(inS.owned || 0);
+      return 0;
+    };
+    const rows = [];
+    const parentNeeds = {};
+    if (step.parentAKey) parentNeeds[step.parentAKey] = (parentNeeds[step.parentAKey] || 0) + 1;
+    if (step.parentBKey) parentNeeds[step.parentBKey] = (parentNeeds[step.parentBKey] || 0) + 1;
+    Object.keys(parentNeeds).forEach((key) => {
+      const need = parentNeeds[key];
+      const owned = bloomQty(key);
+      const name = (key === step.parentAKey && step.parentAName) ? step.parentAName
+        : ((key === step.parentBKey && step.parentBName) ? step.parentBName : BT.uxFlowerName(key));
+      rows.push({
+        kind: 'flower', key, name, need, owned, ok: owned >= need,
+        label: t('亲本 · {0}', [name]),
+        detail: t('需要 {0} 朵 · 拥有 {1} 朵', [need, owned]),
+      });
+    });
+    if (step.affinityKey) {
+      const owned = itemOwned(step.affinityKey);
+      const name = step.affinityName || BT.itemNameOf(b, s, step.affinityKey);
+      rows.push({
+        kind: 'item', key: step.affinityKey, name, need: 1, owned, ok: owned >= 1,
+        label: t('亲和剂 · {0}', [name]),
+        detail: t('需要 1 份 · 拥有 {0} 份', [owned]),
+      });
+    }
+    const elemMap = diamondStepElementMap(step);
+    Object.keys(elemMap).sort().forEach((ek) => {
+      const need = elemMap[ek];
+      const info = (b.elements || []).find((e) => e.key === ek);
+      const ikey = (info && info.itemKey) || ('element_' + ek);
+      const owned = info ? Number(info.owned || 0) : itemOwned(ikey);
+      const name = (info && info.name) ? info.name : BT.itemNameOf(b, s, ikey);
+      rows.push({
+        kind: 'item', key: ikey, name, need, owned, ok: owned >= need,
+        label: t('五行元素 · {0}', [name]),
+        detail: t('需要 {0} 个 · 拥有 {1} 个', [need, owned]),
+      });
+    });
+    const cost = Number(b.breedingCostCoins || 20);
+    const coins = Number((view.wallet && view.wallet.coins) || 0);
+    rows.push({
+      kind: 'coins', key: 'coins', name: t('金币'), need: cost, owned: coins, ok: coins >= cost,
+      label: t('金币'), detail: t('需要 {0} 金币 · 拥有 {1} 金币', [cost, coins]),
+    });
+    const slots = (b.breedingSlots && b.breedingSlots.slots) || [];
+    const ownedSlots = Number((b.breedingSlots && b.breedingSlots.owned) || 1);
+    const recipeAffinity = step.affinityKey || '';
+    const recipeElements = (step.elements || []).slice().sort().join(',');
+    let incubating = step.inProgress === true;
+    const idle = slots.find((sl) => sl.unlocked !== false && !sl.job);
+    const jobMatch = slots.some((sl) => {
+      const j = sl.job;
+      if (!j) return false;
+      if (!['INCUBATING', 'SUCCESS', 'READY'].includes(j.status || '')) return false;
+      if (j.parentAKey !== step.parentAKey || j.parentBKey !== step.parentBKey) return false;
+      const jAff = (j.itemsUsed || []).find((k) => String(k).startsWith('affinity_')) || '';
+      const jEl = (j.elementsUsed || []).slice().sort().join(',');
+      return jAff === recipeAffinity && jEl === recipeElements;
+    });
+    if (jobMatch) incubating = true;
+    const lockedSlot = slots.filter((sl) => sl.unlocked === false && sl.levelReached !== false).map((sl) => Number(sl.slot)).sort((x, y) => x - y)[0];
+    const nextSlot = lockedSlot || Math.min(3, ownedSlots + 1);
+    const nextInfo = slots.find((sl) => Number(sl.slot) === Number(nextSlot));
+    const nextCost = Number((nextInfo && nextInfo.costStardust) || (nextSlot === 2 ? 60 : 150));
+    const levelBlocked = !!(nextInfo && nextInfo.levelReached === false);
+    return {
+      cost, coins, ownedSlots, incubating,
+      idleSlot: idle ? Number(idle.slot) : null,
+      nextSlot, nextCost, levelBlocked,
+      nextRequiredLevel: (nextInfo && nextInfo.requiredLevel) || 3,
+      canBuy: ownedSlots < 3 && !levelBlocked,
+      rows,
+    };
+  }
+
   BT.pages.diamond = function () {
     BT.loadModule('diamondData', () => BT.api('GET', '/diamond/codex'));
     const d = BT.cache.diamondData;
@@ -344,17 +463,180 @@
           </div>
           <h3 style="font-family:var(--bt-serif);font-size:18px;margin:0 0 10px;color:var(--bt-gold-bright)">${sp.unlocked ? esc(sp.name) : t('神秘钻石花 #{0}', [sp.order])}</h3>
           <div style="display:flex;flex-direction:column;gap:6px;margin-bottom:12px">
-            ${(sp.steps || []).slice(0, 3).map((st, idx) => `<div style="padding:8px 10px;border-radius:10px;background:rgba(255,255,255,.035);font-size:11.5px">
-              <div class="bt-between"><span>${st.discovered ? '✅' : '🔹'} ${esc(st.task?.title || t('探索步骤 {0}', [idx + 1]))}</span></div>
-              ${st.task?.description ? `<div class="bt-muted" style="margin-top:3px;font-size:10.5px">${esc(st.task.description)}</div>` : ''}
-              ${st.task?.id && !st.discovered ? `<button type="button" class="bt-btn bt-btn-xs ${st.locked ? '' : 'bt-btn-primary'}" style="margin-top:6px" data-ga="diamond-start" data-recipe="${esc(st.recipeId)}">${t('开始探索培育')}</button>` : ''}
-            </div>`).join('')}
+            ${(sp.steps || []).slice(0, 3).map((st, idx) => {
+              if (st.discovered) {
+                const inProgress = st.inProgress === true;
+                return `<div style="padding:8px 10px;border-radius:10px;background:rgba(255,255,255,.035);font-size:11.5px">
+                  <div class="bt-between" style="gap:6px;align-items:center">
+                    <span style="min-width:0">✅ ${esc(st.parentAName || '?')} × ${esc(st.parentBName || '?')} → <b style="color:var(--bt-gold-bright)">${esc(st.offspringName || '?')}</b></span>
+                    <button type="button" class="bt-btn bt-btn-xs ${inProgress ? '' : 'bt-btn-primary'}" data-ga="diamond-place" data-recipe="${esc(st.recipeId || '')}" ${inProgress ? 'disabled' : ''}>${inProgress ? '⏳ ' + t('培育中') : '＋ ' + t('放入培育舱')}</button>
+                  </div>
+                  <div class="bt-muted" style="margin-top:4px;font-size:10.5px">${st.affinityName ? `✨ ${esc(st.affinityName)} · ` : ''}${t('五行')}：${esc(diamondElementText(st))}</div>
+                </div>`;
+              }
+              const job = st.job;
+              if (job) {
+                const progress = Number(job.progress || 0);
+                const target = Math.max(1, Number(job.targetCount || 1));
+                const pct = Math.min(100, Math.round((progress / target) * 100));
+                const ready = job.readyToClaim === true || job.conditionMet === true;
+                return `<div style="padding:8px 10px;border-radius:10px;background:rgba(255,255,255,.035);font-size:11.5px">
+                  <div class="bt-between"><span>🔹 ${esc(st.task?.title || t('探索步骤 {0}', [idx + 1]))}</span><span class="bt-muted" style="font-size:10px">${ready ? t('可领取') : t('任务进行中')}</span></div>
+                  ${job.conditionLabel ? `<div style="margin-top:3px;font-size:10.5px;color:var(--bt-gold-bright)">${t('任务要求：{0}', [esc(job.conditionLabel)])}</div>` : ''}
+                  ${job.conditionHint ? `<div class="bt-muted" style="margin-top:2px;font-size:10px">${esc(job.conditionHint)}</div>` : ''}
+                  <div class="bt-progress gold" style="margin:6px 0 4px"><i style="width:${pct}%"></i></div>
+                  <div class="bt-between">
+                    <span class="bt-muted" style="font-size:10px">${t('进度 {0}%（{1}/{2}）', [pct, progress, target])}</span>
+                    ${ready
+                      ? `<button type="button" class="bt-btn bt-btn-xs bt-btn-primary" data-ga="diamond-claim" data-job="${esc(job.id || '')}">${t('领取 · 揭示配方')}</button>`
+                      : `<button type="button" class="bt-btn bt-btn-xs" data-ga="diamond-refresh">${t('刷新进度')}</button>`}
+                  </div>
+                </div>`;
+              }
+              return `<div style="padding:8px 10px;border-radius:10px;background:rgba(255,255,255,.035);font-size:11.5px">
+                <div class="bt-between"><span>🔹 ${esc(st.task?.title || t('探索步骤 {0}', [idx + 1]))}</span></div>
+                ${st.task?.conditionLabel ? `<div style="margin-top:3px;font-size:10.5px;color:var(--bt-gold-bright)">${t('任务要求：{0}', [esc(st.task.conditionLabel)])}</div>` : ''}
+                ${st.task?.conditionHint ? `<div class="bt-muted" style="margin-top:2px;font-size:10px">${esc(st.task.conditionHint)}</div>` : ''}
+                ${st.task?.id ? `<button type="button" class="bt-btn bt-btn-xs bt-btn-primary" style="margin-top:6px" data-ga="diamond-start" data-recipe="${esc(st.recipeId)}">${t('开始探索培育')}</button>` : ''}
+              </div>`;
+            }).join('')}
           </div>
           ${sp.unlocked ? `<div class="bt-muted" style="font-size:11px">✨ ${t('已收录进温室钻石培育谱')}</div>` : `<div class="bt-muted" style="font-size:11px">${t('逐步完成上方任务以揭开它的真容')}</div>`}
         </div>`).join('')}
       </div>`;
   };
   BT.actions['diamond-start'] = (el) => BT.act(() => BT.api('POST', '/diamond/discovery/start', { recipeId: el.dataset.recipe }), t('钻石探索培育已启动！完成后记得回来领取'), { after: () => BT.ensure('diamondData', () => BT.api('GET', '/diamond/codex'), { force: true }) });
+  BT.actions['diamond-refresh'] = () => {
+    BT.ensure('diamondData', () => BT.api('GET', '/diamond/codex'), { force: true }).then(() => BT.softRender());
+  };
+  BT.actions['diamond-claim'] = (el) => BT.act(
+    () => BT.api('POST', `/diamond/discovery/jobs/${encodeURIComponent(el.dataset.job)}/claim`, {}),
+    (res) => {
+      const r = (res && res.rewards) || {};
+      return t('配方已揭示！奖励：{0} 星辰 · {1} 金币', [r.stardust || 0, r.coins || 0]);
+    },
+    { after: () => BT.ensure('diamondData', () => BT.api('GET', '/diamond/codex'), { force: true }) }
+  );
+
+  // 已揭示配方「放入培育舱」：先拉取最新库存/培育舱，再弹窗确认所有物品是否齐备
+  BT.actions['diamond-place'] = async (el) => {
+    const recipeId = el.dataset.recipe;
+    if (!recipeId || BT.busy) return;
+    BT.setBusy(true);
+    try {
+      const [b, s] = await Promise.all([
+        BT.api('GET', '/breeding').catch(() => null),
+        BT.api('GET', '/economy/shop').catch(() => null),
+      ]);
+      if (b) BT._sgFresh = { b, s: s || {}, ts: Date.now() };
+      BT.openModal({ type: 'diamondPlace', recipeId });
+    } finally {
+      BT.setBusy(false);
+    }
+  };
+  BT.modals.diamondPlace = function (m) {
+    const step = findDiamondStep(m.recipeId);
+    if (!step) {
+      return BT.modalShell(t('放入培育舱'), `<div class="bt-empty">${t('配方数据未加载完成，请稍后重试')}</div>`, `<button type="button" class="bt-btn" data-ga="close-modal">${t('关闭')}</button>`);
+    }
+    const info = diamondPlaceInfo(step);
+    BT._diamondPlace = { recipeId: m.recipeId, idleSlot: info.idleSlot, nextSlot: info.nextSlot, nextCost: info.nextCost, canBuy: info.canBuy };
+    const rowsHtml = info.rows.map((r) => `<div class="bt-between" style="gap:8px;padding:8px 10px;border-radius:10px;background:rgba(255,255,255,${r.ok ? '.035' : '.07'});margin-bottom:6px">
+      <div style="min-width:0">
+        <div style="font-weight:700;font-size:12px">${r.ok ? '✓' : '✗'} ${esc(r.label)}</div>
+        <div class="bt-muted" style="font-size:10.5px;${r.ok ? '' : 'color:var(--bt-coral)'}">${esc(r.detail)}</div>
+      </div>
+      ${(r.kind === 'flower' || r.kind === 'item') ? `<button type="button" class="bt-btn bt-btn-xs" data-ga="${r.kind === 'flower' ? 'sg-open-flower' : 'sg-open-item'}" data-key="${esc(r.key)}" data-name="${esc(r.name)}">${t('来源')}</button>` : ''}
+    </div>`).join('');
+    const slotOk = !info.incubating && info.idleSlot != null;
+    let slotDetail = '';
+    if (info.incubating) slotDetail = t('同一配方培育中不能重复放入');
+    else if (info.idleSlot != null) slotDetail = t('确认后直接放入 {0} 号培育舱', [info.idleSlot]);
+    else if (info.canBuy) slotDetail = t('可购买培育舱 {0}（{1} 星辰）并放入', [info.nextSlot, info.nextCost]);
+    else if (info.levelBlocked) slotDetail = t('达到 Lv{0} 后可扩容该培育舱', [info.nextRequiredLevel]);
+    else slotDetail = t('3 个培育舱都在培育中，请先领取已有培育结果');
+    const slotLabel = info.incubating ? t('培育舱 · 该配方正在培育中')
+      : (info.idleSlot != null ? t('培育舱 {0} 空闲', [info.idleSlot]) : t('培育舱 · 暂无空闲舱位'));
+    const slotHtml = `<div class="bt-between" style="gap:8px;padding:8px 10px;border-radius:10px;background:rgba(255,255,255,${slotOk ? '.035' : '.07'});margin-bottom:6px">
+      <div style="min-width:0">
+        <div style="font-weight:700;font-size:12px">${slotOk ? '✓' : '✗'} ${esc(slotLabel)}</div>
+        <div class="bt-muted" style="font-size:10.5px;${slotOk ? '' : 'color:var(--bt-coral)'}">${esc(slotDetail)}</div>
+      </div>
+    </div>`;
+    const shortages = diamondShortages(step);
+    const coinsRow = info.rows.find((r) => r.kind === 'coins');
+    let banner = '';
+    let foot = '';
+    if (info.incubating) {
+      banner = `<div class="sg-banner-hint">⏳ <span>${esc(t('「{0}」正在培育中，不能重复放入。请等待培育完成并领取后再试。', [step.offspringName || '']))}</span></div>`;
+      foot = `<button type="button" class="bt-btn" data-ga="close-modal">${t('关闭')}</button>`;
+    } else if (shortages.length) {
+      banner = `<div class="sg-banner-hint">⚠️ <span>${esc(t('还缺少：{0}。点击「查看获取途径」可直接获取缺失材料。', [shortages.map((x) => x.summary).join('、')]))}</span></div>`;
+      foot = `<button type="button" class="bt-btn" data-ga="close-modal">${t('取消')}</button>
+        <button type="button" class="bt-btn bt-btn-primary" data-ga="diamond-place-guide" data-recipe="${esc(m.recipeId)}">${t('查看获取途径')}</button>`;
+    } else if (coinsRow && !coinsRow.ok) {
+      banner = `<div class="sg-banner-hint">⚠️ <span>${esc(t('金币不足：需要 {0} 金币，当前 {1} 金币。可通过完成订单或在花园收获花朵获取金币。', [coinsRow.need, coinsRow.owned]))}</span></div>`;
+      foot = `<button type="button" class="bt-btn" data-ga="close-modal">${t('取消')}</button>`;
+    } else if (info.idleSlot != null) {
+      foot = `<button type="button" class="bt-btn" data-ga="close-modal">${t('取消')}</button>
+        <button type="button" class="bt-btn bt-btn-primary" data-ga="diamond-place-confirm" data-recipe="${esc(m.recipeId)}">${t('确认放入培育舱')}</button>`;
+    } else if (info.canBuy) {
+      banner = `<div class="sg-banner-hint">ℹ️ <span>${esc(t('当前没有空闲培育舱。购买培育舱 {0} 需要 {1} 星辰，确定购买后会自动将「{2}」放入并开始培养。', [info.nextSlot, info.nextCost, step.offspringName || '']))}</span></div>`;
+      foot = `<button type="button" class="bt-btn" data-ga="close-modal">${t('取消')}</button>
+        <button type="button" class="bt-btn bt-btn-primary" data-ga="diamond-place-buy" data-recipe="${esc(m.recipeId)}">${t('购买培育舱 {0}（{1} 星辰）并放入', [info.nextSlot, info.nextCost])}</button>`;
+    } else {
+      banner = `<div class="sg-banner-hint">⚠️ <span>${esc(info.levelBlocked ? t('达到 Lv{0} 后可扩容该培育舱', [info.nextRequiredLevel]) : t('培育舱已满，暂时不能使用。3 个培育舱都在培育中，请先领取已有培育结果，或等待培育完成后再放入。'))}</span></div>`;
+      foot = `<button type="button" class="bt-btn" data-ga="close-modal">${t('好的')}</button>`;
+    }
+    const body = `<div style="font-size:11.5px;margin-bottom:8px">${t('配方 {0}', [step.stepIndex || 1])} · ${esc(step.parentAName || '?')} × ${esc(step.parentBName || '?')} → <b style="color:var(--bt-gold-bright)">${esc(step.offspringName || '?')}</b></div>
+      <div class="bt-muted" style="font-size:11px;margin-bottom:10px">${t('请确认以下物品是否齐备，确认后会直接放入培育舱开始培育（同配方培育中不可重复放入）。')}</div>
+      ${banner}
+      ${rowsHtml}
+      ${slotHtml}`;
+    return BT.modalShell(`${t('放入培育舱')} · ${esc(step.offspringName || '')}`, body, foot);
+  };
+  BT.actions['diamond-place-guide'] = (el) => {
+    const step = findDiamondStep(el.dataset.recipe);
+    if (!step) return;
+    const shortages = diamondShortages(step);
+    if (shortages.length) BT.openShortagesGuide(shortages, step.offspringName || '');
+  };
+  BT.actions['diamond-place-confirm'] = async (el) => {
+    const step = findDiamondStep(el.dataset.recipe);
+    const info = BT._diamondPlace;
+    if (!step || !info || info.idleSlot == null) return;
+    const body = { parentAKey: step.parentAKey, parentBKey: step.parentBKey, slot: info.idleSlot };
+    if (step.affinityKey) body.affinityKey = step.affinityKey;
+    if ((step.elements || []).length) body.elements = step.elements;
+    const ok = await BT.act(
+      () => BT.api('POST', '/breeding/cross', body),
+      t('已放入培育舱，开始培育「{0}」', [step.offspringName || '']),
+      { after: () => BT.ensure('diamondData', () => BT.api('GET', '/diamond/codex'), { force: true }) }
+    );
+    BT._sgFresh = null;
+    BT._diamondPlace = null;
+    if (ok) BT.renderAll();
+  };
+  BT.actions['diamond-place-buy'] = async (el) => {
+    const step = findDiamondStep(el.dataset.recipe);
+    const info = BT._diamondPlace;
+    if (!step || !info) return;
+    const slot = info.nextSlot;
+    const body = { parentAKey: step.parentAKey, parentBKey: step.parentBKey, slot };
+    if (step.affinityKey) body.affinityKey = step.affinityKey;
+    if ((step.elements || []).length) body.elements = step.elements;
+    const ok = await BT.act(
+      async () => {
+        await BT.api('POST', '/breeding/slots/purchase', { slot });
+        return BT.api('POST', '/breeding/cross', body);
+      },
+      t('已购买培育舱并放入「{0}」', [step.offspringName || '']),
+      { after: () => BT.ensure('diamondData', () => BT.api('GET', '/diamond/codex'), { force: true }) }
+    );
+    BT._sgFresh = null;
+    BT._diamondPlace = null;
+    if (ok) BT.renderAll();
+  };
 
   // ==========================================================================
   // CODEX (花种图鉴)
