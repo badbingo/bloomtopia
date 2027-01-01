@@ -421,7 +421,7 @@ function renderCodex(view) {
         ${geneTags(flower.genes, phenotype)}
         <div class="muted tiny" style="margin-top:8px">${
           discovered
-            ? `解锁来源：${esc(source)} · ${esc(formatTime(flower.discoveredAt))}${flower.firstDiscoverer ? ` · 全球首发：${esc(flower.firstDiscoverer.isYou ? '你' : flower.firstDiscoverer.nickname)}` : ''}`
+            ? `解锁来源：${esc(source)} · ${esc(formatTime(flower.discoveredAt))}${flower.firstDiscoverer && !isHiddenAdminPlayer(flower.firstDiscoverer.playerId, null, flower.firstDiscoverer.nickname) ? ` · 全球首发：${esc(flower.firstDiscoverer.isYou ? '你' : flower.firstDiscoverer.nickname)}` : ''}`
             : '解锁方式：播种、收获、杂交或商店购买'
         }</div>
       </div>`;
@@ -682,6 +682,7 @@ function renderLeaderboard(view) {
     )
     .join('');
   const rows = (data.entries || [])
+    .filter((entry) => !isHiddenAdminPlayer(entry && entry.playerId, null, entry && entry.nickname))
     .map(
       (entry) => `<div class="lb-row${entry.isMe ? ' me' : ''}">
         <span class="lb-rank${entry.rank <= 3 ? ' top' : ''}">${esc(entry.rank)}</span>

@@ -425,7 +425,8 @@
     if (!force && now - officialBotsCache.ts < 300000 && Object.keys(officialBotsCache.byCode).length) {
       return Promise.resolve(orderOfficialBots(officialBotsCache.byCode));
     }
-    const codes = AI_BOT_CODES_ZH.concat(AI_BOT_CODES_EN);
+    const isEnUi = !!(window.BloomI18n && typeof BloomI18n.isEn === 'function' && BloomI18n.isEn());
+    const codes = isEnUi ? AI_BOT_CODES_EN : AI_BOT_CODES_ZH;
     officialBotsPromise = Promise.all(codes.map((code) =>
       BT.api('GET', '/social/discover?q=' + encodeURIComponent(code))
         .then((res) => {
@@ -441,7 +442,7 @@
 
   function orderOfficialBots(map) {
     const isEnUi = !!(window.BloomI18n && typeof BloomI18n.isEn === 'function' && BloomI18n.isEn());
-    const ordered = isEnUi ? AI_BOT_CODES_EN.concat(AI_BOT_CODES_ZH) : AI_BOT_CODES_ZH.concat(AI_BOT_CODES_EN);
+    const ordered = isEnUi ? AI_BOT_CODES_EN : AI_BOT_CODES_ZH;
     return ordered.map((c) => map[c]).filter(Boolean);
   }
 
@@ -467,12 +468,19 @@
         S.discover.myCity = (data && data.myCity) || null;
         S.discover.query = q;
         if (q) {
-          S.discover.items = raw.slice(0, 10);
+          S.discover.items = raw.filter((r) => r && r.playerId && !(typeof isHiddenAdminPlayer === 'function' && isHiddenAdminPlayer(r.playerId, null, r.nickname))).slice(0, 10);
         } else {
           const friendIds = currentFriendIds();
-          const botItems = bots.filter((b) => b && b.playerId && b.relation !== 'friend' && b.relation !== 'requested' && !friendIds.has(String(b.playerId)));
+          const hiddenAdmin = (x) => !!(typeof isHiddenAdminPlayer === 'function' && isHiddenAdminPlayer(x.playerId, null, x.nickname));
+          const botItems = bots.filter((b) => b && b.playerId && b.relation !== 'friend' && b.relation !== 'requested' && !friendIds.has(String(b.playerId)) && !hiddenAdmin(b)).slice(0, 5);
+          const allBotIds = new Set();
+          Object.keys(officialBotsCache.byCode).forEach((code) => {
+            const b = officialBotsCache.byCode[code];
+            if (b && b.playerId) allBotIds.add(String(b.playerId));
+          });
+          botItems.forEach((b) => allBotIds.add(String(b.playerId)));
           const seen = new Set(botItems.map((b) => String(b.playerId)));
-          const rest = raw.filter((r) => r && r.playerId && !seen.has(String(r.playerId)) && !friendIds.has(String(r.playerId)));
+          const rest = raw.filter((r) => r && r.playerId && !seen.has(String(r.playerId)) && !allBotIds.has(String(r.playerId)) && r.relation !== 'friend' && !friendIds.has(String(r.playerId)) && !hiddenAdmin(r));
           S.discover.items = botItems.concat(rest).slice(0, 10);
         }
         S.discover.loadedAt = Date.now();

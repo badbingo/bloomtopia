@@ -1728,3 +1728,14 @@ function makeFlowerTraits(flowerKey, seedOverride) {
     tilt: Number(((rand(11) * 10) - 5).toFixed(1)),
   };
 }
+
+// 管理员「花匠 Owen」信息在游戏内隐藏（好友码 / 玩家 ID / 昵称三重匹配）
+function isHiddenAdminPlayer(playerId, friendCode, nickname) {
+  if (playerId && String(playerId).toLowerCase() === '1dd35ab0-d7f8-4160-80c1-34dfc3587667') return true;
+  if (friendCode && String(friendCode).toUpperCase() === 'BLMRYZ97') return true;
+  if (nickname) {
+    var norm = String(nickname).toLowerCase().replace(/\s+/g, '');
+    if (norm === '花匠owen' || norm === 'gardenerowen') return true;
+  }
+  return false;
+}

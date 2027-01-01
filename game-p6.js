@@ -375,7 +375,7 @@
     const key = `lb6_${period}_${scope}_${type}`;
     BT.loadModule(key, () => BT.api('GET', `/leaderboard?type=${type}&period=${period}&scope=${scope}&limit=50`));
     const data = BT.cache[key];
-    const entries = (data && data.entries) || [];
+    const entries = ((data && data.entries) || []).filter((e) => !isHiddenAdminPlayer(e && e.playerId, null, e && e.nickname)).map((e, i) => Object.assign({}, e, { rank: i + 1 }));
     const meta = {
       harvest: ['收花榜', '次'], breed: ['育种新星榜', '分'], codex: ['图鉴榜', '种'], orders: ['订单榜', '单'], level: ['成长榜', 'XP'],
     };
