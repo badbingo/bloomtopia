@@ -1012,9 +1012,22 @@
   }
 
   function positionOverlay(overlay) {
-    if (!overlay || overlay.kind === 'intro' || overlay.kind === 'epilogue' || overlay.kind === 'welcome') return;
+    if (!overlay) return;
     const root = guideRootEl();
     if (!root) return;
+    const barEl = document.querySelector('.bt-topbar, #bt-topbar, .app-topbar');
+    const barBottom = barEl ? Math.max(0, barEl.getBoundingClientRect().bottom) : 0;
+    const minCardTop = barBottom + 12;
+    if (overlay.kind === 'welcome') {
+      const welcomeCard = root.querySelector('.guide-card');
+      if (welcomeCard) {
+        const curTop = parseFloat(welcomeCard.style.top) || 88;
+        const nextTop = Math.max(curTop, Math.round(minCardTop));
+        if (Math.round(parseFloat(welcomeCard.style.top) || 0) !== nextTop) welcomeCard.style.top = `${nextTop}px`;
+      }
+      return;
+    }
+    if (overlay.kind === 'intro' || overlay.kind === 'epilogue') return;
 
     if (overlay.kind === 'pill') {
       const pillTime = root.querySelector('[data-guide-pill-time]');
@@ -1031,8 +1044,6 @@
     const ring = root.querySelector('[data-guide-ring]');
     const blockers = root.querySelector('[data-guide-blockers]');
     if (!spotlight || !ring || !blockers) return;
-    const barEl = document.querySelector('.app-topbar');
-    const barH = barEl ? barEl.getBoundingClientRect().height : 0;
 
     const anchor = cfg.anchor ? findAnchorEl(cfg.anchor) : null;
     const rect = anchor ? anchor.getBoundingClientRect() : null;
@@ -1040,20 +1051,20 @@
 
     if (cardEl) {
       const cardH = cardEl.offsetHeight || 140;
-      let cardTopPos = Math.max(Number(cfg.cardTop) || 76, barH + 8);
+      let cardTopPos = Math.max(Number(cfg.cardTop) || 76, minCardTop);
       if (rectValid) {
         const centerY = rect.top + rect.height / 2;
         if (centerY < window.innerHeight * 0.5) {
-          // 目标在上半屏 -> 卡片放到下半屏（避开底部导航）
-          const bottomFit = Math.max(barH + 8, window.innerHeight - cardH - 96);
-          cardTopPos = Math.max(barH + 8, bottomFit);
+          // 目标在上半屏 -> 卡片放到下半屏（避开底部导航与顶栏）
+          const bottomFit = window.innerHeight - cardH - 96;
+          cardTopPos = Math.max(minCardTop, bottomFit);
         } else {
-          // 目标在下半屏（如底部种子袋/花盆架 dock）-> 卡片放到顶栏下方，绝不遮住按钮
-          cardTopPos = Math.max(barH + 8, barH + 10);
+          // 目标在下半屏 -> 优先放目标上方；放不下时贴顶栏下方，绝不钻到顶栏底下
           const aboveTop = rect.top - cardH - 14;
-          if (aboveTop >= barH + 8 && cardTopPos + cardH > rect.top - 10) cardTopPos = aboveTop;
+          cardTopPos = aboveTop >= minCardTop ? aboveTop : minCardTop;
         }
       }
+      cardTopPos = Math.min(cardTopPos, Math.max(minCardTop, window.innerHeight - cardH - 24));
       cardEl.style.animation = 'none';
       cardEl.style.top = `${Math.round(cardTopPos)}px`;
     }
