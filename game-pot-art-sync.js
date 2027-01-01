@@ -478,8 +478,8 @@
       const oc = cIdx < orphanCards.length ? orphanCards[cIdx] : null;
       if (g && (!oc || g.start < oc.start)) {
         const inGrid = cardRecords.filter((r) => r.start >= g.start && r.end <= g.end);
+        chunks.push(html.slice(pos, g.start));
         if (inGrid.some((r) => r.sortMeta)) {
-          chunks.push(html.slice(pos, g.start));
           const potCardsSorted = inGrid.filter((r) => r.sortMeta).map((r) => ({ meta: r.sortMeta, html: r.html })).sort((a, b) => cmpPot(a.meta, b.meta));
           let potIdx = 0;
           let innerPos = g.start;
@@ -489,6 +489,8 @@
             innerPos = r.end;
           });
           chunks.push(html.slice(innerPos, g.end));
+        } else {
+          chunks.push(html.slice(g.start, g.end));
         }
         pos = g.end;
         gIdx++;
