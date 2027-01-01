@@ -1177,7 +1177,7 @@ html, body.bt-body {
   display: flex;
   flex-direction: column;
   align-items: center;
-  transform: translate(-50%, -70%) scale(1.12);
+  transform: translate(-50%, -50%) scale(1.12);
 }
 
 /* ---------- 场景右侧：批量照料下方的浇水壶 ---------- */

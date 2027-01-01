@@ -207,6 +207,8 @@
       const timer = window.toastTimer || (typeof toastTimer !== 'undefined' ? toastTimer : null);
       if (timer) clearTimeout(timer);
       el.style.transition = 'none';
+      el.style.willChange = 'transform';
+      el.style.touchAction = 'none';
     };
     const move = (x, y) => {
       if (!active) return;
@@ -214,7 +216,6 @@
       if (Math.abs(dx) + Math.abs(dy) > 4) {
         el.dataset.dragged = '1';
         el.style.transform = `translate(${dx}px, ${dy}px)`;
-        el.style.opacity = String(Math.max(0.2, 1 - (Math.abs(dx) + Math.abs(dy)) / 200));
       }
     };
     const end = () => {
@@ -248,9 +249,13 @@
       dx = 0; dy = 0;
       setTimeout(() => { delete el.dataset.dragged; }, 350);
     };
-    // 触摸滑动划走
+    // 触摸滑动划走（拖动时阻止页面滚动，避免手指与卡片坐标互相拉扯抖动）
     el.addEventListener('touchstart', (e) => { const p = e.touches[0]; if (p) start(p.clientX, p.clientY); }, { passive: true });
-    el.addEventListener('touchmove', (e) => { const p = e.touches[0]; if (p) move(p.clientX, p.clientY); }, { passive: true });
+    el.addEventListener('touchmove', (e) => {
+      if (active) e.preventDefault();
+      const p = e.touches[0];
+      if (p) move(p.clientX, p.clientY);
+    }, { passive: false });
     el.addEventListener('touchend', end);
     el.addEventListener('touchcancel', end);
     // 鼠标按住拖动也可划走
@@ -272,6 +277,7 @@
     delete el.dataset.dragged;
     el.style.pointerEvents = 'auto';
     el.style.cursor = 'pointer';
+    el.style.touchAction = 'none';
     el.style.transition = '';
     el.style.transform = '';
     el.style.opacity = '';

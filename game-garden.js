@@ -1745,7 +1745,8 @@
 
     renderDrag() {
       if (!this.ghostEl) return;
-      this.ghostEl.style.transform = `translate(${(this.x - 52).toFixed(1)}px, ${(this.y - 120).toFixed(1)}px) rotate(-10deg)`;
+      // 水壶中心与手指坐标重合，落点一目了然
+      this.ghostEl.style.transform = `translate(${(this.x - 52).toFixed(1)}px, ${(this.y - 37.5).toFixed(1)}px) rotate(-10deg)`;
       const target = this.findPlotAt(this.x, this.y);
       const nextIdx = target ? target.index : null;
       this.hoverIdx = nextIdx;
