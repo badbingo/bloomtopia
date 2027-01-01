@@ -46,6 +46,93 @@ function closeAllModals() {
   stopAuthResendTimer();
 }
 
+let legacyModalAutoTimer = null;
+// 旧版弹窗：纯提醒类结果弹窗自动收起 + 所有卡片支持跟手划走（与 bt-modal 一致）
+function bindLegacyModalDismiss(root) {
+  if (!root) return;
+  if (legacyModalAutoTimer) {
+    clearTimeout(legacyModalAutoTimer);
+    legacyModalAutoTimer = null;
+  }
+  const autoModal = root.querySelector('.app-modal[data-modal="lab-claim-result"]');
+  if (autoModal) {
+    legacyModalAutoTimer = setTimeout(() => {
+      legacyModalAutoTimer = null;
+      if (window.labClaimResult) {
+        closeAllModals();
+        render();
+      }
+    }, 3200);
+  }
+  root.querySelectorAll('.app-modal .modal-card').forEach((card) => {
+    let sx = 0;
+    let sy = 0;
+    let dx = 0;
+    let dy = 0;
+    let active = false;
+    const start = (x, y) => {
+      sx = x;
+      sy = y;
+      dx = 0;
+      dy = 0;
+      active = true;
+      card.style.transition = 'none';
+      delete card.dataset.dragged;
+    };
+    const move = (x, y) => {
+      if (!active) return;
+      dx = x - sx;
+      dy = y - sy;
+      if (Math.abs(dx) + Math.abs(dy) > 8) {
+        card.dataset.dragged = '1';
+        card.style.transform = `translate(${dx}px, ${dy}px)`;
+      }
+    };
+    const end = () => {
+      if (!active) return;
+      active = false;
+      card.style.transition = 'transform .18s ease-out, opacity .18s ease-out';
+      if (Math.abs(dx) > 60 || Math.abs(dy) > 50) {
+        const horizontal = Math.abs(dx) >= Math.abs(dy);
+        const exitX = horizontal ? (dx >= 0 ? 480 : -480) : dx;
+        const exitY = horizontal ? dy : (dy >= 0 ? 480 : -480);
+        card.style.transform = `translate(${exitX}px, ${exitY}px)`;
+        card.style.opacity = '0';
+        setTimeout(() => {
+          closeAllModals();
+          render();
+        }, 170);
+      } else {
+        card.style.transform = '';
+        setTimeout(() => {
+          delete card.dataset.dragged;
+        }, 350);
+      }
+    };
+    card.addEventListener('click', (e) => {
+      if (card.dataset.dragged === '1') {
+        e.stopPropagation();
+        e.preventDefault();
+      }
+    }, true);
+    card.addEventListener('pointerdown', (e) => {
+      if (e.pointerType === 'mouse' && e.button !== 0) return;
+      if (e.target.closest && e.target.closest('input,textarea,select')) return;
+      start(e.clientX, e.clientY);
+      const mv = (ev) => move(ev.clientX, ev.clientY);
+      const up = () => {
+        window.removeEventListener('pointermove', mv);
+        window.removeEventListener('pointerup', up);
+        window.removeEventListener('pointercancel', up);
+        end();
+      };
+      window.addEventListener('pointermove', mv);
+      window.addEventListener('pointerup', up);
+      window.addEventListener('pointercancel', up);
+    });
+  });
+}
+
 const AUTH_ERROR_MESSAGES = {
   USERNAME_INVALID: '用户名需为 3-20 位字母、数字或下划线',
   EMAIL_INVALID: '请输入正确的邮箱地址',
@@ -421,7 +508,10 @@ function renderContent() {
   };
   content.innerHTML = (renderers[activeTab] || renderers.garden)();
   const modalRoot = document.getElementById('modal-root');
-  if (modalRoot) modalRoot.innerHTML = renderModals(view);
+  if (modalRoot) {
+    modalRoot.innerHTML = renderModals(view);
+    bindLegacyModalDismiss(modalRoot);
+  }
   if (activeTab === 'garden' || activeTab === 'lab' || activeTab === 'breeding') tickTimers();
   window.BloomGuides?.onRender?.();
 }
@@ -479,7 +569,10 @@ function render() {
     }
   }
   const modalRoot = document.getElementById('modal-root');
-  if (modalRoot) modalRoot.innerHTML = view ? renderModals(view) : '';
+  if (modalRoot) {
+    modalRoot.innerHTML = view ? renderModals(view) : '';
+    bindLegacyModalDismiss(modalRoot);
+  }
   renderContent();
 }
 
