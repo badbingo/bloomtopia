@@ -448,15 +448,11 @@
       return;
     }
     root.innerHTML = `<div class="bt-modal-backdrop" data-bt-backdrop="1"><div class="bt-modal ${BT.modal.sizeClass || ''}" role="dialog" aria-modal="true">${inner}</div></div>`;
+    const modalEl = root.querySelector('.bt-modal');
+    if (modalEl) bindModalSwipe(modalEl);
     // 纯提醒类弹窗：到时间自动消失，不需要再点一次确认按钮
     const autoMs = Number(BT.modal.autoDismissMs || 0);
     if (autoMs > 0) {
-      const hint = document.createElement('div');
-      hint.className = 'bt-modal-auto-hint';
-      hint.style.cssText = 'text-align:center;font-size:11px;opacity:.55;padding:0 16px 12px;color:var(--bt-text-dim)';
-      hint.textContent = t('点按任意处可立即关闭');
-      const modalEl = root.querySelector('.bt-modal');
-      if (modalEl) modalEl.appendChild(hint);
       const seq = BT.modalSeq;
       BT._autoDismissTimer = setTimeout(() => {
         BT._autoDismissTimer = null;
@@ -464,6 +460,63 @@
       }, autoMs);
     }
   };
+  // 所有弹窗提示都支持跟手拖动，顺划动方向甩出关闭；小幅拖动回弹
+  function bindModalSwipe(el) {
+    let sx = 0, sy = 0, dx = 0, dy = 0, active = false, seq = 0;
+    const start = (x, y) => {
+      sx = x; sy = y; dx = 0; dy = 0; active = true;
+      seq = BT.modalSeq;
+      delete el.dataset.dragged;
+      el.style.transition = 'none';
+      el.style.willChange = 'transform';
+    };
+    const move = (x, y) => {
+      if (!active) return;
+      dx = x - sx; dy = y - sy;
+      if (Math.abs(dx) + Math.abs(dy) > 6) {
+        el.dataset.dragged = '1';
+        el.style.transform = `translate(${dx}px, ${dy}px)`;
+      }
+    };
+    const end = () => {
+      if (!active) return;
+      active = false;
+      el.style.transition = 'transform .18s ease-out, opacity .18s ease-out';
+      if (Math.abs(dx) > 44 || Math.abs(dy) > 36) {
+        const horizontal = Math.abs(dx) >= Math.abs(dy);
+        const exitX = horizontal ? (dx >= 0 ? 460 : -460) : dx;
+        const exitY = horizontal ? dy : (dy >= 0 ? 460 : -460);
+        el.style.transform = `translate(${exitX}px, ${exitY}px)`;
+        el.style.opacity = '0';
+        setTimeout(() => {
+          if (BT.modalSeq === seq && BT.modal) BT.closeModal();
+        }, 170);
+      } else {
+        el.style.transform = '';
+        el.style.opacity = '';
+      }
+      dx = 0; dy = 0;
+      setTimeout(() => { delete el.dataset.dragged; }, 350);
+    };
+    el.addEventListener('click', (e) => {
+      if (el.dataset.dragged === '1') { e.stopPropagation(); e.preventDefault(); }
+    }, true);
+    el.addEventListener('pointerdown', (e) => {
+      if (e.pointerType === 'mouse' && e.button !== 0) return;
+      if (e.target.closest && e.target.closest('input,textarea,select')) return;
+      start(e.clientX, e.clientY);
+      const mv = (ev) => move(ev.clientX, ev.clientY);
+      const up = () => {
+        window.removeEventListener('pointermove', mv);
+        window.removeEventListener('pointerup', up);
+        window.removeEventListener('pointercancel', up);
+        end();
+      };
+      window.addEventListener('pointermove', mv);
+      window.addEventListener('pointerup', up);
+      window.addEventListener('pointercancel', up);
+    });
+  }
   BT.modalShell = function (title, body, foot, opts) {
     opts = opts || {};
     return `<div class="bt-modal-head">

@@ -206,6 +206,7 @@
       sx = x; sy = y; dx = 0; dy = 0; active = true;
       const timer = window.toastTimer || (typeof toastTimer !== 'undefined' ? toastTimer : null);
       if (timer) clearTimeout(timer);
+      delete el.dataset.dragged;
       el.style.transition = 'none';
       el.style.willChange = 'transform';
       el.style.touchAction = 'none';

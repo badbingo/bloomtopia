@@ -751,6 +751,7 @@ html, body.bt-body {
   box-shadow: 0 30px 90px rgba(0,0,0,.65), 0 0 0 4px rgba(232,199,120,.06);
   animation: btModalIn .22s cubic-bezier(.2,.85,.3,1);
   overflow: hidden;
+  touch-action: pan-y;
 }
 .bt-modal.lg { max-width: 780px; }
 .bt-modal.xl { max-width: 1040px; }
