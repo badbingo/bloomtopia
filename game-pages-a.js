@@ -591,7 +591,7 @@
   };
   BT.actions['daily-reward'] = async () => {
     const r = await BT.act(() => BT.api('POST', '/store/daily-reward', {}), t('每日奖励已领取！'));
-    if (r) BT.openModal({ type: 'simpleHtml', title: t('每日登录礼'), html: `<div style="text-align:center"><div style="font-size:44px;margin-bottom:10px">🎁</div><p style="color:var(--bt-gold-bright);font-size:16px">${BT.rewardHtml(r.rewards || r, false) || esc(r.message || t('已领取'))}</p></div>` });
+    if (r) BT.openModal({ type: 'simpleHtml', title: t('每日登录礼'), autoDismissMs: 2600, html: `<div style="text-align:center"><div style="font-size:44px;margin-bottom:10px">🎁</div><p style="color:var(--bt-gold-bright);font-size:16px">${BT.rewardHtml(r.rewards || r, false) || esc(r.message || t('已领取'))}</p></div>` });
   };
   BT.actions['open-exchange-modal'] = () => BT.openModal({ type: 'walletExchange' });
   BT.actions['do-exchange'] = async () => {
@@ -620,6 +620,7 @@
   BT.pages.tasks = function () {
     const sub = BT.sub.tasks || 'daily';
     BT.loadModule('sideTasksPage', () => BT.api('GET', '/tasks/side'));
+    if (sub === 'daily') BT.loadModule('riddleToday', () => BT.api('GET', '/minigame/riddle/today'));
     const td = BT.core.tasksToday;
     const prog = view.progression || { quests: [], summary: {} };
     const ach = view.achievements || { achievements: [], summary: {} };
@@ -687,6 +688,60 @@
       <div class="bt-card">
         <div class="bt-card-head"><h3 class="bt-card-title">☀️ ${t('每日任务')}</h3><span class="bt-muted" style="font-size:12px">${t('明日 04:00 刷新')}</span></div>
         <div class="bt-card-pad">${renderQuestList(td.daily?.tasks || [], 'daily', true)}</div>
+      </div>
+      ${renderRiddleCard(td)}
+    </div>`;
+  }
+
+  // 每日花语猜谜卡片：与 App 一致，未完成时明确提示可完成，完成后明显告知今日已答完
+  function renderRiddleCard(td) {
+    const rd = BT.cache.riddleToday;
+    if (!rd) {
+      if (!BT._promises.riddleToday) BT.loadModule('riddleToday', () => BT.api('GET', '/minigame/riddle/today'));
+      return `<div class="bt-card bt-card-pad"><div class="bt-skeleton" style="height:140px"></div></div>`;
+    }
+    const total = Math.max(1, Number(rd.totalCount || 3));
+    const answeredCount = Math.min(total, Number(rd.answeredCount || 0));
+    const remaining = Math.max(0, total - answeredCount);
+    const correctCount = Number(rd.correctCount || 0);
+    const allDone = !!rd.answered;
+    const q = rd.question || null;
+    const res = rd.result || null;
+    const banner = allDone
+      ? `<div data-testid="tasks-riddle-done-banner" style="display:flex;align-items:center;gap:8px;padding:10px 12px;border-radius:12px;background:rgba(76,175,120,.16);border:1px solid rgba(130,225,170,.5);color:#b9f3d2;font-weight:800;font-size:13.5px;margin-bottom:12px">✅ ${t('今日 3 题已完成，明天再来')}<span style="margin-left:auto;font-weight:700;font-size:12px;opacity:.85">${t('答对 {0}/{1} 题', [correctCount, total])}</span></div>`
+      : `<div data-testid="tasks-riddle-pending-banner" style="display:flex;align-items:center;gap:8px;padding:10px 12px;border-radius:12px;background:rgba(232,199,120,.14);border:1px solid rgba(232,199,120,.55);color:#ffe9b0;font-weight:800;font-size:13px;margin-bottom:12px">❗ ${t('待完成 · 今日还可作答 {0} 题，答对 2 题领花语礼', [remaining])}</div>`;
+    const opts = ((q && q.options) || []).map((opt, oi) => {
+      const isAnswer = allDone && res && Number(res.answerIndex) === oi;
+      const isWrongSel = allDone && res && Number(res.selectedIndex) === oi && !isAnswer;
+      const extra = isAnswer
+        ? 'border-color:rgba(130,225,170,.75);background:rgba(76,175,120,.18);'
+        : isWrongSel
+          ? 'border-color:rgba(235,140,130,.75);background:rgba(210,90,80,.16);'
+          : allDone ? 'opacity:.55;' : '';
+      return `<button type="button" class="bt-btn" style="text-align:left;justify-content:flex-start;padding:10px 12px;height:auto;line-height:1.45;${extra}" data-ga="tasks-riddle-answer" data-key="${esc(q.key)}" data-index="${oi}" data-done="${allDone ? '1' : ''}" data-testid="tasks-riddle-opt-${oi}">${String.fromCharCode(65 + oi)}. ${esc(opt)}</button>`;
+    }).join('');
+    const resultHtml = allDone && res
+      ? `<div data-testid="tasks-riddle-result" style="margin-top:10px;padding:10px 12px;border-radius:10px;font-size:12.5px;line-height:1.6;background:${res.correct ? 'rgba(76,175,120,.16)' : 'rgba(210,140,60,.16)'};color:${res.correct ? '#b9f3d2' : '#ffe0b5'}"><b>${res.correct ? t('答对啦！') : t('答错了 · 正确答案是 {0}', [String.fromCharCode(65 + Number(res.answerIndex || 0))])}</b>${res.explanation ? `<br/>${esc(res.explanation)}` : ''}</div>`
+      : (q && q.hint ? `<div class="bt-muted" style="margin-top:8px;font-size:11.5px">${t('提示：{0}', [esc(q.hint)])}</div>` : '');
+    const statusPill = allDone
+      ? `<span class="bt-badge bt-badge-jade">${t('已完成')}</span>`
+      : `<span class="bt-badge bt-badge-gold">${t('待完成')}</span>`;
+    return `<div class="bt-card" data-testid="tasks-riddle-card">
+      <div class="bt-card-head">
+        <div>
+          <h3 class="bt-card-title">💡 ${t('休闲角 · 每日花语猜谜')}</h3>
+          <div class="bt-muted" style="font-size:12px;margin-top:4px">${allDone ? t('今日已答 {0}/{1} · 明天再来', [answeredCount, total]) : t('今日已答 {0}/{1} · 还差 {2} 题', [answeredCount, total, remaining])}</div>
+        </div>
+        <div class="bt-row" style="gap:8px;align-items:center">
+          ${statusPill}
+          <button type="button" class="bt-btn bt-btn-xs" data-ga="tasks-open-riddle">${t('查看 3 题礼')} ›</button>
+        </div>
+      </div>
+      <div class="bt-card-pad">
+        ${banner}
+        ${q ? `<div style="font-weight:800;font-size:14px;color:var(--bt-text);line-height:1.55;margin-bottom:10px">${esc(q.question || '')}</div>
+          <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:8px">${opts}</div>${resultHtml}`
+          : (!allDone ? `<div class="bt-muted">${t('今日题目准备中，稍后再来看看吧。')}</div>` : '')}
       </div>
     </div>`;
   }
@@ -798,6 +853,38 @@
 
   // Task actions
   BT.actions['tasks-sub'] = (el) => { BT.sub.tasks = el.dataset.sub; BT.renderContent(); };
+  BT.actions['tasks-open-riddle'] = () => {
+    if (typeof BT.openP7Hub === 'function') BT.openP7Hub('riddle');
+    else BT.openModal({ type: 'p7Hub', sizeClass: 'bt-modal-lg' });
+  };
+  BT.actions['tasks-riddle-answer'] = async (el) => {
+    if (BT.busy) return;
+    if (el.dataset.done === '1') { toast(t('今日 3 题已完成，明天再来')); return; }
+    const key = el.dataset.key, idx = Number(el.dataset.index || 0);
+    BT.setBusy(true);
+    try {
+      const res = await BT.api('POST', '/minigame/riddle/answer', { questionKey: key, answerIndex: idx });
+      await reload();
+      BT.cache = {};
+      const [rd, td] = await Promise.all([
+        BT.api('GET', '/minigame/riddle/today').catch(() => null),
+        BT.api('GET', '/tasks/today').catch(() => null),
+      ]);
+      if (rd) BT.cache.riddleToday = rd;
+      if (td) BT.core.tasksToday = td;
+      const correct = !!(res && res.correct);
+      const ansIdx = rd && rd.result && rd.result.answerIndex !== undefined
+        ? Number(rd.result.answerIndex)
+        : (res && res.answerIndex !== undefined ? Number(res.answerIndex) : null);
+      toast(correct ? t('答对啦！') : (ansIdx !== null ? t('答错了 · 正确答案是 {0}', [String.fromCharCode(65 + ansIdx)]) : t('答错了')));
+      if (rd && rd.answered) setTimeout(() => toast(t('今日 3 题已完成，明天再来')), 1500);
+      BT.renderAll();
+    } catch (e) {
+      toast(BT.friendlyError(e), true);
+    } finally {
+      BT.setBusy(false);
+    }
+  };
   BT.actions['task-go'] = (el) => {
     const tTarget = el.dataset.tab || 'garden';
     BT.go(tTarget);

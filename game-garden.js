@@ -66,6 +66,45 @@
     return !!(d && (d.grade === 'LEGENDARY' || flowerIsDiamondSpecies(d.flowerKey, d.traits || null)));
   }
 
+  // ---------- 上一次使用的花盆 / 花种（底部「花盆架」「种子袋」主按钮直接显示并拖出） ----------
+  const LAST_POT_LS = 'bloomtopia-last-pot-key';
+  const LAST_SEED_LS = 'bloomtopia-last-seed-group';
+  function rememberLastPot(potKey) {
+    if (!potKey) return;
+    try { localStorage.setItem(LAST_POT_LS, String(potKey)); } catch (e) {}
+  }
+  function rememberLastSeed(seed) {
+    if (!seed || !seed.flowerKey) return;
+    try { localStorage.setItem(LAST_SEED_LS, `${seed.flowerKey}|${seed.grade || ''}`); } catch (e) {}
+  }
+  function availableSeedGroups() {
+    const groups = {};
+    (view.breeding?.seeds || []).forEach((sd) => {
+      if (sd.consumedAt || !sd.speciesKey) return;
+      const key = `${sd.speciesKey}|${sd.grade || ''}`;
+      if (!groups[key]) groups[key] = { groupKey: key, flowerKey: sd.speciesKey, name: sd.speciesName, grade: sd.grade || null, seedId: sd.id, count: 0 };
+      groups[key].count++;
+    });
+    return Object.values(groups);
+  }
+  function lastUsedPotKey() {
+    let k = '';
+    try { k = localStorage.getItem(LAST_POT_LS) || ''; } catch (e) {}
+    if (k && BT.potUnlocked(k)) return BT.potEntry(k).key;
+    const sel = BT.state.selectedPotKey;
+    if (sel && BT.potUnlocked(sel)) return BT.potEntry(sel).key;
+    return BT.potEntry('pot_clay_basic').key;
+  }
+  function lastUsedSeed() {
+    const groups = availableSeedGroups();
+    if (!groups.length) return null;
+    let gk = '';
+    try { gk = localStorage.getItem(LAST_SEED_LS) || ''; } catch (e) {}
+    const hit = groups.find((g) => g.groupKey === gk) || null;
+    const g = hit || groups[0];
+    return { kind: 'bag', seedId: g.seedId, flowerKey: g.flowerKey, grade: g.grade, groupKey: g.groupKey, isLast: !!hit };
+  }
+
   // ---------- Actions ----------
   BT.placePotAt = async function (nx, ny, potKey, opts) {
     opts = opts || {};
@@ -88,7 +127,7 @@
     BT.state.selectedPotKey = pot.key;
     BT.state.selectedPlotIndex = plot.index;
     window.selectedPlotIndex = plot.index;
-    return BT.act(
+    const ok = await BT.act(
       () => BT.api('POST', `/garden/plots/${plot.index}/place-pot`, { potKey: pot.key, posX: nx, posY: ny }),
       null,
       {
@@ -98,6 +137,8 @@
         },
       }
     );
+    if (ok) rememberLastPot(pot.key);
+    return ok;
   };
 
   // 「花种播种」列表以服务端 garden.flowers 为准（服务端已筛好可直种花），时长优先用服务端 growSeconds
@@ -184,6 +225,11 @@
         },
       }
     );
+    if (ok) {
+      rememberLastSeed(seed);
+      if (body.potKey) rememberLastPot(body.potKey);
+      else if (plot.placedPotKey) rememberLastPot(plot.placedPotKey);
+    }
     return ok;
   };
 
@@ -278,7 +324,7 @@
       async () => {
         const r = await BT.api('POST', '/garden/bloom-burst', {});
         playChimeSafe('burst');
-        BT.openModal({ type: 'burstResult', count: r?.affectedCount || r?.count || 0 });
+        BT.openModal({ type: 'burstResult', count: r?.affectedCount || r?.count || 0, autoDismissMs: 2600 });
         return r;
       },
       null,
@@ -825,8 +871,18 @@
 
             <div class="bt-stage-dock">
               <div class="bt-dock-group">
-                <button type="button" class="bt-dock-btn ${s.tray === 'pots' && !s.decorKey ? 'active' : ''}" data-ga="toggle-tray" data-tray="pots" data-guide-id="dock-pots">🪴 ${t('花盆架')}</button>
-                <button type="button" class="bt-dock-btn ${s.tray === 'seeds' ? 'active' : ''}" data-ga="toggle-tray" data-tray="seeds" data-guide-id="dock-seeds">🌱 ${t('种子袋')}</button>
+                ${(() => {
+                  const qPot = lastUsedPotKey();
+                  return `<button type="button" class="bt-dock-btn bt-dock-quick ${s.tray === 'pots' && !s.decorKey ? 'active' : ''}" data-ga="toggle-tray" data-tray="pots" data-guide-id="dock-pots" draggable="true" data-drag-pot="${esc(qPot)}" data-dock-quick="pot" title="${esc(t('点击打开花盆架；按住直接拖到草坪即可摆出上次用的花盆'))}"><img class="bt-dock-quick-ic" src="${BT.potImg(qPot)}" alt="" draggable="false"/> ${t('花盆架')}</button>`;
+                })()}
+                ${(() => {
+                  const qSeed = lastUsedSeed();
+                  const attrs = qSeed ? `draggable="true" data-drag-seed="1" data-seed-kind="bag" data-seed-id="${esc(qSeed.seedId)}" data-species="${esc(qSeed.flowerKey)}" data-grade="${esc(qSeed.grade || '')}" data-group-key="${esc(qSeed.groupKey)}"` : '';
+                  const ic = qSeed && qSeed.isLast
+                    ? `<span class="bt-dock-quick-av">${BT.avatar(qSeed.flowerKey, { size: 20, rarity: flowerSpeciesRarity(qSeed.flowerKey) })}</span>`
+                    : '🌱';
+                  return `<button type="button" class="bt-dock-btn bt-dock-quick ${s.tray === 'seeds' ? 'active' : ''}" data-ga="toggle-tray" data-tray="seeds" data-guide-id="dock-seeds" ${attrs} data-dock-quick="seed" title="${esc(t('点击打开种子袋；按住直接拖到花盆即可种下上次的花种'))}">${ic} ${t('种子袋')}</button>`;
+                })()}
                 <button type="button" class="bt-dock-btn ${s.tray === 'decor' ? 'active' : ''}" data-ga="toggle-tray" data-tray="decor" data-guide-id="dock-decor">🏮 ${t('装饰')}</button>
               </div>
               <div class="bt-dock-group">
@@ -952,7 +1008,7 @@
       <p class="bt-muted" style="font-size:14px;line-height:1.7">${t('已唤醒 {0} 株生长中的花：剩余生长时间推进 20%（最多 60 分钟）', [m.count])}</p>
       <p class="bt-muted" style="font-size:12px">${t('每天可使用 1 次 · 晨露唤醒不会立即秒熟')}</p>
     </div>`;
-    return BT.modalShell(t('每日惊喜 · 晨露唤醒'), body, `<button type="button" class="bt-btn bt-btn-lg bt-btn-primary" data-ga="close-modal">${t('知道了')}</button>`);
+    return BT.modalShell(t('每日惊喜 · 晨露唤醒'), body, m.autoDismissMs ? '' : `<button type="button" class="bt-btn bt-btn-lg bt-btn-primary" data-ga="close-modal">${t('知道了')}</button>`);
   };
 
   BT.modals.decorInfo = (m) => {
@@ -972,6 +1028,8 @@
     }, 80);
   }
   BT.actions['toggle-tray'] = (el) => {
+    // 从底部主按钮直接拖出花盆/种子后，松手触发的 click 不再展开/收起托盘
+    if (Date.now() < (BT._suppressDockClickUntil || 0)) return;
     const tr = el.dataset.tray;
     BT.state.tray = BT.state.tray === tr ? null : tr;
     if (BT.state.tray === 'decor') BT.state.armedSeed = null;
@@ -1048,7 +1106,7 @@
     BT.state.tray = 'seeds';
     BT.state.seedBagTab = 'seeds';
     await BT.act(() => BT.api('POST', `/garden/plots/${idx}/place-pot`, { potKey: pot.key }), t('花盆已摆好，挑一颗种子种下吧'), {
-      after: async () => { BT.state.selectedPlotIndex = idx; window.selectedPlotIndex = idx; }
+      after: async () => { rememberLastPot(pot.key); BT.state.selectedPlotIndex = idx; window.selectedPlotIndex = idx; }
     });
   };
   BT.actions['open-weather-modal'] = () => {
@@ -1070,7 +1128,7 @@
     if (!s) return '';
     return `<div style="margin-top:8px" class="bt-muted">${t('节气')}：${esc(s.name || '')} · ${esc(s.description || '')}</div>`;
   }
-  BT.modals.simpleHtml = (m) => BT.modalShell(m.title || '', m.html || '', `<button type="button" class="bt-btn bt-btn-primary" data-ga="close-modal">${t('知道了')}</button>`);
+  BT.modals.simpleHtml = (m) => BT.modalShell(m.title || '', m.html || '', m.autoDismissMs ? '' : `<button type="button" class="bt-btn bt-btn-primary" data-ga="close-modal">${t('知道了')}</button>`);
 
   BT.actions['select-decor-card'] = (el) => {
     const key = el.dataset.decorKey;
@@ -1220,7 +1278,7 @@
       }
       const pot = BT.potEntry(BT.state.selectedPotKey).key;
       const ok = await BT.act(() => BT.api('POST', `/garden/plots/${free[0].index}/place-pot`, { potKey: pot, posX: nx, posY: ny }), null);
-      if (ok) await BT.plantSeedIntoPlot(free[0].index, seed);
+      if (ok) { rememberLastPot(pot); await BT.plantSeedIntoPlot(free[0].index, seed); }
       return;
     }
     await BT.placePotAt(nx, ny, BT.state.selectedPotKey);
@@ -1318,6 +1376,7 @@
             await BT.api('POST', `/garden/plots/${idx}/return-pot`, {});
             await BT.api('POST', `/garden/plots/${idx}/place-pot`, { potKey, posX: norm.nx, posY: norm.ny });
           }, t('已更换花盆样式'));
+          rememberLastPot(potKey);
           BT.state.selectedPotKey = potKey;
           BT.state.selectedPlotIndex = idx;
           renderContent();
@@ -1462,6 +1521,11 @@
     .bt-plot-node.bt-drag-over .bt-bare-marker { border-color: var(--bt-mint); background: rgba(63,191,127,.35); }
     .bt-item-pressing .bt-pot-back, .bt-item-pressing .bt-pot-front, .bt-item-pressing .deco-svg, .bt-item-pressing > svg { filter: brightness(1.08); }
     .bt-deco-node { touch-action: none; cursor: grab; }
+    .bt-dock-btn.bt-dock-quick { touch-action: none; -webkit-user-select: none; user-select: none; }
+    .bt-dock-btn.bt-dock-quick[draggable="true"] { cursor: grab; }
+    .bt-dock-quick-ic { width: 20px; height: 20px; object-fit: contain; vertical-align: -5px; pointer-events: none; }
+    .bt-dock-quick-av { display: inline-flex; width: 20px; height: 20px; vertical-align: -5px; align-items: center; justify-content: center; overflow: hidden; pointer-events: none; }
+    .bt-dock-quick-av > * { width: 100% !important; height: 100% !important; }
     .bt-deco-node.bt-deco-dragging { z-index: 320 !important; cursor: grabbing !important; }
     .bt-deco-node.bt-deco-dragging .deco-svg, .bt-deco-node.bt-deco-dragging > svg { filter: drop-shadow(0 16px 18px rgba(0,0,0,.5)) brightness(1.12); }
   `;
@@ -1901,8 +1965,8 @@
     const fab = ev.target.closest && ev.target.closest('#bt-watering-can-btn');
     if (fab) { WTool.start(ev, fab); return; }
     if (ev.pointerType !== 'touch' && ev.pointerType !== 'pen') return;
-    const potEl = ev.target.closest && ev.target.closest('.bt-tray [data-drag-pot]');
-    const seedEl = !potEl && ev.target.closest && ev.target.closest('.bt-tray [data-drag-seed]');
+    const potEl = ev.target.closest && ev.target.closest('.bt-tray [data-drag-pot], .bt-dock-btn[data-drag-pot]');
+    const seedEl = !potEl && ev.target.closest && ev.target.closest('.bt-tray [data-drag-seed], .bt-dock-btn[data-drag-seed]');
     if (!potEl && !seedEl) return;
     TDrag.active = true; TDrag.moved = false;
     TDrag.pointerId = ev.pointerId;
@@ -1958,6 +2022,7 @@
     if (TDrag.active && (ev.pointerId === undefined || ev.pointerId === TDrag.pointerId)) {
       const moved = TDrag.moved, kind = TDrag.kind, potKey = TDrag.potKey, seed = TDrag.seed;
       const x = TDrag.x, y = TDrag.y;
+      if (moved) BT._suppressDockClickUntil = Date.now() + 500;
       if (TDrag.ghost) { TDrag.ghost.remove(); TDrag.ghost = null; }
       TDrag.active = false; TDrag.moved = false;
       document.querySelectorAll('.bt-drop-hover').forEach((n) => n.classList.remove('bt-drop-hover'));

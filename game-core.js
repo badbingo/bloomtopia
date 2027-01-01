@@ -425,9 +425,14 @@
     window.authModal = null;
     BT.renderModals();
   };
+  BT._autoDismissTimer = null;
+  function clearAutoDismissTimer() {
+    if (BT._autoDismissTimer) { clearTimeout(BT._autoDismissTimer); BT._autoDismissTimer = null; }
+  }
   BT.renderModals = function () {
     const root = document.getElementById('bt-modal-root');
     if (!root) return;
+    clearAutoDismissTimer();
     if (!BT.modal) {
       root.innerHTML = '';
       return;
@@ -443,6 +448,21 @@
       return;
     }
     root.innerHTML = `<div class="bt-modal-backdrop" data-bt-backdrop="1"><div class="bt-modal ${BT.modal.sizeClass || ''}" role="dialog" aria-modal="true">${inner}</div></div>`;
+    // 纯提醒类弹窗：到时间自动消失，不需要再点一次确认按钮
+    const autoMs = Number(BT.modal.autoDismissMs || 0);
+    if (autoMs > 0) {
+      const hint = document.createElement('div');
+      hint.className = 'bt-modal-auto-hint';
+      hint.style.cssText = 'text-align:center;font-size:11px;opacity:.55;padding:0 16px 12px;color:var(--bt-text-dim)';
+      hint.textContent = t('点按任意处可立即关闭');
+      const modalEl = root.querySelector('.bt-modal');
+      if (modalEl) modalEl.appendChild(hint);
+      const seq = BT.modalSeq;
+      BT._autoDismissTimer = setTimeout(() => {
+        BT._autoDismissTimer = null;
+        if (BT.modalSeq === seq && BT.modal) BT.closeModal();
+      }, autoMs);
+    }
   };
   BT.modalShell = function (title, body, foot, opts) {
     opts = opts || {};
@@ -467,6 +487,7 @@
     window.authModal = null;
     BT.modalSeq++;
     BT.modal = null;
+    if (BT._autoDismissTimer) { clearTimeout(BT._autoDismissTimer); BT._autoDismissTimer = null; }
     const root = document.getElementById('bt-modal-root');
     if (root) root.innerHTML = '';
   };
@@ -544,6 +565,8 @@
       (td.daily?.tasks || []).forEach((q) => { if (q.canClaim) n++; });
       (td.activity?.chests || []).forEach((c) => { if (c.canClaim) n++; });
       if (td.weeklyChest?.canClaim) n++;
+      // 每日花语猜谜未答完时计入「待完成」，与任务页里的猜谜卡片对应
+      if (td.riddle && td.riddle.available) n++;
     }
     (view?.progression?.quests || []).forEach((q) => { if (q.canClaim) n++; });
     (view?.achievements?.achievements || []).forEach((a) => { if (a.unlocked && !a.claimed) n++; });

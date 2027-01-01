@@ -768,7 +768,7 @@
     const body = { flowerKeys: m.flowers, vaseKey: m.vaseKey, accessoryKey: m.accessoryKey };
     const res = await BT.act(() => BT.api('POST', `/floristry/orders/${encodeURIComponent(orderId)}/create`, body), null);
     if (res) {
-      BT.openModal({ type: 'simpleHtml', title: t('花艺作品完成！'), html: `<div style="text-align:center;padding:8px 0">
+      BT.openModal({ type: 'simpleHtml', title: t('花艺作品完成！'), autoDismissMs: 2600, html: `<div style="text-align:center;padding:8px 0">
         <div style="font-size:44px;margin-bottom:6px;color:var(--bt-gold)">${'★'.repeat(res.work?.stars || 3)}</div>
         <div style="font-family:var(--bt-serif);font-size:22px;font-weight:700;color:var(--bt-gold-bright)">${esc(res.work?.title || '')}</div>
         <p class="bt-muted" style="margin-top:8px">${t('综合评分')} <b class="bt-gold-text">${res.work?.score || ''}</b> · ${t('花艺评分决定了订单奖励倍率！')}</p>

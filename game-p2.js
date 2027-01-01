@@ -436,6 +436,7 @@
       BT.openModal({
         type: 'simpleHtml',
         title: t('月卡星礼已到账'),
+        autoDismissMs: 2600,
         html: `<div style="text-align:center"><div style="font-size:44px;margin-bottom:10px">🌙</div><p style="color:var(--bt-gold-bright);font-size:17px;font-weight:800">+${r.rewards?.stardust || 15} ${t('星辰')}</p><div>${summary}</div>${extraNote}</div>`,
       });
     }

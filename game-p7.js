@@ -86,6 +86,7 @@
     BT.openModal({ type: 'p7Hub', sizeClass: 'bt-modal-lg' });
     loadForTab(P.tab);
   }
+  BT.openP7Hub = openHub;
 
   function loadForTab(tab) {
     if (tab === 'story') loadStory();
@@ -314,9 +315,14 @@
     const d = P.riddle;
     if (!d) return P.loadingRiddle ? skeletonHtml() : `<div class="bt-card-pad" style="text-align:center"><button type="button" class="bt-btn" data-ga="p7-reload-tab">重新加载猜谜</button></div>`;
     const qs = d.questions || [];
+    const total = Math.max(1, Number(d.totalCount || qs.length || 3));
+    const remaining = Math.max(0, total - Number(d.answeredCount || 0));
     const fbText = P.riddleFeedback || '每日 3 题，答对 2 题领 50 金币 + 15 XP；全对加送花肥小袋';
     return `<div data-testid="p7-riddle-panel">
       <div data-testid="p7-riddle-progress" style="font-size:17px;font-weight:900;color:#f7f0dc;margin-bottom:8px">今日已答 ${d.answeredCount || 0}/${d.totalCount || qs.length || 3} · 答对 ${d.correctCount || 0} 题</div>
+      ${d.answered
+        ? `<div data-testid="p7-riddle-done-banner" style="display:flex;align-items:center;gap:8px;padding:10px 12px;border-radius:12px;background:rgba(76,175,120,.16);border:1px solid rgba(130,225,170,.5);color:#b9f3d2;font-weight:800;font-size:13.5px;margin-bottom:10px">✅ ${t('今日 3 题已完成，明天再来')}<span style="margin-left:auto;font-size:12px;font-weight:700;opacity:.85">${BT.t('答对 {0}/{1} 题', [d.correctCount || 0, total])}</span></div>`
+        : `<div data-testid="p7-riddle-pending-banner" style="display:flex;align-items:center;gap:8px;padding:10px 12px;border-radius:12px;background:rgba(232,199,120,.14);border:1px solid rgba(232,199,120,.55);color:#ffe9b0;font-weight:800;font-size:13px;margin-bottom:10px">❗ ${BT.t('待完成 · 今日还可作答 {0} 题，答对 2 题领花语礼', [remaining])}</div>`}
       <div data-testid="p7-riddle-feedback" style="font-size:13px;color:#e6c778;background:rgba(230,199,120,.1);border:1px solid rgba(230,199,120,.25);padding:9px 12px;border-radius:10px;margin-bottom:12px;line-height:1.55">${esc(fbText)}</div>
       ${qs.map((q, qi) => {
         const r = q.result || {};
@@ -562,11 +568,15 @@
         : `答错了也别灰心，来听趣味科普：${(res && res.explanation) || ''}`;
       P.busy = false;
       await loadRiddle();
+      BT.cache.riddleToday = P.riddle || null;
+      BT.loadCoreExtras(true).then(() => { if (typeof render === 'function') render(); }).catch(() => {});
       BT.renderModals();
       if (typeof BT.renderContent === 'function') BT.renderContent();
     } catch (e) {
+      P.busy = false;
       P.riddleFeedback = '作答失败：' + (e.message || '');
       setNotice(P.riddleFeedback, false);
+      BT.renderModals();
     }
   };
 
@@ -579,10 +589,14 @@
       P.riddleFeedback = '花语礼已收入口袋：50 金币 + 15 XP（若今日全对还加送花肥小袋）！';
       setNotice('今日花语礼领取成功', true);
       await loadRiddle();
+      BT.cache.riddleToday = P.riddle || null;
+      BT.loadCoreExtras(true).then(() => { if (typeof render === 'function') render(); }).catch(() => {});
       BT.renderModals();
       if (typeof BT.renderContent === 'function') BT.renderContent();
     } catch (e) {
+      P.busy = false;
       setNotice('领奖失败：' + (e.message || ''), false);
+      BT.renderModals();
     }
   };
 
