@@ -220,9 +220,24 @@
     const end = () => {
       if (!active) return;
       active = false;
-      el.style.transition = 'transform .16s ease-out, opacity .16s ease-out';
+      el.style.transition = 'transform .18s ease-out, opacity .18s ease-out';
       if (Math.abs(dx) > 36 || Math.abs(dy) > 28) {
-        hideGlobalToast(el);
+        // 顺着手势方向甩出屏幕，而不是原地消失
+        const horizontal = Math.abs(dx) >= Math.abs(dy);
+        const exitX = horizontal ? (dx >= 0 ? 460 : -460) : dx;
+        const exitY = horizontal ? dy : (dy >= 0 ? 460 : -460);
+        const prevTimer = window.toastTimer || (typeof toastTimer !== 'undefined' ? toastTimer : null);
+        if (prevTimer) clearTimeout(prevTimer);
+        el.style.transform = `translate(${exitX}px, ${exitY}px)`;
+        el.style.opacity = '0';
+        const timer = setTimeout(() => {
+          el.classList.add('hidden');
+          el.style.transition = '';
+          el.style.transform = '';
+          el.style.opacity = '';
+        }, 200);
+        window.toastTimer = timer;
+        try { toastTimer = timer; } catch (e) {}
       } else {
         el.style.transform = '';
         el.style.opacity = '';
