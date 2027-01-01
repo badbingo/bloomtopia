@@ -226,7 +226,7 @@
       opts = opts || {};
       const k = String(flowerKey || '');
       const stage = opts.stage || 'bloom';
-      if (opts.discovered !== false) {
+      if (opts.discovered !== false && stage === 'bloom') {
         const rp = rarePotlessFor(k, { stage: stage, rarity: opts.rarity, traits: opts.traits });
         if (rp) {
           return `<span class="flower-figure pps-flower-figure" style="width:100%;height:100%;display:block;position:relative"><img class="flower-svg flower-img pps-flower-img" src="${rp.src}" alt="${esc(flowerLabel(k))}" style="width:100%;height:100%;object-fit:contain;display:block" draggable="false" /></span>`;
@@ -615,8 +615,9 @@
       diamond = (typeof window.flowerIsDiamondSpecies === 'function' && window.flowerIsDiamondSpecies(job.flowerKey, job.traits || null)) || job.seedGrade === 'LEGENDARY' || job.grade === 'LEGENDARY' || rarity === 'LEGENDARY';
     }
 
-    // 花立绘：RarePotless 按 canopyBase 对齐土面
-    if (job && pot && !diamond) {
+    // 花立绘：仅盛开阶段用 RarePotless 整株立绘（按 canopyBase 对齐土面）；
+    // 幼苗/花苞保留原有阶段素材，避免 5★ 花刚浇水就显示成盛开花朵
+    if (job && pot && !diamond && stage === 'bloom') {
       const rarity = typeof window.flowerSpeciesRarity === 'function' ? window.flowerSpeciesRarity(job.flowerKey) : 'COMMON';
       const rp = rarePotlessFor(job.flowerKey, { stage: stage, rarity: rarity, traits: job.traits || null });
       if (rp) {
