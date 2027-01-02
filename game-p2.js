@@ -295,17 +295,12 @@
           ${t('每 {0} 积分升 1 级，共 {1} 档（满级需 10,000 分）。每日行为积分上限 {2} 分，满勤 25 天即可满级（28 天赛季可缺勤 3 天）。收获、订单、培育与新图鉴均可得分。', [perTier, maxTier, dailyCap])}
         </div>
         <div class="bt-grid" style="grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:10px;margin-top:12px">
-          <div class="bt-card" style="padding:12px">
-            <div class="bt-between"><b style="color:var(--bt-gold-bright)">${t('进阶版')}</b><b>¥30</b></div>
-            <div class="bt-muted" style="font-size:12px;margin:6px 0;line-height:1.55">${t('解锁 40 档进阶轨：共 320 星 + 4,000 金币 + 2 款限定花盆 + 限定相框与花器/贴纸套装 + 星芒券×10')}</div>
-            ${!hasPaid ? `<button type="button" class="bt-btn bt-btn-xs bt-btn-primary" data-ga="p2-iap-guide" data-sku="com.bloomtopia.app.season_pass" data-name="${t('花艺季票 · 进阶版')}">${t('前往 App 购买')}</button>` : `<span class="bt-badge bt-badge-jade">✓ ${isDeluxe ? t('已包含在典藏版内') : t('已解锁')}</span>`}
-          </div>
           <div class="bt-card" style="padding:12px;border-color:rgba(232,199,120,.4)">
-            <div class="bt-between"><b style="color:var(--bt-gold-bright)">${t('典藏版')}</b><b>¥48</b></div>
-            <div class="bt-muted" style="font-size:12px;margin:6px 0;line-height:1.55">${t('含进阶版全部内容，另立即直升 5 级（+1,250 分）并赠赛季专属动态铭牌。已购进阶版可补 ¥18 差价升级。')}</div>
+            <div class="bt-between"><b style="color:var(--bt-gold-bright)">${t('星光月卡 · 全享版')}</b><b>¥30</b></div>
+            <div class="bt-muted" style="font-size:12px;margin:6px 0;line-height:1.55">${t('开通星光月卡即自动解锁当季进阶轨全部 40 档（含典藏档直升 5 级与动态铭牌）：共 320 星 + 4,000 金币 + 2 款限定花盆 + 限定相框与花器/贴纸套装 + 星芒券×10；另含每日 15 星、+1 培育队列、一键批量照料与专属外观。')}</div>
             ${!isDeluxe
-              ? `<button type="button" class="bt-btn bt-btn-xs ${hasPaid ? 'bt-btn-primary' : ''}" data-ga="p2-iap-guide" data-sku="${hasPaid ? 'com.bloomtopia.app.season_pass_upgrade' : 'com.bloomtopia.app.season_pass_deluxe'}" data-name="${hasPaid ? t('季票补差价升级（¥18）') : t('花艺季票 · 典藏版')}">${hasPaid ? t('补 ¥18 升级（去 App）') : t('前往 App 购买')}</button>`
-              : `<span class="bt-badge bt-badge-gold">✓ ${t('典藏版已生效')}</span>`}
+              ? `<button type="button" class="bt-btn bt-btn-xs bt-btn-primary" data-ga="p2-iap-guide" data-sku="com.bloomtopia.app.monthly_dew" data-name="${t('星光月卡（¥30）')}">${t('前往 App 开通星光月卡')}</button>`
+              : `<span class="bt-badge bt-badge-gold">✓ ${t('星光月卡全享已解锁')}</span>`}
           </div>
         </div>
       </div>
@@ -376,13 +371,13 @@
       ? `<button type="button" class="bt-btn bt-btn-sm bt-btn-primary" id="p2-monthly-claim" data-ga="p2-monthly-claim">${en ? `Claim pass gift +${m.claimableStardust || 0} ✦` : `领取月卡星礼 +${m.claimableStardust || 0} 星`}</button>`
       : '';
     const activeNote = m.hasMonthly
-      ? `<div style="font-size:12px;color:#6ee7a0;margin-top:6px">${en ? (m.hasDeluxe ? '👑 Deluxe Gardener Pass active' : '🌙 Starlight Monthly Pass active') : (m.hasDeluxe ? '👑 园丁典藏月卡生效中' : '🌙 星光月卡生效中')}${(m.claimableCount || 0) > 0 ? '' : (en ? " · Today's gift claimed" : ' · 今日星礼已领')}</div>`
+      ? `<div style="font-size:12px;color:#6ee7a0;margin-top:6px">${en ? '🌙 Starlight Monthly Pass (All-in-One) active · season pass unlocked' : '🌙 星光月卡全享生效中 · 当季季票已解锁'}${(m.claimableCount || 0) > 0 ? '' : (en ? " · Today's gift claimed" : ' · 今日星礼已领')}</div>`
       : '';
     return `<div id="shop-gift-packs" class="bt-card" style="margin-top:18px;padding:15px 18px;border-color:rgba(232,199,120,.22);background:rgba(232,199,120,.04)">
       <div style="display:flex;align-items:flex-start;justify-content:space-between;gap:14px;flex-wrap:wrap">
         <div style="flex:1;min-width:240px">
-          <div style="font-weight:700;font-size:14px;color:var(--bt-gold-bright)">${en ? '🎁 Passes & top-up packs are sold in the iOS app' : '🎁 月卡 · 季票 · 充值礼包请在 iOS App 内购买'}</div>
-          <p class="bt-muted" style="font-size:12.5px;line-height:1.65;margin:6px 0 0">${en ? 'Web is a companion space for gardening, quests and friends. Download Bloomtopia on the App Store and sign in with the same account to buy passes or packs via Apple In-App Purchase; all benefits sync to web instantly.' : '网页端是花园养成、任务与好友社交的辅助游戏场所。请下载安装 Bloomtopia iOS App，用同一账号登录后在 App 内通过 App Store 购买月卡、季票或充值礼包；购买后全部权益在网页端实时同步生效。'}</p>
+          <div style="font-weight:700;font-size:14px;color:var(--bt-gold-bright)">${en ? '🎁 Starlight Monthly Pass is sold in the iOS app' : '🎁 星光月卡（唯一付费 · 全享权益）请在 iOS App 内开通'}</div>
+          <p class="bt-muted" style="font-size:12.5px;line-height:1.65;margin:6px 0 0">${en ? 'Web is a companion space for gardening, quests and friends. Download Bloomtopia on the App Store and sign in with the same account to get the Starlight Monthly Pass (US$4.99 / 30 days) via Apple In-App Purchase: daily stardust, +1 breeding queue, one-tap batch care, season pass tracks and exclusive cosmetics — all benefits sync to web instantly.' : '网页端是花园养成、任务与好友社交的辅助游戏场所。请下载安装 Bloomtopia iOS App，用同一账号登录后在 App 内通过 App Store 开通「星光月卡」（¥30 / 30 天）：每日 15 星、+1 培育队列、一键批量照料、当季花艺季票全解锁与专属外观，权益在网页端实时同步生效。'}</p>
           ${activeNote}
         </div>
         ${claimBtn}
