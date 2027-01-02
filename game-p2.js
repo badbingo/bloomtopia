@@ -299,7 +299,7 @@
             <div class="bt-between"><b style="color:var(--bt-gold-bright)">${t('星光月卡 · 全享版')}</b><b>$4.99</b></div>
             <div class="bt-muted" style="font-size:12px;margin:6px 0;line-height:1.55">${t('开通星光月卡即自动解锁当季进阶轨全部 40 档（含典藏档直升 5 级与动态铭牌）：共 320 星 + 4,000 金币 + 2 款限定花盆 + 限定相框与花器/贴纸套装 + 星芒券×10；另含每日 15 星、+1 培育队列、一键批量照料与专属外观。')}</div>
             ${!isDeluxe
-              ? `<button type="button" class="bt-btn bt-btn-xs bt-btn-primary" data-ga="p2-iap-guide" data-sku="com.bloomtopia.app.monthly_pass" data-name="${t('星光月卡（$4.99/月）')}">${t('前往 App 开通星光月卡')}</button>`
+              ? `<button type="button" class="bt-btn bt-btn-xs bt-btn-primary" data-ga="p2-iap-guide" data-sku="com.bloomtopia.app.monthly_dew" data-name="${t('星光月卡（$4.99/月）')}">${t('前往 App 开通星光月卡')}</button>`
               : `<span class="bt-badge bt-badge-gold">✓ ${t('星光月卡全享已解锁')}</span>`}
           </div>
         </div>
