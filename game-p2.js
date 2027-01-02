@@ -299,7 +299,7 @@
             <div class="bt-between"><b style="color:var(--bt-gold-bright)">${t('星光月卡 · 全享版')}</b><b>$4.99</b></div>
             <div class="bt-muted" style="font-size:12px;margin:6px 0;line-height:1.55">${t('开通星光月卡即自动解锁当季进阶轨全部 40 档（含典藏档直升 5 级与动态铭牌）：共 320 星 + 4,000 金币 + 2 款限定花盆 + 限定相框与花器/贴纸套装 + 星芒券×10；另含每日 15 星、+1 培育队列、一键批量照料与专属外观。')}</div>
             ${!isDeluxe
-              ? `<button type="button" class="bt-btn bt-btn-xs bt-btn-primary" data-ga="p2-iap-guide" data-sku="com.bloomtopia.app.monthly_dew" data-name="${t('星光月卡（$4.99）')}">${t('前往 App 开通星光月卡')}</button>`
+              ? `<button type="button" class="bt-btn bt-btn-xs bt-btn-primary" data-ga="p2-iap-guide" data-sku="com.bloomtopia.app.monthly_pass" data-name="${t('星光月卡（$4.99/月）')}">${t('前往 App 开通星光月卡')}</button>`
               : `<span class="bt-badge bt-badge-gold">✓ ${t('星光月卡全享已解锁')}</span>`}
           </div>
         </div>
@@ -377,7 +377,7 @@
       <div style="display:flex;align-items:flex-start;justify-content:space-between;gap:14px;flex-wrap:wrap">
         <div style="flex:1;min-width:240px">
           <div style="font-weight:700;font-size:14px;color:var(--bt-gold-bright)">${en ? '🎁 Starlight Monthly Pass is sold in the iOS app' : '🎁 星光月卡（唯一付费 · 全享权益）请在 iOS App 内开通'}</div>
-          <p class="bt-muted" style="font-size:12.5px;line-height:1.65;margin:6px 0 0">${en ? 'Web is a companion space for gardening, quests and friends. Download Bloomtopia on the App Store and sign in with the same account to get the Starlight Monthly Pass (US$4.99 / 30 days) via Apple In-App Purchase: daily stardust, +1 breeding queue, one-tap batch care, season pass tracks and exclusive cosmetics — all benefits sync to web instantly.' : '网页端是花园养成、任务与好友社交的辅助游戏场所。请下载安装 Bloomtopia iOS App，用同一账号登录后在 App 内通过 App Store 开通「星光月卡」（US$4.99 / 30 天）：每日 15 星、+1 培育队列、一键批量照料、当季花艺季票全解锁与专属外观，权益在网页端实时同步生效。'}</p>
+          <p class="bt-muted" style="font-size:12.5px;line-height:1.65;margin:6px 0 0">${en ? 'Web is a companion space for gardening, quests and friends. Download Bloomtopia on the App Store and sign in with the same account to get the Starlight Monthly Pass (US$4.99 / 30 days) via Apple In-App Purchase: daily stardust, +1 breeding queue, one-tap batch care, season pass tracks and exclusive cosmetics — all benefits sync to web instantly.' : '网页端是花园养成、任务与好友社交的辅助游戏场所。请下载安装 Bloomtopia iOS App，用同一账号登录后在 App 内通过 App Store 开通「星光月卡」（US$4.99/月，自动续期，可随时在 Apple 账户订阅中取消）：每日 15 星、+1 培育队列、一键批量照料、当季花艺季票全解锁与专属外观，权益在网页端实时同步生效。'}</p>
           ${activeNote}
         </div>
         ${claimBtn}
